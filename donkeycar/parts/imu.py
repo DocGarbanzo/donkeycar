@@ -100,9 +100,9 @@ class IMU:
             self.sensor.calibrateMPU6500()
             self.sensor.configure()
 
-        self.accel = {'x': 0., 'y': 0., 'z': 0.}
-        self.gyro = {'x': 0., 'y': 0., 'z': 0.}
-        self.mag = {'x': 0., 'y': 0., 'z': 0.}
+        self.accel = (0., 0., 0.)
+        self.gyro = (0., 0., 0.)
+        self.mag = (0., 0., 0.)
         self.temp = 0.
         self.poll_delay = poll_delay
         self.on = True
@@ -115,24 +115,27 @@ class IMU:
     def poll(self):
         try:
             if self.sensortype == SENSOR_MPU6050:
-                self.accel, self.gyro, self.temp = self.sensor.get_all_data()
+                self._poll_mpu6050()
             else:
-                from mpu9250_jmdev.registers import GRAVITY
-                ret = self.sensor.getAllData()
-                self.accel = {
-                    'x': ret[1] * GRAVITY,
-                    'y': ret[2] * GRAVITY,
-                    'z': ret[3] * GRAVITY}
-                self.gyro = {'x': ret[4], 'y': ret[5], 'z': ret[6]}
-                self.mag = {'x': ret[13], 'y': ret[14], 'z': ret[15]}
-                self.temp = ret[16]
-        except BaseException:
-            print('failed to read imu!!')
+                self._poll_mpu9250()
+        except Exception as e:
+            logger.error(f'Failed to read IMU: {e}')
+
+    def _poll_mpu6050(self):
+        accel, gyro, self.temp = self.sensor.get_all_data()
+        self.accel = (accel['x'], accel['y'], accel['z'])
+        self.gyro = (gyro['x'], gyro['y'], gyro['z'])
+
+    def _poll_mpu9250(self):
+        from mpu9250_jmdev.registers import GRAVITY
+        ret = self.sensor.getAllData()
+        self.accel = (ret[1] * GRAVITY, ret[2] * GRAVITY, ret[3] * GRAVITY)
+        self.gyro = (ret[4], ret[5], ret[6])
+        self.mag = (ret[13], ret[14], ret[15])
+        self.temp = ret[16]
 
     def run_threaded(self):
-        return \
-            [a - z for a, z in zip(list(self.accel.values()), self.accel_zero)], \
-            [g - z for g, z in zip(list(self.gyro.values()), self.gyro_zero)]
+        return self.accel, self.gyro, self.temp
 
     def run(self):
         self.poll()
@@ -372,6 +375,53 @@ class BNO055Ada:
         logger.info("Shutting down BNO055...")
         if self.record_path:
             _save_imu_path_to_csv(self.path, 'imu.csv', 'BNO055')
+
+
+class Bno08xIMU:
+    """
+    BNO08x IMU over I2C. Outputs acceleration, gyro and the rotation
+    vector as quaternion (qi, qj, qk, qr), as used by GpsImuFusion.
+    Installation: pip install adafruit-circuitpython-bno08x
+    """
+
+    def __init__(self, poll_delay=0.0166, addr=0x4A):
+        from adafruit_bno08x.i2c import BNO08X_I2C
+        from adafruit_bno08x import (BNO_REPORT_ACCELEROMETER,
+                                     BNO_REPORT_GYROSCOPE,
+                                     BNO_REPORT_ROTATION_VECTOR)
+        self.i2c = busio.I2C(board.SCL, board.SDA)
+        self.sensor = BNO08X_I2C(self.i2c, address=addr)
+        self.sensor.enable_feature(BNO_REPORT_ACCELEROMETER)
+        self.sensor.enable_feature(BNO_REPORT_GYROSCOPE)
+        self.sensor.enable_feature(BNO_REPORT_ROTATION_VECTOR)
+        self.accel = (0., 0., 0.)
+        self.gyro = (0., 0., 0.)
+        self.quat = (0., 0., 0., 0.)
+        self.poll_delay = poll_delay
+        self.on = True
+
+    def update(self):
+        while self.on:
+            self.poll()
+            time.sleep(self.poll_delay)
+
+    def poll(self):
+        try:
+            self.accel = tuple(self.sensor.acceleration)
+            self.gyro = tuple(self.sensor.gyro)
+            self.quat = tuple(self.sensor.quaternion)
+        except Exception as e:
+            logger.error(f'Failed to read BNO08x: {e}')
+
+    def run_threaded(self):
+        return self.accel, self.gyro, self.quat
+
+    def run(self):
+        self.poll()
+        return self.run_threaded()
+
+    def shutdown(self):
+        self.on = False
 
 
 if __name__ == "__main__":

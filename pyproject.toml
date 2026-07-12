@@ -48,6 +48,7 @@ pi = [
     "adafruit-circuitpython-rplidar",
     "adafruit-circuitpython-mpu6050",
     "adafruit-circuitpython-bno055",
+    "adafruit-circuitpython-bno08x",
     "gpiozero",
     "ai-edge-litert>=2.1.4",
     "opencv-contrib-python",
