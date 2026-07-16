@@ -1,8 +1,14 @@
 import os
 import time
-import gym
+try:
+    import gymnasium as gym
+    import gym_donkeycar
+except ImportError:
+    raise ImportError(
+        "You need to install gymnasium and gym-donkeycar to use the "
+        "DonkeyGymEnv. Please follow the instructions at "
+        "https://docs.donkeycar.com/guide/deep_learning/simulator/")
 import logging
-import gym_donkeycar
 from prettytable import PrettyTable
 import numpy as np
 from numpy.linalg import norm
@@ -37,7 +43,7 @@ class DonkeyGymEnv(object):
             conf["port"] = port
             conf['guid'] = 0
         self.env = gym.make(env_name, conf=conf)
-        self.frame = self.env.reset()
+        self.frame, _ = self.env.reset()
         self.action = [0.0, 0.0, 0.0]
         self.running = True
         self.info = {'pos': (0., 0., 0.),
@@ -77,8 +83,9 @@ class DonkeyGymEnv(object):
 
     def update(self):
         while self.running:
-            self.frame, reward, self.done, self.info = \
+            self.frame, reward, terminated, truncated, self.info = \
                 self.env.step(self.action)
+            self.done = terminated or truncated
             if self.delay > 0.0:
                 self.delay_buffer(self.frame, self.info)
 
