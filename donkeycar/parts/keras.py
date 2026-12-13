@@ -554,8 +554,10 @@ class KerasIMU(KerasPilot):
     A Keras part that take an image and IMU vector as input,
     outputs steering and throttle
     """
-    # keys for imu data in TubRecord
-    imu_vec = [f'imu/{f}_{x}' for f in ('acl', 'gyr') for x in 'xyz']
+    # keys for imu data in TubRecord: vector keys written by the IMU parts,
+    # scalar keys written by tubs recorded before the IMU parts used tuples
+    imu_vec_keys = ['imu/accel', 'imu/gyro']
+    imu_scalar_keys = [f'imu/{f}_{x}' for f in ('acl', 'gyr') for x in 'xyz']
 
     def __init__(self,
                  interpreter: Interpreter = KerasInterpreter(),
@@ -587,8 +589,14 @@ class KerasIMU(KerasPilot):
         # this transforms the record into x for training the model to x,y
         assert isinstance(record, TubRecord), 'TubRecord expected'
         img_arr = record.image(processor=img_processor)
-        imu_arr = np.array([record.underlying[k] for k in self.imu_vec])
-        return {'img_in': img_arr, 'imu_in': imu_arr}
+        return {'img_in': img_arr, 'imu_in': self.imu_array(record)}
+
+    @classmethod
+    def imu_array(cls, record: TubRecord) -> np.ndarray:
+        data = record.underlying
+        if all(k in data for k in cls.imu_vec_keys):
+            return np.concatenate([data[k] for k in cls.imu_vec_keys])
+        return np.array([data[k] for k in cls.imu_scalar_keys])
 
     def y_transform(self, record: Union[TubRecord, List[TubRecord]]) \
             -> Dict[str, Union[float, List[float]]]:

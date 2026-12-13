@@ -83,11 +83,16 @@ class DonkeyGymEnv(object):
 
     def update(self):
         while self.running:
-            self.frame, reward, terminated, truncated, self.info = \
-                self.env.step(self.action)
-            self.done = terminated or truncated
-            if self.delay > 0.0:
-                self.delay_buffer(self.frame, self.info)
+            self._step()
+
+    def _step(self):
+        frame, _, terminated, truncated, self.info = \
+            self.env.step(self.action)
+        self.done = terminated or truncated
+        if self.delay <= 0.0:
+            self.frame = frame
+            return
+        self.delay_buffer(frame, self.info)
 
     def run_threaded(self, steering, throttle, brake=None):
         if steering is None or throttle is None:

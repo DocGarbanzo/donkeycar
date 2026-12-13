@@ -50,6 +50,8 @@ TubRecordDict = TypedDict(
         'imu/gyr_x': Optional[float],
         'imu/gyr_y': Optional[float],
         'imu/gyr_z': Optional[float],
+        'imu/accel': Optional[List[float]],
+        'imu/gyro': Optional[List[float]],
         'behavior/one_hot_state_array': Optional[List[float]],
         'localizer/location': Optional[int],
         'car/accel': Optional[List[float]],

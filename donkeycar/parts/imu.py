@@ -50,7 +50,29 @@ def _save_imu_path_to_csv(path_data, filepath, class_name):
     logger.info(msg)
 
 
-class IMU:
+class PolledImu:
+    '''
+    Base for threaded IMU parts that poll their sensor every poll_delay
+    seconds. Subclasses implement poll() and run_threaded().
+    '''
+    def __init__(self, poll_delay):
+        self.poll_delay = poll_delay
+        self.on = True
+
+    def update(self):
+        while self.on:
+            self.poll()
+            time.sleep(self.poll_delay)
+
+    def run(self):
+        self.poll()
+        return self.run_threaded()
+
+    def shutdown(self):
+        self.on = False
+
+
+class IMU(PolledImu):
     '''
     Installation:
 
@@ -71,6 +93,7 @@ class IMU:
 
     def __init__(self, addr=0x68, poll_delay=0.0166,
                  sensor=SENSOR_MPU6050, dlp_setting=DLP_SETTING_DISABLED):
+        super().__init__(poll_delay)
         self.sensortype = sensor
         if self.sensortype == SENSOR_MPU6050:
             from mpu6050 import mpu6050 as MPU6050
@@ -104,20 +127,12 @@ class IMU:
         self.gyro = (0., 0., 0.)
         self.mag = (0., 0., 0.)
         self.temp = 0.
-        self.poll_delay = poll_delay
-        self.on = True
-
-    def update(self):
-        while self.on:
-            self.poll()
-            time.sleep(self.poll_delay)
+        self._read = self._poll_mpu6050 \
+            if self.sensortype == SENSOR_MPU6050 else self._poll_mpu9250
 
     def poll(self):
         try:
-            if self.sensortype == SENSOR_MPU6050:
-                self._poll_mpu6050()
-            else:
-                self._poll_mpu9250()
+            self._read()
         except Exception as e:
             logger.error(f'Failed to read IMU: {e}')
 
@@ -136,13 +151,6 @@ class IMU:
 
     def run_threaded(self):
         return self.accel, self.gyro, self.temp
-
-    def run(self):
-        self.poll()
-        return self.run_threaded()
-
-    def shutdown(self):
-        self.on = False
 
 
 class Mpu6050Ada:
@@ -377,14 +385,15 @@ class BNO055Ada:
             _save_imu_path_to_csv(self.path, 'imu.csv', 'BNO055')
 
 
-class Bno08xIMU:
+class Bno08xIMU(PolledImu):
     """
     BNO08x IMU over I2C. Outputs acceleration, gyro and the rotation
-    vector as quaternion (qi, qj, qk, qr), as used by GpsImuFusion.
+    vector as quaternion (qi, qj, qk, qr), as used by EKFFusion.
     Installation: pip install adafruit-circuitpython-bno08x
     """
 
     def __init__(self, poll_delay=0.0166, addr=0x4A):
+        super().__init__(poll_delay)
         from adafruit_bno08x.i2c import BNO08X_I2C
         from adafruit_bno08x import (BNO_REPORT_ACCELEROMETER,
                                      BNO_REPORT_GYROSCOPE,
@@ -397,13 +406,6 @@ class Bno08xIMU:
         self.accel = (0., 0., 0.)
         self.gyro = (0., 0., 0.)
         self.quat = (0., 0., 0., 0.)
-        self.poll_delay = poll_delay
-        self.on = True
-
-    def update(self):
-        while self.on:
-            self.poll()
-            time.sleep(self.poll_delay)
 
     def poll(self):
         try:
@@ -415,13 +417,6 @@ class Bno08xIMU:
 
     def run_threaded(self):
         return self.accel, self.gyro, self.quat
-
-    def run(self):
-        self.poll()
-        return self.run_threaded()
-
-    def shutdown(self):
-        self.on = False
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import logging
 from importlib import import_module
+from types import SimpleNamespace
 from typing import List
 from donkeycar.config import Config
 from donkeycar.utils import EqMemorizedString
@@ -287,10 +288,8 @@ def img_transform_from_json(transform_config):
     constructor arguments, so it can be passed to the 
     constructor using object destructuring.
     """
-    if not isinstance(transform_config, object):
-        raise TypeError("transform_config must be a dictionary")
-    
-    
+    if not isinstance(transform_config, list) or not transform_config:
+        raise TypeError("transform_config must be a [name, args] list")
     #
     # a config is a [string, object] pair
     # where the string specifies the transform
@@ -298,7 +297,7 @@ def img_transform_from_json(transform_config):
     # to it's constructor.
     #
     transformation = transform_config[0]
-    args = transform_config[1] if len(transform_config) == 2 else None
+    args = transform_config[1] if len(transform_config) == 2 else {}
     transformer = None
     cv_module = cv_parts()
 
@@ -307,6 +306,8 @@ def img_transform_from_json(transform_config):
     #
     if "TRAPEZE_EDGE" == transformation:
         transformer = cv_module.ImgTrapezoidalEdgeMask(**args)
+    elif "TRAPEZE" == transformation:
+        transformer = cv_module.ImgTrapezoidalMask(**args)
     elif 'CROP' == transformation:
         transformer = cv_module.ImgCropMask(**args)
 
@@ -357,7 +358,9 @@ def img_transform_from_json(transform_config):
     # custom transform
     #
     elif transformation.startswith("CUSTOM"):
-        transformer = custom_transformer(transformation, args)
+        # args hold the config keys, e.g. CUSTOM_BLUR_MODULE and _CLASS
+        transformer = custom_transformer(transformation,
+                                         SimpleNamespace(**args))
 
     #
     # not a valid transform name
@@ -398,9 +401,10 @@ def load_img_transform_json(filepath):
     element list. The first element of the tuple is the name 
     of the transform and the second element is a dictionary
     the named arguments for the transform's constructor.
-    The named arguments using object destructuring except
-    for the custom transform where the dictionary is
-    pass as-is without destructuring.
+    The named arguments are passed using object destructuring, except
+    for a custom transform: its dictionary holds the config keys,
+    like {"CUSTOM_BLUR_MODULE": "<path>", "CUSTOM_BLUR_CLASS": "<name>"},
+    and is passed as a SimpleNamespace config.
 
     You can look at the constructor for each image transform
     in cv.py to see what the fields of the argument object in 
@@ -440,20 +444,17 @@ def load_img_transform_json(filepath):
     #
     # load and parse the file
     #
+    # TODO: validate json data against a schema
     try:
         with open(filepath) as f:
-            try:
-                data = json.load(f)
-                #
-                # TODO: validate json data against a schema
-                #
-                return data
-            except json.JSONDecodeError as e:
-                logger.error(f"Can't parse transforms json due to error: {e}")
-                raise e
+            return json.load(f)
+    except json.JSONDecodeError as e:
+        logger.error(f"Can't parse transforms json due to error: {e}")
+        raise
     except OSError as e:
-        logger.error(f"Can't open transforms json file '{filepath}' due to error: {e}")
-        raise e
+        logger.error(f"Can't open transforms json file '{filepath}' due to "
+                     f"error: {e}")
+        raise
 
 
 if __name__ == "__main__":
