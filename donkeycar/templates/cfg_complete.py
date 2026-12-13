@@ -416,7 +416,8 @@ TFMINI_SERIAL_PORT = "/dev/serial0"
 # IMU: Inertial Measurement Unit (e.g. MPU6050).
 HAVE_IMU = False
 IMU_SENSOR = 'mpu6050'      # (mpu6050|mpu9250|bno08x)
-IMU_ADDRESS = 0x68          # I2C address
+IMU_ADDRESS = None          # I2C address, None uses the sensor default:
+                            # 0x68 for mpu6050/mpu9250, 0x4A for bno08x
 IMU_DLP_CONFIG = 0          # Digital Lowpass Filter (0-6)
 
 # GPS + IMU Fusion: Use the BNO08x IMU to update position faster
@@ -558,6 +559,8 @@ AUG_BLUR_RANGE = (0, 3)
 #   - Apply a mask to the image:
 #     - 'CROP'      - apply rectangular mask to borders of image
 #     - 'TRAPEZE'   - apply a trapezoidal mask to image
+#     - 'TRAPEZE_EDGE' - trapezoidal mask given as distances from the
+#                        image edges, so it fits any image size
 #   - Apply an enhancement to the image
 #     - 'CANNY'     - apply canny edge detection
 #     - 'BLUR'      - blur the image
@@ -674,6 +677,17 @@ ROI_TRAPEZE_UL = 20
 ROI_TRAPEZE_UR = 140
 ROI_TRAPEZE_MIN_Y = 60
 ROI_TRAPEZE_MAX_Y = 120
+
+# "TRAPEZE_EDGE" tranformation
+# Same trapezoid as "TRAPEZE", but every value is a distance in pixels
+# from the image edge: UL and LL from the left edge, UR and LR from the
+# right edge, TOP from the top edge and BOTTOM from the bottom edge.
+ROI_TRAPEZE_EDGE_UL = 20
+ROI_TRAPEZE_EDGE_UR = 20
+ROI_TRAPEZE_EDGE_LL = 0
+ROI_TRAPEZE_EDGE_LR = 0
+ROI_TRAPEZE_EDGE_TOP = 60
+ROI_TRAPEZE_EDGE_BOTTOM = 0
 
 # "CANNY" Edge Detection Settings.
 CANNY_LOW_THRESHOLD = 60
@@ -812,7 +826,7 @@ SIM_RECORD_LOCATION = False
 SIM_RECORD_GYROACCEL = False
 SIM_RECORD_VELOCITY = False
 SIM_RECORD_LIDAR = False
-SIM_RECORD_LAPS = True
+SIM_RECORD_LAPS = False         # output last_lap_time, lap_count, game_over
 PUB_CAMERA_IMAGES = False       # Publish camera over network
 USE_FPV = False                 # send camera data to FPV webserver
 

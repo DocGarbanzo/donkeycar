@@ -26,7 +26,7 @@ class DonkeyGymEnv(object):
                  headless=0, env_name="donkey-generated-track-v0",
                  sync="asynchronous", conf={}, record_location=False,
                  record_gyroaccel=False, record_velocity=False,
-                 record_lidar=False, record_laps=True, delay=0, new_sim=True,
+                 record_lidar=False, record_laps=False, delay=0, new_sim=True,
                  respawn_on_game_over=False):
 
         if sim_path != "remote":

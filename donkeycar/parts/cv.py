@@ -884,14 +884,14 @@ if __name__ == "__main__":
                 args.bottom if args.bottom is not None else height
             )
         elif "TRAPEZE_EDGE" == transformation:
+            # all values are distances from the image edges
             transformer = ImgTrapezoidalEdgeMask(
                 args.left if args.left is not None else 0,
-                args.right if args.right is not None else width,
+                args.right if args.right is not None else 0,
                 args.left_bottom if args.left_bottom is not None else 0,
-                args.right_bottom if args.right_bottom is not None else width,
+                args.right_bottom if args.right_bottom is not None else 0,
                 args.top if args.top is not None else 0,
-                args.bottom if args.bottom is not None else height
-            )
+                args.bottom if args.bottom is not None else 0)
         else:
             transformer = ImgCropMask(args.left if args.left is not None else 0,
                 args.top if args.top is not None else 0,

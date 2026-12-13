@@ -510,14 +510,14 @@ def drive(cfg, model_path=None, use_joystick=False, model_type=None,
     # rbx
     if cfg.DONKEY_GYM:
         if cfg.SIM_RECORD_LOCATION:
-            inputs += ['pos/pos_x', 'pos/pos_y', 'pos/pos_z', 'pos/speed', 'pos/cte']
-            types += ['float', 'float', 'float', 'float', 'float']
+            inputs += ['pos/pos', 'pos/speed', 'pos/cte']
+            types += ['vector', 'float', 'float']
         if cfg.SIM_RECORD_GYROACCEL:
-            inputs += ['gyro/gyro_x', 'gyro/gyro_y', 'gyro/gyro_z', 'accel/accel_x', 'accel/accel_y', 'accel/accel_z']
-            types += ['float', 'float', 'float', 'float', 'float', 'float']
+            inputs += ['gyro/gyro', 'accel/accel']
+            types += ['vector', 'vector']
         if cfg.SIM_RECORD_VELOCITY:
-            inputs += ['vel/vel_x', 'vel/vel_y', 'vel/vel_z']
-            types += ['float', 'float', 'float']
+            inputs += ['vel/vel']
+            types += ['vector']
         if cfg.SIM_RECORD_LIDAR:
             inputs += ['lidar/dist_array']
             types += ['nparray']
@@ -758,33 +758,34 @@ def add_user_controller(V, cfg, use_joystick, input_image='ui/image_array'):
 
 def add_simulator(V, cfg):
     # Donkey gym part will output position information if it is configured
-    # TODO: the simulation outputs conflict with imu, odometry, kinematics pose estimation and T265 outputs; make them work together.
-    if cfg.DONKEY_GYM:
-        from donkeycar.parts.dgym import DonkeyGymEnv
-        # rbx
-        gym = DonkeyGymEnv(cfg.DONKEY_SIM_PATH, host=cfg.SIM_HOST, env_name=cfg.DONKEY_GYM_ENV_NAME, conf=cfg.GYM_CONF,
-                           record_location=cfg.SIM_RECORD_LOCATION, record_gyroaccel=cfg.SIM_RECORD_GYROACCEL,
-                           record_velocity=cfg.SIM_RECORD_VELOCITY, record_lidar=cfg.SIM_RECORD_LIDAR,
-                           #    record_distance=cfg.SIM_RECORD_DISTANCE, record_orientation=cfg.SIM_RECORD_ORIENTATION,
-                           delay=cfg.SIM_ARTIFICIAL_LATENCY)
-        threaded = True
-        inputs = ['steering', 'throttle']
-        outputs = ['cam/image_array']
-
-        if cfg.SIM_RECORD_LOCATION:
-            outputs += ['pos/pos_x', 'pos/pos_y', 'pos/pos_z', 'pos/speed', 'pos/cte']
-        if cfg.SIM_RECORD_GYROACCEL:
-            outputs += ['gyro/gyro_x', 'gyro/gyro_y', 'gyro/gyro_z', 'accel/accel_x', 'accel/accel_y', 'accel/accel_z']
-        if cfg.SIM_RECORD_VELOCITY:
-            outputs += ['vel/vel_x', 'vel/vel_y', 'vel/vel_z']
-        if cfg.SIM_RECORD_LIDAR:
-            outputs += ['lidar/dist_array']
-        # if cfg.SIM_RECORD_DISTANCE:
-        #     outputs += ['dist/left', 'dist/right']
-        # if cfg.SIM_RECORD_ORIENTATION:
-        #     outputs += ['roll', 'pitch', 'yaw']
-
-        V.add(gym, inputs=inputs, outputs=outputs, threaded=threaded)
+    # TODO: the simulation outputs conflict with imu, odometry, kinematics
+    #  pose estimation and T265 outputs; make them work together.
+    if not cfg.DONKEY_GYM:
+        return
+    from donkeycar.parts.dgym import DonkeyGymEnv
+    # cars created before SIM_RECORD_LAPS existed do not have the setting
+    record_laps = getattr(cfg, 'SIM_RECORD_LAPS', False)
+    gym = DonkeyGymEnv(cfg.DONKEY_SIM_PATH, host=cfg.SIM_HOST,
+                       env_name=cfg.DONKEY_GYM_ENV_NAME, conf=cfg.GYM_CONF,
+                       record_location=cfg.SIM_RECORD_LOCATION,
+                       record_gyroaccel=cfg.SIM_RECORD_GYROACCEL,
+                       record_velocity=cfg.SIM_RECORD_VELOCITY,
+                       record_lidar=cfg.SIM_RECORD_LIDAR,
+                       record_laps=record_laps,
+                       delay=cfg.SIM_ARTIFICIAL_LATENCY)
+    outputs = ['cam/image_array']
+    if cfg.SIM_RECORD_LOCATION:
+        outputs += ['pos/pos', 'pos/speed', 'pos/cte']
+    if cfg.SIM_RECORD_GYROACCEL:
+        outputs += ['gyro/gyro', 'accel/accel']
+    if cfg.SIM_RECORD_VELOCITY:
+        outputs += ['vel/vel']
+    if cfg.SIM_RECORD_LIDAR:
+        outputs += ['lidar/dist_array']
+    if record_laps:
+        outputs += ['last_lap_time', 'lap_count', 'game_over']
+    V.add(gym, inputs=['steering', 'throttle'], outputs=outputs,
+          threaded=True)
 
 
 def get_camera(cfg):
@@ -926,19 +927,19 @@ def add_odometry(V, cfg, threaded=True):
 # IMU setup
 #
 def add_imu(V, cfg):
-    imu = None
-    if cfg.HAVE_IMU:
-        if cfg.IMU_SENSOR.lower() == "bno08x":
-            from donkeycar.parts.imu import Bno08xIMU
-            imu = Bno08xIMU(addr=cfg.IMU_ADDRESS)
-            V.add(imu, 
-                outputs=['imu/accel', 'imu/gyro', 'imu/quat'], 
-                threaded=True)
-        else:
-            from donkeycar.parts.imu import IMU
-            imu = IMU(sensor=cfg.IMU_SENSOR, addr=cfg.IMU_ADDRESS,
-                      dlp_setting=cfg.IMU_DLP_CONFIG)
-            V.add(imu, outputs=['imu/accel', 'imu/gyro', 'imu/temp'], threaded=True)
+    if not cfg.HAVE_IMU:
+        return None
+    # without an address the IMU part uses the sensor's default address
+    addr = {} if cfg.IMU_ADDRESS is None else {'addr': cfg.IMU_ADDRESS}
+    if cfg.IMU_SENSOR.lower() == "bno08x":
+        from donkeycar.parts.imu import Bno08xIMU
+        imu = Bno08xIMU(**addr)
+        V.add(imu, outputs=['imu/accel', 'imu/gyro', 'imu/quat'],
+              threaded=True)
+        return imu
+    from donkeycar.parts.imu import IMU
+    imu = IMU(sensor=cfg.IMU_SENSOR, dlp_setting=cfg.IMU_DLP_CONFIG, **addr)
+    V.add(imu, outputs=['imu/accel', 'imu/gyro', 'imu/temp'], threaded=True)
     return imu
 
 

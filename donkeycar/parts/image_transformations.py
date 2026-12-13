@@ -59,12 +59,12 @@ def image_transformer(name: str, config):
         )
     elif "TRAPEZE_EDGE" == name:
         return cv_module.ImgTrapezoidalEdgeMask(
-            config.ROI_TRAPEZE_UL,
-            config.ROI_TRAPEZE_UR,
-            config.ROI_TRAPEZE_LL,
-            config.ROI_TRAPEZE_LR,
-            config.ROI_TRAPEZE_MIN_Y,
-            config.ROI_TRAPEZE_MAX_Y
+            config.ROI_TRAPEZE_EDGE_UL,
+            config.ROI_TRAPEZE_EDGE_UR,
+            config.ROI_TRAPEZE_EDGE_LL,
+            config.ROI_TRAPEZE_EDGE_LR,
+            config.ROI_TRAPEZE_EDGE_TOP,
+            config.ROI_TRAPEZE_EDGE_BOTTOM,
         )
     elif "CROP" == name:
         return cv_module.ImgCropMask(

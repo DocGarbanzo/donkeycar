@@ -104,6 +104,11 @@ dev = [
     "mypy",
     "black",
 ]
+# Donkey simulator. gym-donkeycar on PyPI (1.0.13) still needs the old
+# gym package, so install it from GitHub, see README.md.
+sim = [
+    "gymnasium>=0.29.0",
+]
 torch = [
     "torch==2.11.*",
     "pytorch-lightning",

@@ -158,5 +158,14 @@ uv pip install -e ".[pc,dev]"
 Once the venv is activated in your shell profile the `donkey` command is
 available from any directory without needing `uv run`.
 
+### Simulator
+
+The simulator part uses gymnasium. The gym-donkeycar release on PyPI
+still needs the old gym package, so install it from GitHub:
+```zsh
+uv pip install -e ".[sim]"
+uv pip install "gym_donkeycar @ git+https://github.com/tawnkramer/gym-donkeycar"
+```
+
 See [home page](http://donkeycar.com), [docs](http://docs.donkeycar.com)
 or join the [Discord server](http://www.donkeycar.com/community.html) to learn more.

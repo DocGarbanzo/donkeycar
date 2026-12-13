@@ -411,6 +411,7 @@ def gym(cfg, model_path=None, model_type=None, no_tub=False,
                        record_gyroaccel=cfg.SIM_RECORD_GYROACCEL,
                        record_velocity=cfg.SIM_RECORD_VELOCITY,
                        record_lidar=cfg.SIM_RECORD_LIDAR,
+                       record_laps=True,  # GymLapTimer needs lap data
                        delay=cfg.SIM_ARTIFICIAL_LATENCY,
                        new_sim=not is_sim,
                        respawn_on_game_over=respawn)
