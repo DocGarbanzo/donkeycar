@@ -27,6 +27,7 @@ from donkeycar.parts.controls.events import (
     BUTTON_CLICK,
     BUTTON_EVENT,
     BUTTON_STATE,
+    PUBLISHED_PREFIXES,
 )
 
 logger = logging.getLogger(__name__)
@@ -166,6 +167,11 @@ class BehaviorEventMapper:
     one-shot too; control *states* persist, so a behavior bound to one
     persists with it.  Either way a behavior never outlives what caused it.
     """
+
+    # memory key prefixes this part writes and reads directly rather than
+    # through outputs and inputs, for the car loop analyzer
+    MEMORY_WRITES = (BEHAVIOR,)
+    MEMORY_READS = PUBLISHED_PREFIXES
 
     def __init__(self, memory: Memory, behavior_map: BehaviorMap) -> None:
         self._memory = memory

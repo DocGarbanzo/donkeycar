@@ -1,0 +1,613 @@
+"""
+Tests of the car yaml code paths that test_car_builder.py leaves out: the
+analyzer report and direct memory reads, yaml errors, loop and option
+defaults, config loading, car folder creation for Python templates and the
+vehicle profiler names.
+"""
+import argparse
+import logging
+import os
+import stat
+import sys
+import types
+
+import pytest
+
+import donkeycar as dk
+from donkeycar import config as config_module
+from donkeycar.assembly.analyzer import (
+    DIRECT, INITIAL, NOT_WRITTEN, PREVIOUS_LOOP, SAME_LOOP, CarLoopAnalyzer,
+    Link)
+from donkeycar.assembly.builder import CarBuilder
+from donkeycar.assembly.drive import option_type, parse_bool, parse_options
+from donkeycar.config import CENTRAL_CONFIG
+from donkeycar.management import base
+from donkeycar.tests.test_car_builder import (  # noqa: F401 (fixtures)
+    THIS, Adder, car_dir, cfg, counter_car, templates, write)
+from donkeycar.vehicle import Vehicle
+
+# the central config values the loop settings default to
+CENTRAL_LOOP_HZ = 20
+CENTRAL_MAX_LOOPS = None
+# profiler: the first and last timing of a part are dropped, so the report
+# needs at least this many loops to show a part
+PROFILED_LOOPS = 3
+# the personal config of the config loading tests
+PERSONAL_HZ = 33
+LEGACY_HZ = 77
+LEGACY_IMAGE_W = 99
+# key prefix that PublicReader reads directly
+PUBLIC = '/pub/'
+GAPS = 'donkeycar.tests.test_car_builder_gaps'
+
+
+class PublicReader:
+    """ Reads every key under /pub/ directly from memory. """
+    MEMORY_READS = (PUBLIC,)
+
+    def run(self):
+        return None
+
+
+class Plain:
+    def run(self):
+        return None
+
+
+def plan_of(cfg, car_dir, text, options=None):
+    car = write(car_dir / 'car.yaml', text)
+    return CarBuilder(cfg, car, options).plan()
+
+
+def error_of(cfg, car_dir, text, options=None):
+    with pytest.raises(ValueError) as info:
+        plan_of(cfg, car_dir, text, options)
+    return str(info.value)
+
+
+def test_analyzer_links_outputs_to_parts_that_read_memory(cfg, car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: sensor
+            outputs: [/pub/speed, other]
+          - type: {THIS}.Adder
+            name: sensor2
+            outputs: [/pub/gyro]
+          - type: {GAPS}.PublicReader
+            name: reader
+        """)
+    analyzer = CarLoopAnalyzer(plan)
+    assert set(analyzer.links) == {
+        Link('sensor', 'reader', '/pub/speed', DIRECT),
+        Link('sensor2', 'reader', '/pub/gyro', DIRECT)}
+    # read directly, so not unread; 'other' is read by nobody
+    assert analyzer.unread_outputs() == [('sensor', 'other')]
+    assert analyzer.unwritten_inputs() == []
+
+
+def test_analyzer_report_text(cfg, car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        memory:
+          start: 1
+        resources:
+          - name: shared
+            type: {THIS}.Adder
+        parts:
+          - type: {THIS}.Adder
+            name: first
+            inputs: [start, late]
+            outputs: [early]
+          - resource: shared
+            inputs: [early, missing]
+            outputs: [late, unused]
+        """)
+    expected = '\n'.join([
+        f'Car loop of {plan.car_file}: 2 parts',
+        '  0 first',
+        '      <- start from initial memory (initial memory)',
+        '      <- late from shared (previous loop)',
+        '  1 shared',
+        '      <- early from first (same loop)',
+        '      <- missing from not written (not written)',
+        'Inputs that no part writes:',
+        '    shared: missing',
+        'Outputs that no part reads:',
+        '    shared: unused',
+        'Resources and the parts that use them:',
+        '    shared: shared'])
+    assert CarLoopAnalyzer(plan).report() == expected
+
+
+def test_analyzer_report_of_a_clean_car_says_none(cfg, car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            outputs: [x]
+          - type: {THIS}.Adder
+            name: second
+            inputs: [x]
+            outputs: [x]
+        """)
+    lines = CarLoopAnalyzer(plan).report().splitlines()
+    assert lines[-6:] == ['Inputs that no part writes:', '    none',
+                          'Outputs that no part reads:',
+                          '    second: x',
+                          'Resources and the parts that use them:',
+                          '    none']
+
+
+def test_analyzer_reads_the_run_condition_as_an_input(cfg, car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: late_reader
+            run_condition: flag
+          - type: {THIS}.Adder
+            name: setter
+            outputs: [flag]
+        """)
+    analyzer = CarLoopAnalyzer(plan)
+    assert analyzer.links == [
+        Link('setter', 'late_reader', 'flag', PREVIOUS_LOOP)]
+
+
+def test_analyzer_links_user_stop_to_the_vehicle(cfg, car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: stopper
+            outputs: [user/stop]
+        """)
+    assert CarLoopAnalyzer(plan).links == [
+        Link('stopper', 'vehicle', 'user/stop', SAME_LOOP)]
+
+
+def test_parts_of_the_same_type_get_unique_names(cfg, car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+          - type: {THIS}.Adder
+          - type: {THIS}.Adder
+            name: Adder
+        """)
+    assert [p.name for p in plan.parts] == ['Adder', 'Adder#1', 'Adder#2']
+
+
+def test_resource_errors(cfg, car_dir):
+    undeclared = error_of(cfg, car_dir, f"""
+        parts:
+          - resource: nope
+        """)
+    assert 'not declared or not enabled' in undeclared
+    assert "['nope']" in undeclared
+    in_arguments = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments: {{item: = res.nope}}
+        """)
+    assert "['nope']" in in_arguments
+    disabled = error_of(cfg, car_dir, f"""
+        resources:
+          - name: pid
+            type: {THIS}.Adder
+            enable: false
+        parts:
+          - resource: pid
+        """)
+    assert "['pid']" in disabled
+    twice = error_of(cfg, car_dir, f"""
+        resources:
+          - name: pid
+            type: {THIS}.Adder
+          - name: pid
+            type: {THIS}.Adder
+        """)
+    assert 'resources declared twice' in twice and "['pid']" in twice
+    both = error_of(cfg, car_dir, f"""
+        resources:
+          - name: pid
+            type: {THIS}.Adder
+        parts:
+          - resource: pid
+            arguments: {{offset: 1}}
+        """)
+    assert "part from resource 'pid' takes no arguments" in both
+
+
+@pytest.mark.parametrize('entry', ['name: x', 'type: a.B\n    resource: r'])
+def test_a_part_needs_exactly_one_of_type_and_resource(cfg, car_dir, entry):
+    message = error_of(cfg, car_dir, f'resources:\n  - {{name: r, type: a.B}}'
+                                     f'\nparts:\n  - {entry}\n')
+    assert "needs exactly one of 'type' or 'resource'" in message
+
+
+@pytest.mark.parametrize('item', ['{enable: true}', '{items: [a]}',
+                                  '{enable: true, items: [a], extra: 1}'])
+def test_conditional_items_need_both_keys_and_no_others(cfg, car_dir, item):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            inputs: [{item}]
+        """)
+    assert 'needs exactly the keys enable and items' in message
+
+
+def test_a_dictionary_without_conditional_keys_is_no_conditional(cfg,
+                                                                 car_dir):
+    plan = plan_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments: {{item: {{a: 1}}}}
+        """)
+    assert plan.parts[0].inputs == []
+
+
+def test_failing_expressions_name_the_file_and_the_expression(cfg, car_dir):
+    text = f"""
+        parts:
+          - type: {THIS}.Adder
+            enable: cfg.NO_SUCH_SETTING
+        """
+    car = write(car_dir / 'car.yaml', text)
+    with pytest.raises(ValueError) as info:
+        CarBuilder(cfg, car).plan()
+    message = str(info.value)
+    assert message.startswith(f'{car}: cannot evaluate '
+                              f"'cfg.NO_SUCH_SETTING': ")
+    assert 'NO_SUCH_SETTING' in message
+    syntax = write(car_dir / 'syntax.yaml', f"""
+        parts:
+          - type: {THIS}.Adder
+            inputs: [= 1 +]
+        """)
+    with pytest.raises(ValueError, match="cannot evaluate '1 \\+'"):
+        CarBuilder(cfg, syntax).plan()
+
+
+def test_expressions_cannot_use_unsafe_builtins(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Adder
+            enable: __import__('os') is None
+        """)
+    with pytest.raises(ValueError, match='cannot evaluate'):
+        CarBuilder(cfg, car).plan()
+
+
+def test_include_errors(cfg, car_dir):
+    missing = write(car_dir / 'car.yaml',
+                    'parts:\n  - include: nope/none.yaml\n')
+    with pytest.raises(FileNotFoundError, match='nope/none.yaml'):
+        CarBuilder(cfg, missing).plan()
+    write(car_dir / 'inc.yaml', 'memory: {a: 1}\n')
+    car = write(car_dir / 'car2.yaml', 'parts:\n  - include: inc.yaml\n')
+    message = error_of_file(cfg, car)
+    assert "unknown keys ['memory']" in message
+    assert str(car_dir / 'inc.yaml') in message
+    typo = write(car_dir / 'car3.yaml',
+                 'parts:\n  - include: inc.yaml\n    inputs: [a]\n')
+    assert "unknown keys ['inputs']" in error_of_file(cfg, typo)
+
+
+def error_of_file(cfg, car):
+    with pytest.raises(ValueError) as info:
+        CarBuilder(cfg, car).plan()
+    return str(info.value)
+
+
+def test_yaml_top_level_must_be_a_mapping(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', '- a\n- b\n')
+    with pytest.raises(ValueError, match='expected a mapping'):
+        CarBuilder(cfg, car)
+
+
+def test_nested_object_keys_are_checked(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item: {{type: {THIS}.Adder, argument: {{offset: 1}}}}
+        """)
+    with pytest.raises(ValueError, match=r"unknown keys \['argument'\]"):
+        CarBuilder(cfg, car).build()
+
+
+def test_loop_settings_default_from_the_config(cfg, car_dir):
+    # car_dir's myconfig.py sets DRIVE_LOOP_HZ = 50; MAX_LOOPS is central
+    car = write(car_dir / 'car.yaml', 'parts: []\n')
+    assert CarBuilder(cfg, car).loop_settings() == {
+        'rate_hz': 50, 'max_loop_count': CENTRAL_MAX_LOOPS}
+    assert cfg.MAX_LOOPS == CENTRAL_MAX_LOOPS
+    central = dk.load_config(car_path=str(car_dir / 'empty'),
+                             myconfig='none.py')
+    assert central.DRIVE_LOOP_HZ == CENTRAL_LOOP_HZ
+
+
+def test_loop_settings_from_the_yaml_override_one_key(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', """
+        loop:
+          max_loop_count: 7
+        """)
+    assert CarBuilder(cfg, car).loop_settings() == {
+        'rate_hz': 50, 'max_loop_count': 7}
+    both = write(car_dir / 'both.yaml', """
+        loop:
+          rate_hz: = cfg.DRIVE_LOOP_HZ * 2
+          max_loop_count: = 2 + 3
+        """)
+    assert CarBuilder(cfg, both).loop_settings() == {
+        'rate_hz': 100, 'max_loop_count': 5}
+
+
+def test_unknown_loop_keys_are_errors(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', 'loop:\n  rate: 5\n')
+    with pytest.raises(ValueError, match=r"unknown keys \['rate'\]"):
+        CarBuilder(cfg, car).loop_settings()
+
+
+def test_resource_made_once_for_all_users(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', f"""
+        resources:
+          - name: shared
+            type: {THIS}.Adder
+            arguments: {{offset: 4}}
+        parts:
+          - type: {THIS}.Holder
+            name: a
+            arguments: {{item: = res.shared}}
+            outputs: [one]
+          - type: {THIS}.Holder
+            name: b
+            arguments: {{item: = res.shared}}
+            outputs: [two]
+        """)
+    assembly = CarBuilder(cfg, car).build()
+    assembly.vehicle.update_parts()
+    mem = assembly.vehicle.mem
+    assert mem['one'] is mem['two']
+    assert assembly.plan.resource_users() == {'shared': ['a', 'b']}
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('1', True), ('true', True), ('True', True), ('YES', True),
+    ('on', True), ('0', False), ('false', False), ('No', False),
+    ('OFF', False)])
+def test_parse_bool(text, expected):
+    assert parse_bool(text) is expected
+
+
+@pytest.mark.parametrize('text', ['', '2', 'maybe', 'tru'])
+def test_parse_bool_rejects_other_text(text):
+    with pytest.raises(argparse.ArgumentTypeError,
+                       match=f'expected true or false, got {text}'):
+        parse_bool(text)
+
+
+@pytest.mark.parametrize('default, expected', [
+    (True, parse_bool), (None, str), (3, int), (1.5, float), ('a', str)])
+def test_option_type_follows_the_default(default, expected):
+    assert option_type(default) is expected
+
+
+@pytest.mark.parametrize('default', [[1, 2], {'a': 1}])
+def test_options_defaulting_to_collections_are_rejected(car_dir, default):
+    car = write(car_dir / 'car.yaml', f'options:\n  bad: {default}\n')
+    with pytest.raises(ValueError, match='single value'):
+        parse_options(car, [])
+
+
+def test_options_with_other_defaults_take_values(car_dir):
+    car = write(car_dir / 'car.yaml', """
+        options:
+          model: null
+          rate: 1.5
+          count: 2
+          name: abc
+          enabled: true
+        """)
+    assert parse_options(car, []) == {
+        'model': None, 'rate': 1.5, 'count': 2, 'name': 'abc',
+        'enabled': True}
+    args = ['--model', 'm.tflite', '--rate', '2.25', '--count', '9',
+            '--name', 'x', '--enabled', 'off']
+    assert parse_options(car, args) == {'model': 'm.tflite', 'rate': 2.25,
+                                        'count': 9, 'name': 'x',
+                                        'enabled': False}
+    with pytest.raises(SystemExit):
+        parse_options(car, ['--count', 'many'])
+
+
+def test_load_config_without_a_config_py_uses_the_central_config(tmp_path):
+    cfg = dk.load_config(config_path=str(tmp_path / 'config.py'),
+                         car_path=str(tmp_path))
+    assert cfg.CAR_PATH == str(tmp_path)
+    assert cfg.DRIVE_LOOP_HZ == CENTRAL_LOOP_HZ
+    assert cfg.MODELS_PATH == os.path.join(str(tmp_path), 'models')
+
+
+def test_load_config_applies_myconfig_over_the_central_config(tmp_path):
+    write(tmp_path / 'myconfig.py', f'DRIVE_LOOP_HZ = {PERSONAL_HZ}\n')
+    cfg = dk.load_config(car_path=str(tmp_path))
+    assert cfg.DRIVE_LOOP_HZ == PERSONAL_HZ
+    assert cfg.IMAGE_W == dk.load_config(car_path=str(tmp_path / 'x'),
+                                         myconfig='none.py').IMAGE_W
+    write(tmp_path / 'other.py', 'DRIVE_LOOP_HZ = 5\n')
+    cfg = dk.load_config(car_path=str(tmp_path), myconfig='other.py')
+    assert cfg.DRIVE_LOOP_HZ == 5
+
+
+def test_load_config_with_a_legacy_config_py_ignores_the_central(tmp_path):
+    write(tmp_path / 'config.py', f"""
+        import os
+        CAR_PATH = os.path.dirname(os.path.realpath(__file__))
+        DRIVE_LOOP_HZ = {LEGACY_HZ}
+        IMAGE_W = {LEGACY_IMAGE_W}
+        """)
+    write(tmp_path / 'myconfig.py', f'DRIVE_LOOP_HZ = {PERSONAL_HZ}\n')
+    cfg = dk.load_config(str(tmp_path / 'config.py'))
+    assert cfg.DRIVE_LOOP_HZ == PERSONAL_HZ
+    assert cfg.IMAGE_W == LEGACY_IMAGE_W
+    assert cfg.CAR_PATH == str(tmp_path.resolve())
+    # a setting only the central config has is missing
+    assert not hasattr(cfg, 'CV_PID_P')
+
+
+def test_find_legacy_config_prefers_the_script_folder(tmp_path,
+                                                      monkeypatch):
+    script_dir = tmp_path / 'script'
+    work_dir = tmp_path / 'work'
+    script_dir.mkdir()
+    work_dir.mkdir()
+    main = types.SimpleNamespace(__file__=str(script_dir / 'manage.py'))
+    monkeypatch.setitem(sys.modules, '__main__', main)
+    monkeypatch.chdir(work_dir)
+    assert config_module.find_legacy_config() is None
+    write(work_dir / 'config.py', 'A = 1\n')
+    found = config_module.find_legacy_config()
+    assert os.path.realpath(found) == str(work_dir.resolve() / 'config.py')
+    write(script_dir / 'config.py', 'A = 2\n')
+    found = config_module.find_legacy_config()
+    assert os.path.realpath(found) == str(script_dir.resolve() / 'config.py')
+
+
+def test_find_legacy_config_without_a_main_file(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, '__main__', types.SimpleNamespace())
+    monkeypatch.chdir(tmp_path)
+    assert config_module.find_legacy_config() is None
+    write(tmp_path / 'config.py', 'A = 1\n')
+    assert os.path.realpath(config_module.find_legacy_config()) == \
+        str(tmp_path.resolve() / 'config.py')
+
+
+def test_load_config_finds_a_legacy_config_in_the_current_folder(
+        tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, '__main__', types.SimpleNamespace())
+    monkeypatch.chdir(tmp_path)
+    write(tmp_path / 'config.py', f'IMAGE_W = {LEGACY_IMAGE_W}\n')
+    cfg = dk.load_config()
+    assert cfg.IMAGE_W == LEGACY_IMAGE_W
+
+
+def test_config_body_skips_the_docstring(tmp_path):
+    with_doc = write(tmp_path / 'a.py', '"""\nDoc\nstring\n"""\nimport os\n'
+                                        'A = 1\n')
+    assert base.config_body(with_doc) == ['import os\n', 'A = 1\n']
+    no_doc = write(tmp_path / 'b.py', 'import os\n# c\nA = 1\n')
+    assert base.config_body(no_doc) == ['import os\n', '# c\n', 'A = 1\n']
+    # a string that is not the first statement is no docstring
+    late = write(tmp_path / 'c.py', 'A = 1\n"""not doc"""\n')
+    assert base.config_body(late) == ['A = 1\n', '"""not doc"""\n']
+    empty = write(tmp_path / 'd.py', '')
+    assert base.config_body(empty) == []
+    only_doc = write(tmp_path / 'e.py', '"""Doc"""\n')
+    assert base.config_body(only_doc) == []
+
+
+def test_config_body_of_the_central_config_starts_after_its_docstring():
+    lines = base.config_body(CENTRAL_CONFIG)
+    assert lines[0] == '\n'
+    assert lines[1] == 'import os\n'
+    assert not any('CENTRAL CAR CONFIG' in line for line in lines)
+
+
+@pytest.fixture
+def python_templates(templates):
+    write(templates / 'pytpl.py', '# the app\nprint("app")\n')
+    write(templates / 'cfg_pytpl.py', '"""Doc"""\nimport os\nA = 1\n')
+    return templates
+
+
+def test_createcar_copies_the_files_of_a_python_template(python_templates,
+                                                         tmp_path):
+    car = tmp_path / 'car'
+    base.CreateCar().create_car(str(car), template='pytpl')
+    with open(car / 'manage.py') as f:
+        assert f.read() == '# the app\nprint("app")\n'
+    with open(car / 'config.py') as f:
+        assert f.read() == '"""Doc"""\nimport os\nA = 1\n'
+    assert os.stat(car / 'manage.py').st_mode & stat.S_IRWXU == stat.S_IRWXU
+    assert not os.path.exists(car / 'car.yaml')
+    with open(car / 'myconfig.py') as f:
+        # the template, then the lines after the docstring, commented out
+        assert f.read() == '# my settings\n# import os\n# A = 1\n'
+    for folder in ('models', 'data', 'logs'):
+        assert os.path.isdir(car / folder)
+    assert os.path.exists(car / 'batch_train.sh')
+
+
+def test_createcar_keeps_files_of_a_python_car_without_overwrite(
+        python_templates, tmp_path):
+    car = tmp_path / 'car'
+    car.mkdir()
+    write(car / 'config.py', 'KEEP = 1\n')
+    base.create_python_car('pytpl', str(car), overwrite=False)
+    with open(car / 'config.py') as f:
+        assert f.read() == 'KEEP = 1\n'
+    assert os.path.exists(car / 'manage.py')
+    base.create_python_car('pytpl', str(car), overwrite=True)
+    with open(car / 'config.py') as f:
+        assert f.read() == '"""Doc"""\nimport os\nA = 1\n'
+
+
+def test_createcar_default_template_is_a_shipped_yaml(templates, tmp_path):
+    write(templates / f'{base.DEFAULT_TEMPLATE}.yaml', 'parts: []\n')
+    car = tmp_path / 'car'
+    base.CreateCar().create_car(str(car), template=None)
+    assert os.path.exists(car / 'car.yaml')
+
+
+def test_createcar_keeps_an_existing_car_yaml_and_myconfig(templates,
+                                                           tmp_path):
+    car = tmp_path / 'car'
+    car.mkdir()
+    write(car / 'car.yaml', 'mine: 1\n')
+    write(car / 'myconfig.py', 'MINE = 1\n')
+    base.CreateCar().create_car(str(car), template='mini')
+    with open(car / 'car.yaml') as f:
+        assert f.read() == 'mine: 1\n'
+    with open(car / 'myconfig.py') as f:
+        assert f.read() == 'MINE = 1\n'
+    base.CreateCar().create_car(str(car), template='mini', overwrite=True)
+    with open(car / 'car.yaml') as f:
+        assert f.read() == 'options:\n  loops: 2\nparts: []\n'
+
+
+def test_check_template(templates, tmp_path):
+    base.check_template('mini')
+    with pytest.raises(ValueError, match="templates are \\['mini'\\]"):
+        base.check_template('pytpl')
+    with pytest.raises(ValueError, match='No car template'):
+        base.copy_car_file('pytpl', str(tmp_path), True)
+    write(templates / 'pytpl.py', '')
+    with pytest.raises(ValueError, match='No car template'):
+        base.check_template('pytpl')
+    write(templates / 'cfg_pytpl.py', '')
+    base.check_template('pytpl')
+    with pytest.raises(ValueError, match='No car template'):
+        base.check_template('pytpl', python_too=False)
+
+
+def test_the_shipped_templates_are_found_and_python_ones_complete():
+    names = base.car_templates()
+    assert names == sorted(names)
+    assert base.DEFAULT_TEMPLATE in names or \
+        base.is_python_template(base.DEFAULT_TEMPLATE)
+    for name in names:
+        assert os.path.exists(base.template_file(name, '.yaml'))
+
+
+def test_profiler_report_uses_the_names_given_to_parts(caplog):
+    vehicle = Vehicle()
+    vehicle.add(Adder(), inputs=['a', 'b'], outputs=['c'], name='first')
+    vehicle.add(Adder(), inputs=['a', 'c'], outputs=['d'], name='second')
+    vehicle.add(Plain())
+    assert [e['name'] for e in vehicle.parts] == ['first', 'second', 'Plain']
+    for _ in range(PROFILED_LOOPS + 1):
+        vehicle.update_parts()
+    with caplog.at_level(logging.INFO, logger='donkeycar.vehicle'):
+        vehicle.profiler.report()
+    rows = [line.split('|')[1].strip() for line in caplog.text.splitlines()
+            if '|' in line][1:]
+    assert 'first' in rows and 'second' in rows and 'Plain' in rows
+    assert 'Adder' not in rows

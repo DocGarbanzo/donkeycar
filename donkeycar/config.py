@@ -4,12 +4,28 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# the shipped car templates and the central config
+TEMPLATES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              'templates')
+CENTRAL_CONFIG = os.path.join(TEMPLATES_PATH, 'config.py')
+# the config file of a car made before the central config
+CAR_CONFIG = 'config.py'
+# the personal settings of a car
+MYCONFIG = 'myconfig.py'
+
 
 class Config:
     
-    def from_pyfile(self, filename):
+    def from_pyfile(self, filename, preset=None):
+        """
+        Load the upper case names of a python file.
+
+        :param filename: the python file
+        :param preset:   names to define before the file runs
+        """
         d = types.ModuleType('config')
         d.__file__ = filename
+        d.__dict__.update(preset or {})
         try:
             with open(filename, mode='rb') as config_file:
                 exec(compile(config_file.read(), filename, 'exec'), d.__dict__)
@@ -58,29 +74,69 @@ class Config:
             f.writelines(lines)
 
 
-def load_config(config_path=None, myconfig="myconfig.py"):
-    
-    if config_path is None:
-        import __main__ as main
-        main_path = os.path.dirname(os.path.realpath(main.__file__))
-        config_path = os.path.join(main_path, 'config.py')
-        if not os.path.exists(config_path):
-            local_config = os.path.join(os.path.curdir, 'config.py')
-            if os.path.exists(local_config):
-                config_path = local_config
-    
-    logger.info(f'loading config file: {config_path}')
+def find_legacy_config():
+    """
+    The config.py of a car created before the central config, in the
+    directory of the running script or in the current directory, or None.
+    """
+    import __main__ as main
+    main_file = getattr(main, '__file__', None)
+    directories = [os.path.curdir]
+    if main_file:
+        directories.insert(0, os.path.dirname(os.path.realpath(main_file)))
+    for directory in directories:
+        path = os.path.join(directory, CAR_CONFIG)
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def base_config(config_path, car_path, myconfig):
+    """
+    The config before personal settings: the car's own config.py if it has
+    one, else the central config for the car folder.
+    """
     cfg = Config()
+    if not (config_path and os.path.exists(config_path)):
+        logger.info(f'Loading the central config {CENTRAL_CONFIG}')
+        cfg.from_pyfile(CENTRAL_CONFIG, preset={'CAR_PATH': car_path})
+        return cfg
+    logger.warning(f'Loading the car\'s own config file {config_path}. '
+                   f'Cars no longer need one: run "donkey update" in the '
+                   f'car directory to move its settings to {myconfig}.')
     cfg.from_pyfile(config_path)
+    return cfg
 
-    # look for the optional myconfig.py in the same path.
-    personal_cfg_path = config_path.replace("config.py", myconfig)
-    if os.path.exists(personal_cfg_path):
-        logger.info(f"loading personal config over-rides from {myconfig}")
-        personal_cfg = Config()
-        personal_cfg.from_pyfile(personal_cfg_path)
-        cfg.from_object(personal_cfg)
-    else:
+
+def load_config(config_path=None, myconfig=MYCONFIG, car_path=None):
+    """
+    Load the configuration of a car.
+
+    The central config of the donkeycar package holds the defaults of all
+    settings; the car's myconfig.py replaces some of them.  A car created
+    before the central config has its own config.py, which is then loaded
+    instead of the central config.
+
+    :param config_path: a car's own config.py; None looks for one next to
+                        the running script and in the current directory
+    :param myconfig:    file name or path of the personal settings
+    :param car_path:    the car directory; defaults to the directory of
+                        config_path, or the current directory
+    :return:            the Config
+    """
+    if config_path is None:
+        config_path = find_legacy_config()
+    if car_path is None:
+        car_path = os.path.dirname(os.path.abspath(config_path)) \
+            if config_path else os.getcwd()
+    car_path = os.path.abspath(os.path.expanduser(car_path))
+    cfg = base_config(config_path, car_path, myconfig)
+    personal_cfg_path = os.path.join(car_path, os.path.expanduser(myconfig))
+    if not os.path.exists(personal_cfg_path):
         logger.warning(f"personal config: file not found {personal_cfg_path}")
-
+        return cfg
+    logger.info(f"loading personal config over-rides from {personal_cfg_path}")
+    personal_cfg = Config()
+    personal_cfg.from_pyfile(personal_cfg_path)
+    cfg.from_object(personal_cfg)
     return cfg

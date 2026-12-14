@@ -1,0 +1,127 @@
+# Building a car from a car yaml file
+
+A car is described by a yaml file, `car.yaml` in the car folder. It lists the
+parts of the vehicle loop in the order they run. The car runs from its folder
+with:
+
+```zsh
+cd ~/mycar
+donkey drive --template car.yaml [car options]
+```
+
+`donkey drive --template car.yaml --help` lists the car options, which the
+yaml file declares in its `options` block. `donkey drive --template car.yaml
+--analyze [file.pdf]` does not drive: it prints the car loop analysis and
+writes the loop graph to a PDF (default `car_loop.pdf`).
+
+## Configuration
+
+The settings of all shipped car templates have their defaults in one file,
+the central config `donkeycar/templates/config.py`. A car folder has no
+`config.py`. Its `myconfig.py` holds the settings of that car that differ
+from the central config. `donkey createcar` writes `myconfig.py` with the
+central config appended as comments, so all settings are at hand.
+
+A car made before the central config still has a `config.py`. Run
+`donkey update` in its folder once: it appends the settings of `config.py`
+that differ from the central config to `myconfig.py`, keeps both old files as
+`*.bak` and removes `config.py`. `donkey drive` refuses to start while a
+`config.py` is there.
+
+Some settings were renamed because templates used one name for different
+things:
+
+| Old name in cv_control | New name |
+|---|---|
+| `PID_P`, `PID_I`, `PID_D` | `CV_PID_P`, `CV_PID_I`, `CV_PID_D` |
+| `PID_P_DELTA`, `PID_D_DELTA` | `CV_PID_P_DELTA`, `CV_PID_D_DELTA` |
+| `THROTTLE_STEP` | `CV_THROTTLE_STEP` |
+
+| Old name in donkey3 and donkey5 | New name |
+|---|---|
+| `PID_P`, `PID_I`, `PID_D` | `SPEED_PID_P`, `SPEED_PID_I`, `SPEED_PID_D` |
+
+`PID_P`, `PID_I` and `PID_D` keep their meaning of the path_follow car.
+
+## The car yaml file
+
+```yaml
+description: what this car does
+options:                  # command line options of `donkey drive`
+  model: null             # --model VALUE
+  js: false               # --js, a flag
+memory:                   # values in memory before the first loop
+  user/mode: user
+loop:                     # arguments of Vehicle.start()
+  rate_hz: = cfg.DRIVE_LOOP_HZ
+  max_loop_count: = cfg.MAX_LOOPS
+resources:                # shared objects that are not parts
+  - name: pid
+    type: transform.PIDController
+    arguments: {p: = cfg.PID_P}
+parts:                    # the loop, in the order it runs
+  - include: common/web_controller.yaml
+    enable: not opt.js
+  - type: camera.PiCamera
+    name: camera
+    enable: cfg.CAMERA_TYPE == 'PICAM'
+    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H}
+    outputs: [cam/image_array]
+    threaded: true
+  - resource: pid         # a resource that is also a part of the loop
+    inputs: [cte]
+    outputs: [pilot/angle]
+```
+
+- **type** names what to make: a creator registered in
+  `donkeycar/assembly/creators.py`, or the dotted path of a class or
+  function. A dotted path is first looked up in `donkeycar.parts`, so
+  `camera.PiCamera` is `donkeycar.parts.camera.PiCamera`.
+- **arguments** are the keyword arguments of the class or creator.
+- A string that starts with `=` is a Python expression. `enable` is always an
+  expression. Expressions see `cfg` (the configuration), `opt` (the options
+  of this run), `memory` (the vehicle memory) and `res` (the resources).
+  `enable`, `inputs`, `outputs`, `threaded` and `run_condition` cannot use
+  `res`, because they are known before anything is made.
+- A dictionary with a `type` key inside the arguments is made as an object
+  and passed in, for example a pin inside an actuator:
+  `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: = cfg.PIN}}`.
+- A list item `{enable: <expression>, items: [...]}` adds its items only if
+  the expression is true:
+  `inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]`.
+  Use a yaml anchor to give the same list to a part's arguments and inputs,
+  like the keys a tub writer records. Because of this, a dictionary in a
+  list must not have a key `enable` or `items` for any other purpose.
+- **include** inserts the resources and parts of another yaml file. It is
+  looked up next to the including file, then in `donkeycar/templates`.
+- An unknown key in any entry is an error, which catches typos.
+
+## Parts talk through memory only
+
+Parts exchange data only through vehicle memory: what a part reads is in its
+`inputs` and `run_condition`, what it writes is in its `outputs`. An object
+that several parts must share is declared once as a resource, for example a
+PID controller whose gains one part trims while another uses them, or a
+pilot that one part runs and another reloads when its model file changes.
+Parts receive resources as arguments; the loop report and the PDF list
+which parts use each resource, so every link that does not go through
+memory is visible.
+
+A few parts write into memory directly rather than through outputs, like the
+input controller events. Such a part class declares the key prefixes in its
+`MEMORY_WRITES` attribute and those it reads directly in `MEMORY_READS`, so
+the analyzer knows about them.
+
+## The car loop analyzer
+
+`donkey drive --analyze` builds the plan of the car for the given options
+without making any part, so it also runs on a computer without the car's
+hardware. For every key a part reads it finds the part that wrote the value:
+
+- the last part before it in the loop (read in the same loop),
+- else the last part after it (read in the next loop),
+- else a part that writes it directly, or the `memory` block,
+- else nobody: the input is reported as not written.
+
+Outputs that no part reads are reported as well. The PDF shows the parts in
+loop order with an arrow per link, labelled with the keys.
