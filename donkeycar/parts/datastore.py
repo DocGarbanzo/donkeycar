@@ -391,6 +391,7 @@ def tub_base_path(data_path, new_tub=True):
     """
     if not new_tub:
         return data_path
+    os.makedirs(os.path.expanduser(data_path), exist_ok=True)
     return TubHandler(path=data_path).create_tub_path()
 
 

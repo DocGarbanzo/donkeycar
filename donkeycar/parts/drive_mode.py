@@ -58,3 +58,9 @@ class UserPilotCondition:
             return True, False, user_image
         image = pilot_image if self.show_pilot_image else user_image
         return False, True, image
+
+
+class PilotCondition:
+    """ True when the pilot drives, that is in every mode but 'user'. """
+    def run(self, mode):
+        return mode != 'user'

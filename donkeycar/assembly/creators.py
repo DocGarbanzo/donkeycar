@@ -76,16 +76,20 @@ def stop_vehicle_gesture(cfg: Any) -> StopVehicleGesture:
 
 
 @creator('pilot')
-def pilot(cfg: Any, model_type: str, model_path: str) -> Any:
+def pilot(cfg: Any, model_type: str, model_path: str | None = None) -> Any:
     """
-    The pilot of a model type with its model file loaded.
+    The pilot of a model type, as `donkey train` makes it for that type,
+    with its model file loaded if one is given.
 
     :param cfg:        the car configuration
     :param model_type: the model type, like 'linear'
-    :param model_path: the model file
+    :param model_path: the model file, or None for an untrained pilot
     """
     from donkeycar.parts.pilot_loader import check_model_path, load_pilot
     from donkeycar.utils import get_model_by_type
+    if not model_path:
+        return get_model_by_type(model_type, cfg)
+    # refuse an unknown file before making a model, which can take long
     check_model_path(model_path)
     made = get_model_by_type(model_type, cfg)
     load_pilot(made, model_path)

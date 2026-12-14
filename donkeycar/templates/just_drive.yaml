@@ -1,0 +1,35 @@
+description: >
+  Drives with a constant steering and throttle on a PCA9685 servo board, to
+  check the drive train. Set the values in JUST_DRIVE_STEERING and
+  JUST_DRIVE_THROTTLE.
+parts:
+  - type: transform.Constant
+    name: constant_control
+    arguments:
+      value: [= cfg.JUST_DRIVE_STEERING, = cfg.JUST_DRIVE_THROTTLE]
+    outputs: [angle, throttle]
+  - type: actuator.PWMSteering
+    name: steering
+    arguments:
+      controller:
+        type: actuator.PCA9685
+        arguments:
+          channel: = cfg.STEERING_CHANNEL
+          address: = cfg.PCA9685_I2C_ADDR
+          busnum: = cfg.PCA9685_I2C_BUSNUM
+      left_pulse: = cfg.STEERING_LEFT_PWM
+      right_pulse: = cfg.STEERING_RIGHT_PWM
+    inputs: [angle]
+  - type: actuator.PWMThrottle
+    name: throttle
+    arguments:
+      controller:
+        type: actuator.PCA9685
+        arguments:
+          channel: = cfg.THROTTLE_CHANNEL
+          address: = cfg.PCA9685_I2C_ADDR
+          busnum: = cfg.PCA9685_I2C_BUSNUM
+      max_pulse: = cfg.THROTTLE_FORWARD_PWM
+      zero_pulse: = cfg.THROTTLE_STOPPED_PWM
+      min_pulse: = cfg.THROTTLE_REVERSE_PWM
+    inputs: [throttle]

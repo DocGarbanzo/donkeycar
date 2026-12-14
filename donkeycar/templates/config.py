@@ -1465,3 +1465,22 @@ THROTTLE_ARDUINO_FORWARD_PWM = 105
 THROTTLE_ARDUINO_STOPPED_PWM = 90
 
 THROTTLE_ARDUINO_REVERSE_PWM = 75
+
+# ==============================================================================
+# SETTINGS OF THE SQUARE CAR
+# ==============================================================================
+
+# loop rate and number of loops of the square car, which runs faster than
+# the other cars because it only draws an image
+SQUARE_DRIVE_LOOP_HZ = 50
+
+SQUARE_MAX_LOOPS = 10000
+
+# ==============================================================================
+# SETTINGS OF THE JUST_DRIVE CAR
+# ==============================================================================
+
+# the constant steering and throttle the just_drive car drives with
+JUST_DRIVE_STEERING = 0.0
+
+JUST_DRIVE_THROTTLE = 0.1

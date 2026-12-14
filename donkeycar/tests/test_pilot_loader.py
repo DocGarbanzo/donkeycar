@@ -78,3 +78,11 @@ def test_the_pilot_creator_refuses_an_unknown_file_before_making():
         factory.make('pilot', {'cfg': None, 'model_type': 'linear',
                                'model_path': 'p.onnx'})
     get.assert_not_called()
+
+
+def test_the_pilot_creator_without_a_file_makes_an_untrained_pilot():
+    with mock.patch('donkeycar.utils.get_model_by_type') as get:
+        made = factory.make('pilot', {'cfg': 'cfg', 'model_type': 'linear'})
+    get.assert_called_once_with('linear', 'cfg')
+    assert made is get.return_value
+    made.load.assert_not_called()
