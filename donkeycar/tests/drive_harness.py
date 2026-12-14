@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Runs a template's real drive() with a scripted controller and a recording
-drivetrain, so a test can see what reaches the wheels.
+Runs a car with a scripted controller and a recording drivetrain, so a test
+can see what reaches the wheels.  The car is a Python template's real
+drive(), or a car yaml file built by CarBuilder; tests run both, to show
+the yaml car drives as the template did.
 
 Not named test_*.py: this is the fixture, not tests of its own.
 
@@ -20,6 +22,8 @@ from typing import Any
 from unittest import mock
 
 import donkeycar as dk
+from donkeycar.assembly.builder import CarBuilder
+from donkeycar.config import TEMPLATES_PATH
 from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.controls.web import WebButtonController
 from donkeycar.parts.tub_v2 import TubWriter
@@ -27,6 +31,25 @@ from donkeycar.tests.setup import custom_template
 
 #: What a step does before its pass: feed the controller, press a button.
 Step = Callable[[], None]
+
+#: The car yaml file of the complete template.
+COMPLETE_YAML = os.path.join(TEMPLATES_PATH, 'complete.yaml')
+
+
+def is_car_yaml(template: Any) -> bool:
+    """ True if the template is a car yaml file rather than a module. """
+    return isinstance(template, str) and template.endswith('.yaml')
+
+
+def controller_factory(template: Any) -> str:
+    """
+    Where a test patches the gamepad factory: in complete.py, whose
+    add_user_controller every Python template calls, or in
+    donkeycar.parts.controls, where a car yaml file makes it from.
+    """
+    if is_car_yaml(template):
+        return 'donkeycar.parts.controls.get_input_controller'
+    return 'donkeycar.templates.complete.get_input_controller'
 
 
 class RecordingDrivetrain:
@@ -47,18 +70,57 @@ def load_template_config(
     """
     A shipped template's configuration in a new car directory, with a mock
     camera and the given overrides, as a user's myconfig.py would set them.
+    A Python template gets the config.py it creates in the car directory;
+    a car yaml file gets the central config.
 
     Use a fresh directory per car: a tub left behind by one template
     refuses to open for another that records different fields.
     """
-    path = custom_template(car_dir, template=template)
+    if not is_car_yaml(template):
+        custom_template(car_dir, template=template)
+    os.makedirs(os.path.join(car_dir, 'data'), exist_ok=True)
     settings = {'CAMERA_TYPE': 'MOCK', 'DRIVE_TRAIN_TYPE': 'MOCK',
                 'USE_SSD1306_128_32': False, 'USE_JOYSTICK_AS_DEFAULT': True}
     settings.update(myconfig)
-    with open(os.path.join(path, 'myconfig.py'), 'w') as f:
+    with open(os.path.join(car_dir, 'myconfig.py'), 'w') as f:
         for key, value in settings.items():
             f.write(f'{key} = {value!r}\n')
-    return dk.load_config(os.path.join(path, 'config.py'))
+    return dk.load_config(os.path.join(car_dir, 'config.py'),
+                          car_path=car_dir)
+
+
+def run_passes(vehicle: Any, steps: Sequence[Step],
+               on_start: Callable[[list[Any]], None] | None = None
+               ) -> list[Any]:
+    """
+    Run the vehicle for one pass per step, as Vehicle.start() would, and
+    hand back its parts in the order they run.
+
+    Each step runs before its pass, and the controller's event pump is
+    stepped by hand in place of its thread, so the test is deterministic.
+    The loop ends early when a part stops the vehicle or writes user/stop,
+    as the real loop does.
+    """
+    parts = [entry['part'] for entry in vehicle.parts]
+    # the physical controller's pump only: the web buttons' poll blocks on
+    # its queue for a timeout, which costs real time on every call
+    pumps = [p for p in parts if isinstance(p, InputControllerEvents)
+             and not isinstance(p._controller, WebButtonController)]
+    for pump in pumps:
+        assert pump._controller.init()
+        pump._ready()  # as its thread does once the device is found
+    if on_start is not None:
+        on_start(parts)
+    vehicle.on = True
+    for step in steps:
+        if not vehicle.on or vehicle.mem.get(['user/stop'])[0]:
+            break  # something stopped the vehicle, as the real loop would
+        step()
+        for pump in pumps:
+            for _ in range(4):  # one poll per channel, and one to spare
+                pump.poll()
+        vehicle.update_parts()
+    return parts
 
 
 @contextmanager
@@ -70,16 +132,37 @@ def driving(
     on_start: Callable[[list[Any]], None] | None = None,
 ) -> Iterator[tuple[RecordingDrivetrain, list[Any]]]:
     """
-    Run template.drive(cfg) for one pass per step, then hand back the
+    Run the car of a template for one pass per step, then hand back the
     drivetrain and the vehicle's parts in the order they run.
 
-    Each step runs before its pass, and the controller's event pump is
-    stepped by hand in place of its thread, so the test is deterministic.
+    template is a Python template module, whose drive(cfg) is run, or the
+    path of a car yaml file, which is built with its default options.
     patches are further context managers, for swapping in a fake device.
     on_start is given the parts once the vehicle is built, before the first
     pass, for a test that needs to reach one of them.
     """
     drivetrain = RecordingDrivetrain()
+    parts: list[Any] = []
+    with ExitStack() as stack:
+        for patch in patches:
+            stack.enter_context(patch)
+        drive = drive_yaml if is_car_yaml(template) else drive_template
+        parts += drive(template, cfg, drivetrain, steps, on_start)
+        try:
+            yield drivetrain, parts
+        finally:
+            # the vehicle is never stopped, so close the tubs here: the
+            # next run in the same car opens a new session
+            for part in parts:
+                if isinstance(part, TubWriter):
+                    part.close()
+
+
+def drive_template(template: Any, cfg: Any, drivetrain: RecordingDrivetrain,
+                   steps: Sequence[Step],
+                   on_start: Callable[[list[Any]], None] | None
+                   ) -> list[Any]:
+    """ Run a Python template's drive() with the recording drivetrain. """
     parts: list[Any] = []
 
     def add_drivetrain(V: Any, cfg: Any) -> None:
@@ -87,42 +170,27 @@ def driving(
 
     def start(self: Any, rate_hz: float = 10, max_loop_count: Any = None,
               verbose: bool = False) -> None:
-        parts.extend(entry['part'] for entry in self.parts)
-        # the physical controller's pump only: the web buttons' poll blocks
-        # on its queue for a timeout, which costs real time on every call
-        pumps = [p for p in parts if isinstance(p, InputControllerEvents)
-                 and not isinstance(p._controller, WebButtonController)]
-        for pump in pumps:
-            assert pump._controller.init()
-            pump._ready()  # as its thread does once the device is found
-        if on_start is not None:
-            on_start(parts)
-        self.on = True
-        for step in steps:
-            if not self.on:
-                break  # something stopped the vehicle, as the real loop would
-            step()
-            for pump in pumps:
-                for _ in range(4):  # one poll per channel, and one to spare
-                    pump.poll()
-            self.update_parts()
+        parts.extend(run_passes(self, steps, on_start))
 
-    with ExitStack() as stack:
-        stack.enter_context(mock.patch.object(template, 'add_drivetrain',
-                                              add_drivetrain))
-        stack.enter_context(mock.patch.object(dk.vehicle.Vehicle, 'start',
-                                              start))
-        for patch in patches:
-            stack.enter_context(patch)
+    with mock.patch.object(template, 'add_drivetrain', add_drivetrain), \
+            mock.patch.object(dk.vehicle.Vehicle, 'start', start):
         template.drive(cfg=cfg)
-        try:
-            yield drivetrain, parts
-        finally:
-            # the patched start never stops the vehicle, so close the tubs
-            # here: the next run in the same car opens a new session
-            for part in parts:
-                if isinstance(part, TubWriter):
-                    part.close()
+    return parts
+
+
+def drive_yaml(car_file: str, cfg: Any, drivetrain: RecordingDrivetrain,
+               steps: Sequence[Step],
+               on_start: Callable[[list[Any]], None] | None) -> list[Any]:
+    """
+    Build the car of a car yaml file and run it.  The recording drivetrain
+    stands in for a VESC, a drivetrain of one part that reads steering and
+    throttle, so it runs where the yaml file puts the drivetrain.
+    """
+    with mock.patch.object(cfg, 'DRIVE_TRAIN_TYPE', 'VESC'), \
+            mock.patch('donkeycar.parts.actuator.VESC',
+                       lambda **settings: drivetrain):
+        car = CarBuilder(cfg, car_file).build()
+    return run_passes(car.vehicle, steps, on_start)
 
 
 def part_index(parts: Sequence[Any], part_type: type) -> int:

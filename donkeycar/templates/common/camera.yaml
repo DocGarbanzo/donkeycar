@@ -1,0 +1,11 @@
+description: >
+  The camera of CAMERA_TYPE, writing cam/image_array.  With the car option
+  camera set to 'stereo' (a car without that option gets 'single') two
+  WEBCAM or CVCAM cameras are combined into one image.  A D435 also writes
+  depth and IMU readings, an OAK-D depth.  In the simulator (DONKEY_GYM)
+  the simulator writes the image, and only D435 and OAKD add a camera.
+parts:
+  - include: stereo_camera.yaml
+    enable: getattr(opt, 'camera', 'single') == 'stereo'
+  - include: single_camera.yaml
+    enable: getattr(opt, 'camera', 'single') != 'stereo'

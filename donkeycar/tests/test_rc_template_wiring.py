@@ -12,6 +12,9 @@ that runs the template's wiring end to end sees either, so this is that
 test.  It uses the shipped configuration and no CONTROLLER_BEHAVIOR_MAP,
 and it looks at what the drivetrain receives: a first version looked at
 memory at the end of a pass, and passed while nothing reached the wheels.
+
+Each test runs again on the car of complete.yaml (the classes ending in
+Yaml), to show the yaml car reads the receivers the same.
 """
 
 import logging
@@ -21,7 +24,8 @@ from unittest import mock
 
 from donkeycar.parts.controls.rc import RCReceiver
 from donkeycar.templates import complete
-from donkeycar.tests.drive_harness import driving, load_template_config
+from donkeycar.tests.drive_harness import (
+    COMPLETE_YAML, driving, load_template_config)
 from donkeycar.tests.fake_rc import FakePigpioDevice
 from donkeycar.tests.test_robohat_controller import FakeSerialPort
 
@@ -33,16 +37,20 @@ class ReceiverTest(unittest.TestCase):
     """
 
     MYCONFIG: dict = {}
+    TEMPLATE = complete
+    TEMPLATE_NAME = 'complete'
 
     def setUp(self) -> None:
         logging.disable(logging.WARNING)
         self.addCleanup(logging.disable, logging.NOTSET)
         car_dir = tempfile.TemporaryDirectory()
         self.addCleanup(car_dir.cleanup)
-        self.cfg = load_template_config(car_dir.name, **self.MYCONFIG)
+        self.cfg = load_template_config(car_dir.name, self.TEMPLATE_NAME,
+                                        **self.MYCONFIG)
 
     def run_car(self, steps, patch) -> list[tuple[float, float]]:
-        with driving(complete, self.cfg, steps, [patch]) as (drivetrain, _):
+        with driving(self.TEMPLATE, self.cfg, steps, [patch]) as (
+                drivetrain, _):
             return drivetrain.received
 
 
@@ -124,6 +132,16 @@ class TestPigpioRC(ReceiverTest):
 
     def test_return_to_neutral(self):
         assert self.drive((0.5, 0.5), (0.0, 0.0)) == [(0.5, 0.5), (0.0, 0.0)]
+
+
+class TestMM1Yaml(TestMM1):
+    TEMPLATE = COMPLETE_YAML
+    TEMPLATE_NAME = COMPLETE_YAML
+
+
+class TestPigpioRCYaml(TestPigpioRC):
+    TEMPLATE = COMPLETE_YAML
+    TEMPLATE_NAME = COMPLETE_YAML
 
 
 if __name__ == '__main__':

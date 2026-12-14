@@ -50,6 +50,8 @@ description: what this car does
 options:                  # command line options of `donkey drive`
   model: null             # --model VALUE
   js: false               # --js, a flag
+values:                   # derived once, in order; expressions see val.NAME
+  model_type: = opt.type or cfg.DEFAULT_MODEL_TYPE
 memory:                   # values in memory before the first loop
   user/mode: user
 loop:                     # arguments of Vehicle.start()
@@ -80,7 +82,9 @@ parts:                    # the loop, in the order it runs
 - **arguments** are the keyword arguments of the class or creator.
 - A string that starts with `=` is a Python expression. `enable` is always an
   expression. Expressions see `cfg` (the configuration), `opt` (the options
-  of this run), `memory` (the vehicle memory) and `res` (the resources).
+  of this run), `val` (the `values` block: values derived once from `cfg`
+  and `opt`, so each is written in one place), `memory` (the vehicle
+  memory) and `res` (the resources).
   `enable`, `inputs`, `outputs`, `threaded` and `run_condition` cannot use
   `res`, because they are known before anything is made.
 - A dictionary with a `type` key inside the arguments is made as an object
@@ -89,12 +93,44 @@ parts:                    # the loop, in the order it runs
 - A list item `{enable: <expression>, items: [...]}` adds its items only if
   the expression is true:
   `inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]`.
+  The items may also be an expression that gives a list, like the keys of a
+  comma separated setting:
+  `inputs: [{enable: true, items: "= cfg.KEYS.split(',')"}, cam/image_array]`.
   Use a yaml anchor to give the same list to a part's arguments and inputs,
   like the keys a tub writer records. Because of this, a dictionary in a
   list must not have a key `enable` or `items` for any other purpose.
 - **include** inserts the resources and parts of another yaml file. It is
   looked up next to the including file, then in `donkeycar/templates`.
 - An unknown key in any entry is an error, which catches typos.
+
+## Shipped car yaml files and includes
+
+`donkeycar/templates/complete.yaml` is the drive command of the complete
+template. Its options: `--model PATH` drives with a pilot, `--type TYPE` sets
+the model type (default `localizer` with `TRAIN_LOCALIZER`, `behavior` with
+`TRAIN_BEHAVIORS`, else `DEFAULT_MODEL_TYPE`), `--js` uses the physical
+controller, `--camera single|stereo`, and `--meta 'key:value,key:value'`
+adds comma separated tub metadata to `METADATA`.
+
+Groups of parts that several car yaml files use are in
+`donkeycar/templates/common`. Each file's `description` says what it adds,
+which resources it declares or expects and which car options it reads:
+
+| Include | What it adds |
+|---|---|
+| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` |
+| `odometry.yaml` | encoders and pose estimation, with `HAVE_ODOM` |
+| `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`) |
+| `imu.yaml` | the IMU, with `HAVE_IMU` |
+| `user_controller.yaml` | web controller, web buttons, behavior mapper and, with option `js` or `USE_JOYSTICK_AS_DEFAULT`, the physical controller; option `web_image` names the image the web page shows |
+| `input_device.yaml` | only the resource `input_controller`, the physical controller of `CONTROLLER_TYPE` |
+| `driving_behaviors.yaml` | the parts the controller's behaviors drive, including `stop_vehicle.yaml` |
+| `drivetrain.yaml` | the drivetrain of `DRIVE_TRAIN_TYPE` (`drivetrain_types.yaml`) |
+| `record_behaviors.yaml` | erasing records; expects the resource `tub_writer` |
+
+An include reads a car option that a car file may not declare with
+`getattr(opt, 'name', default)`, so the car file declares only the options
+it wants on its command line.
 
 ## Parts talk through memory only
 
@@ -105,7 +141,10 @@ PID controller whose gains one part trims while another uses them, or a
 pilot that one part runs and another reloads when its model file changes.
 Parts receive resources as arguments; the loop report and the PDF list
 which parts use each resource, so every link that does not go through
-memory is visible.
+memory is visible. Resources are made in the order they are
+declared, before any part; a resource may also be a function called only for
+its effect, such as `donkeycar.utils.hide_cuda_devices` before a pilot is
+made.
 
 A few parts write into memory directly rather than through outputs, like the
 input controller events. Such a part class declares the key prefixes in its
