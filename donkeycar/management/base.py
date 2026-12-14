@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 SCRIPT_PATH = os.path.join(PACKAGE_PATH, '..', 'scripts')
 CAR_FILE_SUFFIX = '.yaml'
 CAR_FILE = 'car' + CAR_FILE_SUFFIX
+# <template>_<command>.yaml holds another command of a car template
+COMMAND_SEPARATOR = '_'
 DEFAULT_TEMPLATE = 'donkey5'
 
 ONE_BYTE_SCALE = 1.0 / 255.0
@@ -108,10 +110,36 @@ class CreateCar(BaseCommand):
               f"donkey drive --template {CAR_FILE}")
 
 
-def car_templates():
-    """ The names of the car yaml templates that ship with donkeycar. """
+def yaml_names():
+    """ The names of all yaml files in the templates folder. """
     return sorted(os.path.splitext(f)[0] for f in os.listdir(TEMPLATES_PATH)
                   if f.endswith(CAR_FILE_SUFFIX))
+
+
+def car_templates():
+    """
+    The names of the car yaml templates that ship with donkeycar.  A file
+    <template>_<command>.yaml beside <template>.yaml holds another command
+    of that car, like its calibration, and is no template of its own.
+    """
+    names = yaml_names()
+    return [n for n in names if not split_command(n, names)]
+
+
+def split_command(name, names):
+    """ (template, command) if `name` is a command file of one of the
+    templates in `names`, else None. """
+    split = [(t, name[len(t + COMMAND_SEPARATOR):]) for t in names
+             if name.startswith(t + COMMAND_SEPARATOR)]
+    return split[0] if split else None
+
+
+def command_files(template):
+    """ The command files of a template as {command: yaml name}. """
+    names = yaml_names()
+    splits = {n: split_command(n, names) for n in names}
+    return {split[1]: n for n, split in splits.items()
+            if split and split[0] == template}
 
 
 def template_file(name, suffix):
@@ -137,16 +165,27 @@ def check_template(template, python_too=True):
 
 
 def copy_car_file(template, path, overwrite):
-    """ Copy the car yaml template to car.yaml in the car folder. """
+    """
+    Copy the car yaml template to car.yaml in the car folder, and each of
+    its command files <template>_<command>.yaml to <command>.yaml.
+    """
     check_template(template, python_too=False)
-    source = template_file(template, CAR_FILE_SUFFIX)
-    target = os.path.join(path, CAR_FILE)
+    copies = {command + CAR_FILE_SUFFIX: name
+              for command, name in command_files(template).items()}
+    # the car file last, so a command file can never take its place
+    copies[CAR_FILE] = template
+    for target, name in copies.items():
+        copy_template_file(name, os.path.join(path, target), overwrite)
+
+
+def copy_template_file(name, target, overwrite):
+    """ Copy one yaml file of the templates folder unless it exists. """
     if os.path.exists(target) and not overwrite:
-        print(f'{CAR_FILE} already exists. Delete it or use --overwrite to '
+        print(f'{target} already exists. Delete it or use --overwrite to '
               f'replace it.')
         return
-    print(f"Copying car template {template} to {CAR_FILE}")
-    shutil.copyfile(source, target)
+    print(f"Copying car template {name} to {target}")
+    shutil.copyfile(template_file(name, CAR_FILE_SUFFIX), target)
 
 
 def create_myconfig(path, config=CENTRAL_CONFIG):

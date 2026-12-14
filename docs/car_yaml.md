@@ -14,6 +14,17 @@ yaml file declares in its `options` block. `donkey drive --template car.yaml
 --analyze [file.pdf]` does not drive: it prints the car loop analysis and
 writes the loop graph to a PDF (default `car_loop.pdf`).
 
+## Car templates and their commands
+
+`donkey createcar --template <name>` copies `donkeycar/templates/<name>.yaml`
+to `car.yaml` in the car folder. A car template with more commands than
+driving, like a calibration, ships them as `<name>_<command>.yaml`; these are
+copied to `<command>.yaml`, so the car runs
+`donkey drive --template calibrate.yaml`. Because of this rule, no template
+may be named like another template followed by `_`. `donkey update
+--template <name>` copies all of these files again and replaces the car's
+copies.
+
 ## Configuration
 
 The settings of all shipped car templates have their defaults in one file,

@@ -390,3 +390,22 @@ def test_option_names_must_be_text(car_dir, cfg):
     car = write(car_dir / 'car.yaml', 'options:\n  on: 1\n')
     with pytest.raises(ValueError, match='option names must be text'):
         CarBuilder(cfg, car)
+
+
+def test_createcar_copies_the_command_files(templates, tmp_path):
+    write(templates / 'mini_calibrate.yaml', '# calibrate\nparts: []\n')
+    write(templates / 'mini_extra.yaml', '# extra\nparts: []\n')
+    # a template whose name only starts like another one stays a template
+    write(templates / 'minimal.yaml', 'parts: []\n')
+    assert base.car_templates() == ['mini', 'minimal']
+    assert base.command_files('mini') == {'calibrate': 'mini_calibrate',
+                                          'extra': 'mini_extra'}
+    car = tmp_path / 'car'
+    base.CreateCar().create_car(str(car), template='mini')
+    assert sorted(os.listdir(car)) == [
+        'batch_train.sh', 'calibrate.yaml', 'car.yaml', 'data', 'extra.yaml',
+        'logs', 'models', 'myconfig.py']
+    with open(car / 'calibrate.yaml') as f:
+        assert f.readline() == '# calibrate\n'
+    with open(car / 'car.yaml') as f:
+        assert f.read() == 'options:\n  loops: 2\nparts: []\n'
