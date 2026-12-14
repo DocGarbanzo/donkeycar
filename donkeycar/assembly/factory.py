@@ -10,6 +10,10 @@ donkeycar.parts first, so `camera.PiCamera` and
 Creators are for objects whose construction needs more than keyword
 arguments, for example a pilot that loads its model file.  Every other part
 is made straight from its class, with the arguments the yaml gives.
+
+Plan functions, registered with `@plan_function`, are what car yaml
+expressions call as `fn.<name>`, for decisions that the plan must take before
+any part is made, for example whether a pilot reads the lap percentages.
 """
 import importlib
 import logging
@@ -20,6 +24,15 @@ logger = logging.getLogger(__name__)
 
 PARTS_PACKAGE = 'donkeycar.parts'
 CREATORS: dict[str, Callable[..., Any]] = {}
+PLAN_FUNCTIONS: dict[str, Callable[..., Any]] = {}
+
+
+def add_to_registry(registry: dict[str, Callable[..., Any]], kind: str,
+                    name: str, func: Callable[..., Any]) -> None:
+    """ Register a function under a name that must not be taken yet. """
+    if name in registry:
+        raise ValueError(f"{kind} '{name}' is already registered")
+    registry[name] = func
 
 
 def creator(name: str, makes: type | None = None
@@ -33,12 +46,30 @@ def creator(name: str, makes: type | None = None
     :return:      decorator that registers the function and returns it
     """
     def register(func: Callable[..., Any]) -> Callable[..., Any]:
-        if name in CREATORS:
-            raise ValueError(f"Part type '{name}' is already registered")
+        add_to_registry(CREATORS, 'Part type', name, func)
         func.makes = makes  # type: ignore[attr-defined]
-        CREATORS[name] = func
         return func
     return register
+
+
+def plan_function(name: str
+                  ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """
+    Register a function that car yaml expressions call as `fn.<name>`.
+
+    :param name: the name the expressions use
+    :return:     decorator that registers the function and returns it
+    """
+    def register(func: Callable[..., Any]) -> Callable[..., Any]:
+        add_to_registry(PLAN_FUNCTIONS, 'Plan function', name, func)
+        return func
+    return register
+
+
+def plan_functions() -> dict[str, Callable[..., Any]]:
+    """ The registered plan functions by name. """
+    import donkeycar.assembly.creators  # noqa: F401
+    return dict(PLAN_FUNCTIONS)
 
 
 def resolve_type(type_name: str) -> Callable[..., Any]:
