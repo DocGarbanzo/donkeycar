@@ -22,6 +22,7 @@ from unittest import mock
 import donkeycar as dk
 from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.controls.web import WebButtonController
+from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.tests.setup import custom_template
 
 #: What a step does before its pass: feed the controller, press a button.
@@ -114,7 +115,14 @@ def driving(
         for patch in patches:
             stack.enter_context(patch)
         template.drive(cfg=cfg)
-        yield drivetrain, parts
+        try:
+            yield drivetrain, parts
+        finally:
+            # the patched start never stops the vehicle, so close the tubs
+            # here: the next run in the same car opens a new session
+            for part in parts:
+                if isinstance(part, TubWriter):
+                    part.close()
 
 
 def part_index(parts: Sequence[Any], part_type: type) -> int:
