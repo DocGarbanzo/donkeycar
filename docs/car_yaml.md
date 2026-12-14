@@ -96,6 +96,14 @@ parts:                    # the loop, in the order it runs
   looked up next to the including file, then in `donkeycar/templates`.
 - An unknown key in any entry is an error, which catches typos.
 
+## Car yaml templates
+
+| File | What the car does |
+|---|---|
+| `square.yaml` | No hardware: the web controller moves a square in a fake camera image, a pilot of `DEFAULT_MODEL_TYPE` (`--model`) can learn to follow it, records go to a new tub folder per run; train with `donkey train`. |
+| `calibrate.yaml` | The web page `/calibrate` sets the pulses of a `PWM_STEERING_THROTTLE`, `I2C_SERVO` or `MM1` drive train while the car runs. |
+| `just_drive.yaml` | Drives a PCA9685 servo and ESC with the constant `JUST_DRIVE_STEERING` and `JUST_DRIVE_THROTTLE`. |
+
 ## Parts talk through memory only
 
 Parts exchange data only through vehicle memory: what a part reads is in its
