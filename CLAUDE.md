@@ -652,8 +652,11 @@ segment!
 
 ### Configuration
 
-**Primary config:** `donkeycar/templates/cfg_donkey5.py` (cfg_complete.py uses
-deprecated LAP_SORTING_CRITERIA for backward compatibility)
+**Primary config:** `donkeycar/templates/cfg_donkey5.py` for the Python
+template; cars built from `donkey5.yaml` use the central
+`donkeycar/templates/config.py` (section SETTINGS OF THE DONKEY5 CAR) and
+their `myconfig.py` (cfg_complete.py uses deprecated LAP_SORTING_CRITERIA
+for backward compatibility)
 
 ```python
 # Enable segment-based training
@@ -759,8 +762,11 @@ When developing for Raspberry Pi deployment, use this workflow:
 
 3. **Test on Pi:**
    ```bash
-   # Run car application
+   # Run car application (old Python template)
    ./manage.py drive
+   # Run car application built from donkey5.yaml, copied as car.yaml;
+   # the other commands are calibrate.yaml, stream.yaml, led.yaml, ...
+   donkey drive --template car.yaml
    
    # Observe logging output and adjust logging.conf if needed
    # The logging.conf file should be in ~/mycar directory
