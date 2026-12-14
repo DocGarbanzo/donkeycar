@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import logging
+import random
 from simple_pid import PID
 from donkeycar.utils import *
 
@@ -267,3 +268,124 @@ class ChangeDetector:
         changed = input_value != self.previous_value
         self.previous_value = input_value
         return changed
+
+
+class Combiner:
+    """
+    True if the signal is on while the user drives (mode 0).  Used to wipe
+    records when the user switches back from the pilot because it made a
+    mistake.
+    """
+    def run(self, signal, mode):
+        return signal and mode == 0
+
+
+class SliderSorter:
+    """
+    The lap percentages of the web controller sliders, sorted by slider
+    name.  Until the sliders send values it returns the start values.
+    """
+    def __init__(self, lap_pct):
+        """
+        :param lap_pct: the lap percentages before the sliders send values
+        """
+        self.lap_pct = lap_pct
+
+    def run(self, sliders):
+        if not sliders:
+            return self.lap_pct
+        new_lap_pct = list(dict(sorted(sliders.items())).values())
+        if new_lap_pct != self.lap_pct:
+            logger.info(f'Updating lap_pct {new_lap_pct}')
+        self.lap_pct = new_lap_pct
+        return self.lap_pct
+
+
+class LatchedModeToggle:
+    """
+    Toggles the mode between 0 and 1 each time its input is true, for a
+    latching RC switch whose changes a ChangeDetector reports.
+    """
+    def __init__(self):
+        self.mode = 0
+        logger.info('LatchedModeToggle initialized')
+
+    def run(self, changed):
+        if not changed:
+            return self.mode
+        self.mode = 1 - self.mode
+        logger.info(f'Mode toggled to {self.mode}')
+        return self.mode
+
+
+class LapPct:
+    """
+    Random lap percentages for driving a lap pilot in the simulator: every
+    40 loops the first value is -1 and the other two are random in [0, 1).
+    """
+    def __init__(self, lap_pct):
+        """
+        :param lap_pct: the lap percentages of the first 40 loops, a list of
+                        three values
+        """
+        assert isinstance(lap_pct, list) and len(lap_pct) == 3, \
+            "Lap pct must be list of len 3"
+        self.count = 0
+        self.lap = 0
+        self.lap_pct = lap_pct
+        logger.info(f"Creating part LapPct: {self.lap_pct}")
+
+    def run(self, lap, game_over=None):
+        if self.count % 40 == 0:
+            self._draw(lap)
+        self.count += 1
+        return self.lap_pct
+
+    def _draw(self, lap):
+        """ New random lap percentages, at the given lap. """
+        self.lap_pct = [-1, random.random(), random.random()]
+        self.lap = lap
+        logger.info(f"Setting lap pct to {self.lap_pct}")
+
+
+class DriveMode:
+    """
+    Chooses the steering and throttle that drive the car from the user
+    mode: the user's in 'user', the pilot's steering and the user's
+    throttle in 'local_angle', and the pilot's in any other mode.  A
+    missing pilot value counts as 0.
+    """
+    def __init__(self, ai_throttle_mult=1.0):
+        """
+        :param ai_throttle_mult: factor of the pilot throttle
+        """
+        self.ai_throttle_mult = ai_throttle_mult
+
+    def run(self, mode, user_angle, user_throttle, pilot_angle,
+            pilot_throttle):
+        if mode == 'user':
+            return user_angle, user_throttle
+        if mode == 'local_angle':
+            return pilot_angle or 0.0, user_throttle
+        throttle = pilot_throttle * self.ai_throttle_mult \
+            if pilot_throttle else 0.0
+        return pilot_angle or 0.0, throttle
+
+
+class OnOff:
+    """
+    A test signal for the status LED: the mode switches between 0 and 1
+    every 400 loops, a lap is signalled every 240 loops and a wipe every
+    280 loops.
+    """
+    def __init__(self):
+        self.count = 1
+        self.mode = 0
+
+    def run(self):
+        if self.count % 400 == 0:
+            self.mode = 1 - self.mode
+        is_lap = self.count % 240 == 0
+        is_wipe = self.count % 280 == 0
+        self.count += 1
+        return self.mode, is_lap, is_wipe
