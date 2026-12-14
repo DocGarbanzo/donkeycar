@@ -1344,6 +1344,17 @@ BATTERY_GPIO = "PICO.BCM.28"
 # LAP TIMER
 LAP_TIMER_GPIO = 23
 
+# Factor of DRIVE_LOOP_HZ when a pilot drives and RECORD_DURING_AI is on
+# (donkey3 drive); 1.0 keeps the loop rate.
+FREQ_REDUCTION_WITH_AI = 1.0
+
+# Pico pin that `pwm.yaml` sets high while the RC throttle is above 0
+PWM_COMMAND_OUTPUT_GPIO = "PICO.BCM.2"
+
+# Pico pin where `pulsein.yaml` outputs the RC steering as pwm, wired to a
+# pulse-in pin for testing
+PULSEIN_COMMAND_PWM_GPIO = "PICO.BCM.0"
+
 # IMU VALUES
 IMU_PATH_CORRECTION = (-0.01, 0.0)  # (corr_x, corr_y) per meter
 
