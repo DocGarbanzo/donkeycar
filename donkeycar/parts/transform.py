@@ -267,3 +267,43 @@ class ChangeDetector:
         changed = input_value != self.previous_value
         self.previous_value = input_value
         return changed
+
+
+class Constant:
+    """
+    Gives the same value on every run, for example a neutral command when
+    a controller is lost.  A list or tuple value fills several outputs.
+    """
+    def __init__(self, value):
+        self.value = value
+
+    def run(self, *args):
+        return self.value
+
+
+class PrintClicked:
+    """
+    Prints '<key> clicked' for each of its inputs that is true, for
+    buttons whose memory keys are its inputs.
+    """
+    def __init__(self, keys):
+        """
+        :param keys: the memory keys of the inputs, in order
+        """
+        self.keys = list(keys)
+
+    def run(self, *values):
+        clicked = [key for key, value in zip(self.keys, values) if value]
+        for key in clicked:
+            print(f'{key} clicked')
+
+
+class Vectorizer:
+    """ Joins the accelerometer and gyroscope vectors into one list. """
+    def run(self, accel, gyro):
+        """
+        :param accel: (ax, ay, az)
+        :param gyro:  (gx, gy, gz)
+        :return:      [ax, ay, az, gx, gy, gz]
+        """
+        return list(accel) + list(gyro)

@@ -1,0 +1,14 @@
+description: >
+  Ends the drive loop on the stop_vehicle behavior, by writing user/stop.
+  Bound to buttons it is the stop button while the stop_vehicle_modifier
+  button is held; bound to axes, such as both triggers, it is a chord, as
+  a released trigger reads -1.0, which is true.  Included by
+  driving_behaviors.yaml.
+parts:
+  - type: stop_vehicle_gesture
+    arguments: {cfg: = cfg}
+    inputs: [/behavior/stop_vehicle, /behavior/stop_vehicle_modifier]
+    outputs: [/behavior/stop_vehicle/pressed]
+  - type: controls.StopVehicle
+    outputs: [user/stop]
+    run_condition: /behavior/stop_vehicle/pressed

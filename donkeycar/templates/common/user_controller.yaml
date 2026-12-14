@@ -1,0 +1,39 @@
+description: >
+  The web controller and, with the car option js or USE_JOYSTICK_AS_DEFAULT,
+  the physical controller of input_device.yaml.  The web controller writes
+  user/steering, user/throttle, user/mode, recording and web/buttons; it
+  shows the image of the car option web_image (default ui/image_array; a
+  car without that option gets the default) and reads tub/num_records.
+  The web buttons and the physical controller publish their events, and
+  the behavior mapper turns them into the behaviors of the behavior map
+  (CONTROLLER_BEHAVIOR_MAP or the default map of CONTROLLER_TYPE), which
+  driving_behaviors.yaml binds parts to.  Declares the resources mapper,
+  web_buttons and, with a physical controller, input_controller.
+resources:
+  - name: mapper
+    type: controls.BehaviorEventMapper
+    arguments:
+      memory: = memory
+      behavior_map: {type: controls.get_behavior_map, arguments: {cfg: = cfg}}
+  - name: web_buttons
+    type: controls.WebButtonController
+parts:
+  - type: controller.LocalWebController
+    name: web_controller
+    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    inputs:
+      - = getattr(opt, 'web_image', 'ui/image_array')
+      - tub/num_records
+      - user/mode
+      - recording
+    outputs: [user/steering, user/throttle, user/mode, recording, web/buttons]
+    threaded: true
+  - resource: web_buttons
+    inputs: [web/buttons]
+  - include: web_button_events.yaml
+    enable: not (getattr(opt, 'js', False) or cfg.USE_JOYSTICK_AS_DEFAULT)
+  - include: input_controller.yaml
+    enable: getattr(opt, 'js', False) or cfg.USE_JOYSTICK_AS_DEFAULT
+  # straight after the controllers, so a behavior lands in the same pass
+  # as the event that caused it
+  - resource: mapper

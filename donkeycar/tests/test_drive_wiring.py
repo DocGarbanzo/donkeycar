@@ -10,6 +10,9 @@ parts ran after the drivetrain, and each pass began with the web
 controller writing 0.0 over what they had written.  Every test passed,
 because they all looked at memory at the end of a pass rather than at what
 the drivetrain received.  These look at the drivetrain.
+
+Each test of complete.py runs again on the car of complete.yaml (the
+classes ending in Yaml), to show the yaml car drives the same.
 """
 
 import io
@@ -24,7 +27,8 @@ from donkeycar.parts.controls.device import ControlChange
 from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.templates import complete, cv_control
-from donkeycar.tests.drive_harness import driving, load_template_config
+from donkeycar.tests.drive_harness import (
+    COMPLETE_YAML, controller_factory, driving, load_template_config)
 from donkeycar.tests.fake_js import FakeInputController
 
 #: JOYSTICK_MAX_THROTTLE in the shipped configuration.
@@ -73,7 +77,7 @@ class DrivingTest(unittest.TestCase):
         """
         What the drivetrain received on each pass, one pass per step.
         """
-        patch = mock.patch('donkeycar.templates.complete.get_input_controller',
+        patch = mock.patch(controller_factory(self.TEMPLATE),
                            return_value=self.pad)
         with driving(self.TEMPLATE, self.cfg, steps, [patch],
                      on_start=on_start) as (drivetrain, _):
@@ -207,7 +211,7 @@ class TestTheEmergencyStop(DrivingTest):
             for part in parts:
                 if isinstance(part, LocalWebController):
                     part.mode = 'local'
-                if isinstance(part, complete.DriveMode):
+                if type(part).__name__ == 'DriveMode':
                     part.run = lambda mode, us, ut, ps, pt, drive=part.run: (
                         drive(mode, us, ut, ps, 0.4))
 
@@ -315,6 +319,22 @@ class TestTheControlsAreShown(DrivingTest):
     def test_nothing_is_shown_until_the_pad_is_found(self):
         never_found = mock.patch.object(InputControllerEvents, '_ready')
         assert self.TABLE_HEADER not in self.printed(never_found)
+
+
+def yaml_variant(test_class: type) -> type:
+    """ The same tests, on the car of complete.yaml. """
+    name = f'{test_class.__name__}Yaml'
+    return type(name, (test_class,), {'TEMPLATE': COMPLETE_YAML,
+                                      'TEMPLATE_NAME': COMPLETE_YAML})
+
+
+TestAHeldStickDrivesYaml = yaml_variant(TestAHeldStickDrives)
+TestTheWebPageYaml = yaml_variant(TestTheWebPage)
+TestTheEmergencyStopYaml = yaml_variant(TestTheEmergencyStop)
+TestConstantThrottleYaml = yaml_variant(TestConstantThrottle)
+TestALostControllerStopsTheCarYaml = yaml_variant(
+    TestALostControllerStopsTheCar)
+TestTheControlsAreShownYaml = yaml_variant(TestTheControlsAreShown)
 
 
 class TestCvControl(DrivingTest):

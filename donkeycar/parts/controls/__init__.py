@@ -23,6 +23,7 @@ from donkeycar.parts.controls.behaviors import (
     EraseLastNRecords as EraseLastNRecords,
     ShowRecordCount as ShowRecordCount,
     StopVehicle as StopVehicle,
+    StopVehicleGesture as StopVehicleGesture,
     TogglePilotMode as TogglePilotMode,
     ToggleConstantThrottle as ToggleConstantThrottle,
     ToggleRecording as ToggleRecording,
@@ -52,6 +53,7 @@ from donkeycar.parts.controls.factory import (
     CONTROLLER_TYPES as CONTROLLER_TYPES,
     DEFAULT_BEHAVIOR_MAPS as DEFAULT_BEHAVIOR_MAPS,
     get_behavior_map as get_behavior_map,
+    is_bound_to_axis as is_bound_to_axis,
     get_control_scaling as get_control_scaling,
     get_input_controller as get_input_controller,
 )
@@ -76,6 +78,7 @@ from donkeycar.parts.controls.mapping import (
     BEHAVIOR as BEHAVIOR,
     KNOWN_BEHAVIORS as KNOWN_BEHAVIORS,
     BehaviorEventMapper as BehaviorEventMapper,
+    ShowBehaviorMap as ShowBehaviorMap,
     format_behavior as format_behavior,
 )
 from donkeycar.parts.controls.network import (
@@ -128,6 +131,7 @@ __all__ = [
     'AxisChord',
     'AutoRecordOnThrottle',
     'BehaviorEventMapper',
+    'ShowBehaviorMap',
     'ChaosMonkey',
     'ConstantThrottle',
     'ControlChange',
@@ -164,6 +168,7 @@ __all__ = [
     'SerialPort',
     'ShowRecordCount',
     'StopVehicle',
+    'StopVehicleGesture',
     'ToggleConstantThrottle',
     'TogglePilotMode',
     'ToggleRecording',
@@ -180,6 +185,7 @@ __all__ = [
     'format_axis_event',
     'format_behavior',
     'get_behavior_map',
+    'is_bound_to_axis',
     'get_control_scaling',
     'get_input_controller',
     'format_axis_key',

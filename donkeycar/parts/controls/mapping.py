@@ -281,3 +281,28 @@ class BehaviorEventMapper:
 
     def shutdown(self) -> None:
         self._one_shot.clear()
+
+
+class ShowBehaviorMap:
+    """
+    The on_ready callback of an InputControllerEvents that prints the
+    behavior map once the controller is found, naming that controller and
+    any others given, so a car yaml file needs no lambda for it:
+
+        on_ready:
+          type: controls.ShowBehaviorMap
+          arguments: {mapper: = res.mapper, others: [= res.web_buttons]}
+    """
+
+    def __init__(self, mapper: BehaviorEventMapper,
+                 others: Iterable[AbstractInputController] = ()) -> None:
+        """
+        mapper: the mapper whose map is printed
+        others: further controllers the map binds, shown after the one
+                found
+        """
+        self.mapper = mapper
+        self.others = tuple(others)
+
+    def __call__(self, found: AbstractInputController) -> None:
+        self.mapper.show_map(found, *self.others)
