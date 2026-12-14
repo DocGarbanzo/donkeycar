@@ -26,9 +26,13 @@ from matplotlib.patches import FancyArrowPatch  # noqa: E402
 
 ROW = 1.0               # height of one part in plot units
 INCH_PER_ROW = 0.75
-WIDTH = 11.0
-RESOURCE_X = 3.2
+WIDTH = 13.0
+RESOURCE_X = 4.6
+LEFT_X = -5.0          # the left edge of the plot
 LINK_X = 1.4           # where arrows leave and join the column
+BULGE = 0.25           # inches an arc between neighbours bulges
+BULGE_PER_ROW = 0.08   # inches it bulges further per row of length
+MAX_BULGE = 2.0        # the furthest, in inches, an arc bulges
 FONT = 6.5
 
 
@@ -91,7 +95,8 @@ def draw_part(analyzer: CarLoopAnalyzer, index: int, ax: Any) -> None:
     problems = problems_text(analyzer, analyzer.parts[index].name)
     if not problems:
         return
-    ax.text(-LINK_X - 0.3, y, problems, ha='right', va='center',
+    # at the left edge, beyond the arcs of links read in the next loop
+    ax.text(LEFT_X + 0.1, y, problems, ha='left', va='center',
             fontsize=FONT, color=COLORS[NOT_WRITTEN])
 
 
@@ -123,7 +128,20 @@ def draw_links(analyzer: CarLoopAnalyzer, ax: Any) -> None:
         # an arrow to its left, away from the boxes on either side
         x = -LINK_X if kind == PREVIOUS_LOOP else LINK_X
         arrow(ax, (x, -row[writer] * ROW), (x, -row[reader] * ROW),
-              (COLORS[kind], 'solid'), -0.4)
+              (COLORS[kind], 'solid'), -bend(row[reader] - row[writer]))
+
+
+def bend(rows_apart: int) -> float:
+    """
+    The rad of an arc between parts that many rows apart.  matplotlib
+    bulges an arc by rad times its length on the page; this keeps the bulge
+    growing with the distance, so arcs nest, but within MAX_BULGE inches of
+    the column.
+    """
+    count = max(abs(rows_apart), 1)
+    bulge = min(BULGE + BULGE_PER_ROW * count, MAX_BULGE)
+    # the curve reaches half way to its control point
+    return 2 * bulge / (count * INCH_PER_ROW)
 
 
 def draw_resources(analyzer: CarLoopAnalyzer, ax: Any) -> None:
@@ -163,7 +181,7 @@ def plot_loop(analyzer: CarLoopAnalyzer) -> Any:
     draw_resources(analyzer, ax)
     legend(ax)
     ax.set_title(f'Car loop of {analyzer.plan.car_file}', fontsize=9)
-    ax.set_xlim(-4.5, RESOURCE_X + 1.5)
+    ax.set_xlim(LEFT_X, RESOURCE_X + 1.2)
     ax.set_ylim(-(count + 1) * ROW, ROW)
     ax.axis('off')
     figure.tight_layout()
