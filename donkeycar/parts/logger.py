@@ -32,3 +32,15 @@ class LoggerPart:
 
     def shutdown(self):
         self.running = False
+
+
+def donkeycar_logger(level: str) -> logging.Logger:
+    """
+    The logger of the donkeycar package, set to a level.
+
+    :param level: the level name, like 'DEBUG' or 'INFO'
+    :return:      the logger
+    """
+    package_logger = logging.getLogger('donkeycar')
+    package_logger.setLevel(level)
+    return package_logger

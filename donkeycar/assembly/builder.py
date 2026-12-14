@@ -46,6 +46,7 @@ always an expression.  Expressions see these names:
     res     the resources made so far (not in `enable`, `inputs`,
             `outputs`, `threaded` and `run_condition`, which are known
             before anything is made)
+    fn      the plan functions registered with factory.plan_function
 
 A dictionary value with a `type` key is made by the part factory and passed
 as an object, for example a pin inside an actuator.
@@ -166,7 +167,8 @@ class CarBuilder:
         self.val = SimpleNamespace()
         self.names = {'cfg': cfg, 'opt': SimpleNamespace(**self.options),
                       'val': self.val, 'memory': self.memory,
-                      'res': self.res}
+                      'res': self.res,
+                      'fn': SimpleNamespace(**factory.plan_functions())}
         self._evaluate_values()
 
     def _evaluate_values(self) -> None:
@@ -175,7 +177,8 @@ class CarBuilder:
             setattr(self.val, name, self.resolve(value))
 
     def evaluate(self, expression: str) -> Any:
-        """ Evaluate a Python expression over cfg, opt, val, memory, res. """
+        """ Evaluate a Python expression over cfg, opt, val, memory, res
+        and fn. """
         try:
             return eval(expression, {'__builtins__': SAFE_BUILTINS},
                         self.names)

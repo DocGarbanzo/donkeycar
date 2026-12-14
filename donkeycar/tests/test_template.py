@@ -1,42 +1,52 @@
 # -*- coding: utf-8 -*-
 from copy import copy
-from tempfile import gettempdir
 
 import pytest
 
-from donkeycar.templates import complete
 import donkeycar as dk
 import os
 
-from .setup import default_template, d2_path, custom_template
+from donkeycar.assembly.drive import drive
+from donkeycar.management.base import CreateCar, car_templates
+
+YAML_CARS = ['complete', 'basic', 'square', 'donkey5']
 
 
-def test_config():
-    path = default_template(d2_path(gettempdir()))
-    cfg = dk.load_config(os.path.join(path, 'config.py'))
-    assert (cfg is not None)
+def make_car(path, template):
+    CreateCar().create_car(str(path), template=template, overwrite=True)
+    return str(path)
 
 
-def test_drive():
-    path = custom_template(d2_path(gettempdir()), template="complete")
-    myconfig = open(os.path.join(path, 'myconfig.py'), "wt")
-    myconfig.write("CAMERA_TYPE = 'MOCK'\n")
-    myconfig.write("USE_SSD1306_128_32 = False \n")
-    myconfig.write("DRIVE_TRAIN_TYPE = 'None'")
-    myconfig.close()
-    cfg = dk.load_config(os.path.join(path, 'config.py'))
-    cfg.MAX_LOOPS = 10
-    complete.drive(cfg=cfg)
+def test_config(tmp_path):
+    path = make_car(tmp_path, 'donkey5')
+    assert not os.path.exists(os.path.join(path, 'config.py'))
+    cfg = dk.load_config(car_path=path)
+    assert cfg.CAR_PATH == path
+    assert cfg.DATA_PATH == os.path.join(path, 'data')
 
 
-def test_custom_templates():
-    template_names = ["complete", "basic", "square"]
-    for template in template_names:
-        path = custom_template(d2_path(gettempdir()), template=template)
-        cfg = dk.load_config(os.path.join(path, 'config.py'))
-        assert (cfg is not None)
-        mcfg = dk.load_config(os.path.join(path, 'myconfig.py'))
-        assert (mcfg is not None)
+def test_drive(tmp_path, monkeypatch):
+    path = make_car(tmp_path, 'complete')
+    with open(os.path.join(path, 'myconfig.py'), 'a') as myconfig:
+        myconfig.write("\nCAMERA_TYPE = 'MOCK'\n")
+        myconfig.write("USE_SSD1306_128_32 = False\n")
+        myconfig.write("DRIVE_TRAIN_TYPE = 'MOCK'\n")
+        myconfig.write("MAX_LOOPS = 10\n")
+    monkeypatch.chdir(path)
+    monkeypatch.setattr('donkeycar.assembly.drive.setup_logging',
+                        lambda car_path: None)
+    loops, _ = drive('car.yaml', [])
+    assert loops == 10
+
+
+@pytest.mark.parametrize('template', YAML_CARS)
+def test_custom_templates(tmp_path, template):
+    if template not in car_templates():
+        pytest.skip(f'{template} is not a car yaml template yet')
+    path = make_car(tmp_path, template)
+    assert os.path.exists(os.path.join(path, 'car.yaml'))
+    cfg = dk.load_config(car_path=path)
+    assert cfg.CAR_PATH == path
 
 
 @pytest.fixture
@@ -48,9 +58,9 @@ sub_set = [[], [0], [2], [0, 1]]
 
 
 @pytest.mark.parametrize('sub_set', sub_set)
-def test_config_overwrite(overwrite, sub_set):
-    path = default_template(d2_path(gettempdir()))
-    cfg = dk.load_config(os.path.join(path, 'config.py'))
+def test_config_overwrite(overwrite, sub_set, tmp_path):
+    path = make_car(tmp_path, 'donkey5')
+    cfg = dk.load_config(car_path=path)
     cfg_orig = copy(cfg)
 
     # check overwrite values are different

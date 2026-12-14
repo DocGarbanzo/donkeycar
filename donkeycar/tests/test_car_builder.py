@@ -137,6 +137,29 @@ def test_factory_uses_registered_creators():
         del factory.CREATORS['test_only_creator']
 
 
+def test_expressions_call_registered_plan_functions(car_dir, cfg):
+    @factory.plan_function('test_only_double')
+    def double(value):
+        return 2 * value
+    try:
+        car = write(car_dir / 'car.yaml', f"""
+            options: {{offset: 3}}
+            parts:
+              - type: {THIS}.Adder
+                enable: fn.test_only_double(opt.offset) == 6
+                arguments: {{offset: = fn.test_only_double(opt.offset)}}
+                outputs: [sum]
+            """)
+        plan = CarBuilder(cfg, car).plan()
+        assert [part.name for part in plan.parts] == ['Adder']
+        assert CarBuilder(cfg, car).build().vehicle.parts[0]['part']\
+            .offset == 6
+        with pytest.raises(ValueError, match='already registered'):
+            factory.plan_function('test_only_double')(double)
+    finally:
+        del factory.PLAN_FUNCTIONS['test_only_double']
+
+
 def test_car_runs_the_loop_of_the_yaml(car_dir, cfg):
     assembly = CarBuilder(cfg, counter_car(car_dir), {'offset': 10}).build()
     assert assembly.loop == {'rate_hz': 50, 'max_loop_count': 3}

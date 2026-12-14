@@ -95,9 +95,18 @@ parts:                    # the loop, in the order it runs
   expression. Expressions see `cfg` (the configuration), `opt` (the options
   of this run), `val` (the `values` block: values derived once from `cfg`
   and `opt`, so each is written in one place), `memory` (the vehicle
-  memory) and `res` (the resources).
-  `enable`, `inputs`, `outputs`, `threaded` and `run_condition` cannot use
-  `res`, because they are known before anything is made.
+  memory), `res` (the resources) and `fn` (the plan functions). `enable`,
+  `inputs`, `outputs`, `threaded` and `run_condition` cannot use `res`,
+  because they are known before anything is made.
+- Plan functions are registered with `@plan_function` in
+  `donkeycar/assembly/creators.py`, for decisions the plan takes before any
+  part is made. `fn.pilot_type(cfg, model_path, model_type)` is the model
+  type from the pilot database (or the given one), `fn.trained_config(cfg,
+  model_path)` is cfg with the settings the model was trained with, like
+  `TRANSFORMATIONS`, and `fn.pilot_uses_lap_pct(cfg, model_type)` tells if a
+  pilot of that type reads lap percentages. The first two take the training
+  settings of the model from the pilot database into cfg, as the old
+  templates did before they made their pilot.
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
   `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: = cfg.PIN}}`.
@@ -150,6 +159,22 @@ it wants on its command line.
 | `square.yaml` | No hardware: the web controller moves a square in a fake camera image, a pilot of `DEFAULT_MODEL_TYPE` (`--model`) can learn to follow it, records go to a new tub folder per run; train with `donkey train`. |
 | `calibrate.yaml` | The web page `/calibrate` sets the pulses of a `PWM_STEERING_THROTTLE`, `I2C_SERVO` or `MM1` drive train while the car runs. |
 | `just_drive.yaml` | Drives a PCA9685 servo and ESC with the constant `JUST_DRIVE_STEERING` and `JUST_DRIVE_THROTTLE`. |
+
+### Cars with several commands
+
+A template whose old `manage.py` had several commands has one yaml file per
+command: `<name>.yaml` drives, `<name>_<command>.yaml` runs the command. In
+the car folder these are `car.yaml` and `<command>.yaml`, so a donkey5 car
+calibrates with `donkey drive --template calibrate.yaml`.
+
+- donkey5: `donkey5.yaml`, `donkey5_calibrate.yaml`, `donkey5_stream.yaml`,
+  `donkey5_led.yaml`, `donkey5_pwm.yaml`, `donkey5_pulsein.yaml`
+- donkey3: `donkey3.yaml`, `donkey3_calibrate.yaml`, `donkey3_stream.yaml`,
+  `donkey3_led.yaml`, `donkey3_gym.yaml`, `donkey3_bench.yaml`
+
+The donkey3 and donkey5 cars share `common/donkey_pilot.yaml` (the pilot,
+its inputs and its reloading) and `common/donkey_speed_pid.yaml` (driving
+by speed). Their option `--verbose` sets the donkeycar logger to DEBUG.
 
 ## Parts talk through memory only
 
