@@ -24,3 +24,23 @@ class ExplodeDict:
             for key, value in key_values.items():
                 self.memory[self.prefix + key] = value
         return None
+
+
+class DictValues:
+    """
+    Gives the values of fixed keys of a dictionary input as separate
+    outputs, None for a key the dictionary does not have.  Unlike
+    ExplodeDict it writes through its outputs, so the keys show in the car
+    loop.
+    """
+    def __init__(self, keys):
+        """
+        :param keys: the dictionary keys, in the order of the outputs
+        """
+        self.keys = list(keys)
+
+    def run(self, key_values):
+        values = key_values if isinstance(key_values, dict) else {}
+        selected = tuple(values.get(key) for key in self.keys)
+        # the vehicle stores a single output as the value itself
+        return selected[0] if len(selected) == 1 else selected

@@ -384,6 +384,16 @@ class TubReader(Tub):
         return record
 
 
+def tub_base_path(data_path, new_tub=True):
+    """
+    The folder a drive records into: a new numbered tub folder in data_path
+    if new_tub, else data_path itself.
+    """
+    if not new_tub:
+        return data_path
+    return TubHandler(path=data_path).create_tub_path()
+
+
 class TubHandler:
     def __init__(self, path):
         self.path = os.path.expanduser(path)
