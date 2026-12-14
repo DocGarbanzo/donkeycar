@@ -8,25 +8,25 @@ Donkey Car is a minimalist and modular self-driving car library for Python, desi
 
 ## Environment Setup
 
-The project uses a global virtual environment at `~/env`.
+The project uses a virtual environment at `~/.venvs/donkeycar`.
 Activate it before running any Python code or tests:
 
 ```zsh
-source ~/env/bin/activate
+source ~/.venvs/donkeycar/bin/activate
 ```
 
 Do **not** use conda or create a local `.venv` in the project directory.
 
-**Installing packages**: Always use `uv pip` targeting the global venv:
+**Installing packages**: Always use `uv pip` targeting this venv:
 ```zsh
-uv pip install --python ~/env/bin/python <package>
+uv pip install --python ~/.venvs/donkeycar/bin/python <package>
 ```
 Never use bare `pip` or `pip3` — they may resolve to the system Python.
 
 ## Key Commands
 
 ### Testing and Development
-- `source ~/env/bin/activate && pytest` - Run the full test suite
+- `source ~/.venvs/donkeycar/bin/activate && pytest` - Run the full test suite
 - `pytest donkeycar/tests/test_specific.py` - Run a single test file
 - `pytest -k "test_name"` - Run specific test by name
 
@@ -474,7 +474,7 @@ def run(self, image, steering, throttle):
 
 ## Python Requirements
 
-- **Python 3.13** (strict requirement, single version)
+- **Python 3.12 or 3.13** (`requires-python = ">=3.12.0,<3.14"`)
 - Platform-specific dependencies for RPi, Jetson, PC, macOS
 - Development dependencies include pytest, mypy for type checking
 
