@@ -1,0 +1,14 @@
+description: >
+  Speed control of the donkey3 and donkey5 cars: the throttle is rescaled
+  to a speed and a PID controller turns it into the throttle that reaches
+  that speed, measured by the odometer.
+parts:
+  - type: transform.SpeedRescaler
+    arguments: {cfg: = cfg}
+    inputs: [throttle]
+    outputs: [speed]
+  - type: transform.SimplePidController
+    arguments: {p: = cfg.SPEED_PID_P, i: = cfg.SPEED_PID_I,
+                d: = cfg.SPEED_PID_D}
+    inputs: [speed, car/inst_speed, user/estop]
+    outputs: [pid/throttle]

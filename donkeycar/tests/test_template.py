@@ -48,9 +48,10 @@ sub_set = [[], [0], [2], [0, 1]]
 
 
 @pytest.mark.parametrize('sub_set', sub_set)
-def test_config_overwrite(overwrite, sub_set):
-    path = default_template(d2_path(gettempdir()))
-    cfg = dk.load_config(os.path.join(path, 'config.py'))
+def test_config_overwrite(overwrite, sub_set, tmp_path):
+    # donkey5 is a car yaml now: its car has no config.py of its own
+    path = default_template(str(tmp_path))
+    cfg = dk.load_config(car_path=path)
     cfg_orig = copy(cfg)
 
     # check overwrite values are different
