@@ -211,6 +211,48 @@ def test_conditional_list_items(car_dir, cfg):
     assert plan.parts[0].inputs == ['a', 'b', 'c']
 
 
+def test_conditional_items_from_an_expression(car_dir, cfg):
+    cfg.KEYS = 'k1,k2'
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments: {{item: 1}}
+            inputs: [{{enable: true, items: "= cfg.KEYS.split(',')"}}, a]
+        """)
+    assert CarBuilder(cfg, car).plan().parts[0].inputs == ['k1', 'k2', 'a']
+
+
+def test_values_are_derived_once_and_seen_everywhere(car_dir, cfg):
+    car = write(car_dir / 'car.yaml', f"""
+        options:
+          kind: null
+        values:
+          kind: = opt.kind or 'plain'
+          double_kind: = val.kind * 2
+        parts:
+          - type: {THIS}.Holder
+            enable: val.kind == 'plain'
+            arguments: {{item: = val.double_kind}}
+            inputs: [= val.kind]
+        """)
+    plan = CarBuilder(cfg, car).plan()
+    assert plan.parts[0].inputs == ['plain']
+    assert CarBuilder(cfg, car, {'kind': 'x'}).plan().parts == []
+    vehicle = CarBuilder(cfg, car).build().vehicle
+    assert vehicle.parts[0]['part'].item == 'plainplain'
+
+
+def test_conditional_items_expression_must_give_a_list(car_dir, cfg):
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments: {{item: 1}}
+            inputs: [{{enable: true, items: "= 'k1'"}}]
+        """)
+    with pytest.raises(ValueError, match='must give a list'):
+        CarBuilder(cfg, car).plan()
+
+
 def test_include_cycles_are_errors(car_dir, cfg):
     car = write(car_dir / 'car.yaml', 'parts:\n  - include: car.yaml\n')
     with pytest.raises(ValueError, match='include cycle'):

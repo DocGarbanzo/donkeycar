@@ -11,6 +11,8 @@ yaml declares them once by name and parts receive them as arguments.
     options:                  # command line options of `donkey drive`
       model: null             # --model VALUE
       js: false               # --js
+    values:                   # derived once, in order, as val.NAME
+      model_type: = opt.type or cfg.DEFAULT_MODEL_TYPE
     memory:                   # values in memory before the first loop
       user/mode: user
     loop:                     # arguments of Vehicle.start()
@@ -38,6 +40,8 @@ always an expression.  Expressions see these names:
 
     cfg     the car configuration
     opt     the options of this run
+    val     the values of the `values` block, derived once from cfg and
+            opt, for example `val.model_type`
     memory  the vehicle memory
     res     the resources made so far (not in `enable`, `inputs`,
             `outputs`, `threaded` and `run_condition`, which are known
@@ -50,6 +54,10 @@ A list item {enable: <expression>, items: [...]} adds its items to the list
 only if the expression is true, for example the keys a tub records:
 
     inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]
+
+The items may also be an expression that gives a list:
+
+    inputs: [{enable: true, items: "= cfg.KEYS.split(',')"}, cam/image_array]
 """
 import logging
 import os
@@ -68,7 +76,8 @@ from donkeycar.vehicle import Vehicle
 logger = logging.getLogger(__name__)
 
 EXPRESSION_PREFIX = '='
-TOP_KEYS = {'description', 'options', 'memory', 'loop', 'resources', 'parts'}
+TOP_KEYS = {'description', 'options', 'values', 'memory', 'loop',
+            'resources', 'parts'}
 INCLUDED_KEYS = {'description', 'resources', 'parts'}
 PART_KEYS = {'name', 'type', 'resource', 'arguments', 'inputs', 'outputs',
              'threaded', 'run_condition', 'enable'}
@@ -154,11 +163,19 @@ class CarBuilder:
                                      options or {})
         self.memory = Memory()
         self.res = SimpleNamespace()
+        self.val = SimpleNamespace()
         self.names = {'cfg': cfg, 'opt': SimpleNamespace(**self.options),
-                      'memory': self.memory, 'res': self.res}
+                      'val': self.val, 'memory': self.memory,
+                      'res': self.res}
+        self._evaluate_values()
+
+    def _evaluate_values(self) -> None:
+        """ Evaluate the `values` block in order, into `val`. """
+        for name, value in (self.spec.get('values') or {}).items():
+            setattr(self.val, name, self.resolve(value))
 
     def evaluate(self, expression: str) -> Any:
-        """ Evaluate a Python expression over cfg, opt, memory and res. """
+        """ Evaluate a Python expression over cfg, opt, val, memory, res. """
         try:
             return eval(expression, {'__builtins__': SAFE_BUILTINS},
                         self.names)
@@ -193,7 +210,20 @@ class CarBuilder:
             return [self.resolve(value)]
         if not self.is_enabled(value):
             return []
-        return self._resolve_list(value['items'])
+        items = value['items']
+        if isinstance(items, str):
+            return self._evaluate_items(items)
+        return self._resolve_list(items)
+
+    def _evaluate_items(self, expression: str) -> list[Any]:
+        """ The items of a conditional list item given as an expression,
+        like the keys of a comma separated config setting. """
+        items = self.resolve(expression)
+        if not isinstance(items, (list, tuple)):
+            raise ValueError(f'{self.car_file}: the items expression '
+                             f"'{expression}' must give a list, not "
+                             f'{items!r}')
+        return list(items)
 
     def _resolve_string(self, value: str) -> Any:
         if not value.startswith(EXPRESSION_PREFIX):
