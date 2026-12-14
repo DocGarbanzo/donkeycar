@@ -267,3 +267,19 @@ class ChangeDetector:
         changed = input_value != self.previous_value
         self.previous_value = input_value
         return changed
+
+
+class PilotCondition:
+    """ True when the pilot drives, that is in every mode but 'user'. """
+    def run(self, mode):
+        return mode != 'user'
+
+
+class ConstantControl:
+    """ Gives the same steering and throttle in every loop. """
+    def __init__(self, steering=0.0, throttle=0.0):
+        self.steering = steering
+        self.throttle = throttle
+
+    def run(self):
+        return self.steering, self.throttle

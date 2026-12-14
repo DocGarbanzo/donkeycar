@@ -71,3 +71,30 @@ class SquareBoxCamera:
         frame[y - radius: y + radius,
               x - radius: x + radius, :] = color
         return frame
+
+class SquarePosition:
+    """
+    Turns a steering or throttle value in [-1, 1] into the pixel coordinate
+    of the square of SquareBoxCamera: -1 gives 0, 0 gives 100, 1 gives 200.
+    """
+    def __init__(self, scale=100, offset=100):
+        self.scale = scale
+        self.offset = offset
+
+    def run(self, value):
+        return int(value * self.scale + self.offset)
+
+
+class SquareDriveMode:
+    """
+    Chooses steering and throttle of the square car by the drive mode: the
+    user values in mode 'user', the pilot steering with the user throttle
+    in mode 'local_angle', and the pilot values in any other mode.
+    """
+    def run(self, mode, user_angle, user_throttle, pilot_angle,
+            pilot_throttle):
+        if mode == 'user':
+            return user_angle, user_throttle
+        if mode == 'local_angle':
+            return pilot_angle, user_throttle
+        return pilot_angle, pilot_throttle
