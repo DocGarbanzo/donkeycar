@@ -307,3 +307,19 @@ class Vectorizer:
         :return:      [ax, ay, az, gx, gy, gz]
         """
         return list(accel) + list(gyro)
+
+
+class Length:
+    """ Gives the number of items of its input, 0 for None. """
+    def run(self, items):
+        return 0 if items is None else len(items)
+
+
+class RealsensePosToXY:
+    """
+    Turns the position of an Intel Realsense T265, whose y axis points up,
+    x right and z backwards, into the top-down pose coordinates where east
+    is positive x and north is positive y.
+    """
+    def run(self, pos):
+        return -pos.z, -pos.x

@@ -5,6 +5,45 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+#: the default cv controller of the cv_control car
+LINE_FOLLOWER = ("donkeycar.parts.line_follower", "LineFollower")
+
+
+def colour_camera_error(cfg):
+    """
+    The reason the cv_control car cannot start with this camera, or None.
+
+    LineFollower finds the line by HSV colour (COLOR_THRESHOLD_LOW/HIGH)
+    and cannot run on greyscale images, so it needs a colour camera with
+    IMAGE_DEPTH = 3.  A custom CV_CONTROLLER_* may work on greyscale, so it
+    is not checked, nor is the simulator, which gives colour images.
+    """
+    controller = (getattr(cfg, "CV_CONTROLLER_MODULE", LINE_FOLLOWER[0]),
+                  getattr(cfg, "CV_CONTROLLER_CLASS", LINE_FOLLOWER[1]))
+    if controller != LINE_FOLLOWER or getattr(cfg, "DONKEY_GYM", False):
+        return None
+    reason = ("its autopilot, donkeycar.parts.line_follower.LineFollower, "
+              "finds the line by colour (COLOR_THRESHOLD_LOW/HIGH)")
+    alternative = ("or set CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS to "
+                   "a controller that works on greyscale images.")
+    if getattr(cfg, "CAMERA_TYPE", None) == "MIGHTY":
+        return (f'cv_control cannot start: {reason}, but CAMERA_TYPE = '
+                f'"MIGHTY" is a monochrome camera. In myconfig.py choose a '
+                f'colour camera (e.g. PICAM, WEBCAM or CVCAM) with '
+                f'IMAGE_DEPTH = 3, {alternative}')
+    if getattr(cfg, "IMAGE_DEPTH", 3) == 1:
+        return (f'cv_control cannot start: {reason}, but IMAGE_DEPTH = 1 '
+                f'gives greyscale images. In myconfig.py set IMAGE_DEPTH = '
+                f'3, {alternative}')
+    return None
+
+
+def check_colour_camera(cfg):
+    """ Raise ValueError if the cv controller cannot use the camera. """
+    error = colour_camera_error(cfg)
+    if error:
+        raise ValueError(error)
+
 
 class LineFollower:
     '''
@@ -26,7 +65,10 @@ class LineFollower:
         self.confidence_threshold = cfg.CONFIDENCE_THRESHOLD  # percentage of yellow pixels that must be in target_pixel slice
         self.steering = 0.0 # from -1 to 1
         self.throttle = cfg.THROTTLE_INITIAL # from -1 to 1
-        self.delta_th = cfg.THROTTLE_STEP  # how much to change throttle when off
+        # how much to change throttle when off the line; CV_THROTTLE_STEP in
+        # the central config, THROTTLE_STEP in an older cv_control config
+        self.delta_th = cfg.CV_THROTTLE_STEP \
+            if hasattr(cfg, 'CV_THROTTLE_STEP') else cfg.THROTTLE_STEP
         self.throttle_max = cfg.THROTTLE_MAX
         self.throttle_min = cfg.THROTTLE_MIN
 

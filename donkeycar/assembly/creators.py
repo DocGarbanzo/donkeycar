@@ -2,7 +2,9 @@
 Creators of part types that need more than keyword arguments to be made.
 Each is registered with @creator under the type name the car yaml uses.
 """
+import importlib
 import logging
+import os
 from typing import Any
 
 from donkeycar.assembly.factory import creator
@@ -94,3 +96,36 @@ def pilot(cfg: Any, model_type: str, model_path: str | None = None) -> Any:
     made = get_model_by_type(model_type, cfg)
     load_pilot(made, model_path)
     return made
+
+
+@creator('cv_controller')
+def cv_controller(cfg: Any, pid: Any, module: str, class_name: str) -> Any:
+    """
+    The computer vision controller of the cv_control car: the class
+    `class_name` of module `module`, made as class_name(pid, cfg), the way
+    custom controllers expect it.
+
+    :param cfg:        the car configuration
+    :param pid:        the steering PID controller
+    :param module:     the dotted module name, like CV_CONTROLLER_MODULE
+    :param class_name: the class name, like CV_CONTROLLER_CLASS
+    """
+    controller_class = getattr(importlib.import_module(module), class_name)
+    return controller_class(pid, cfg)
+
+
+@creator('t265')
+def t265(cfg: Any) -> Any:
+    """
+    The Intel Realsense T265 pose camera, without image output, which the
+    python API does not deliver.  With wheel odometry (HAVE_ODOM) it reads
+    the odometry calibration file WHEEL_ODOM_CALIB, which must exist.
+    """
+    calibration = cfg.WHEEL_ODOM_CALIB if cfg.HAVE_ODOM else None
+    if calibration and not os.path.exists(calibration):
+        raise FileNotFoundError(
+            f'{calibration}: you must supply a json file when using odom '
+            f'with T265. There is a sample file in templates: cp '
+            f'donkeycar/donkeycar/templates/calibration_odometry.json .')
+    from donkeycar.parts.realsense2 import RS_T265
+    return RS_T265(image_output=False, calib_filename=calibration)
