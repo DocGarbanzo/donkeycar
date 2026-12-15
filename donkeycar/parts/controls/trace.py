@@ -7,7 +7,7 @@ ignore its pad.
 The event pump and the driving behaviors run on every pass, so they are
 silent by default.  Set DONKEY_CONTROLLER_DEBUG to turn the trace on:
 
-    DONKEY_CONTROLLER_DEBUG=1 python manage.py drive --js
+    DONKEY_CONTROLLER_DEBUG=1 donkey drive --template car.yaml --js
 
 It is read when each part is constructed, so set it before starting the
 car.  The trace logs at INFO, so it shows with the templates' default

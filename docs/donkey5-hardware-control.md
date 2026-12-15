@@ -1,7 +1,9 @@
 # donkey5 hardware control notes
 
 This document captures manual hardware testing notes for the
-`donkeycar/templates/donkey5.py` setup on this repo.
+donkey5 car (`donkeycar/templates/donkey5.yaml`) on this repo. The
+settings named below are those of the old `cfg_donkey5.py`; the car now
+reads them from the central config and the car's `myconfig.py`.
 
 ## Environment
 
@@ -16,7 +18,7 @@ Use the env Python explicitly when doing manual hardware tests.
 
 ### LED
 
-`donkey5.py` does not use `RGB_LED`.
+`donkey5.yaml` does not use `RGB_LED`.
 It uses:
 
 - `donkeycar.parts.led_status.LEDStatusPi`
@@ -37,7 +39,7 @@ These are BCM-style gpiozero pin names.
 
 ### Steering
 
-Steering path in `donkey5.py`:
+Steering path in `donkey5.yaml`:
 
 - `PWMSteering`
 - `PulseController`
@@ -47,7 +49,7 @@ Steering path in `donkey5.py`:
 From the vehicle perspective, steering accepts a normalized angle in
 `[-1, 1]`.
 
-Config from `cfg_donkey5.py`:
+Settings of the donkey5 car:
 
 - `STEERING_CHANNEL = "PICO.BCM.16"`
 - `STEERING_LEFT_PWM = 220`
@@ -63,14 +65,14 @@ This centers the wheels.
 
 ### Throttle
 
-Throttle path in `donkey5.py`:
+Throttle path in `donkey5.yaml`:
 
 - `PWMThrottle`
 - `PulseController`
 - `PwmPinPico`
 - Pico USB comms
 
-Config from `cfg_donkey5.py`:
+Settings of the donkey5 car:
 
 - `THROTTLE_CHANNEL = "PICO.BCM.17"`
 - `THROTTLE_FORWARD_PWM = 460`
@@ -82,11 +84,11 @@ killing the interpreter is not enough to guarantee a safe stop.
 
 ### Odometer
 
-`donkey5.py` uses:
+`donkey5.yaml` uses:
 
 - `donkeycar.parts.pico.OdometerPico`
 
-Config from `cfg_donkey5.py`:
+Settings of the donkey5 car:
 
 - `ODOMETER_GPIO = "PICO.BCM.2"`
 - `TICK_PER_M = 75`
@@ -171,9 +173,10 @@ Manual steering through `PWMSteering` works.
 Exact setup snippet:
 
 ```python
-from donkeycar.templates.cfg_donkey5 import (
-    STEERING_CHANNEL, STEERING_LEFT_PWM, STEERING_RIGHT_PWM,
-)
+from donkeycar.config import load_config
+cfg = load_config(car_path='~/mycar')
+STEERING_CHANNEL, STEERING_LEFT_PWM, STEERING_RIGHT_PWM = (
+    cfg.STEERING_CHANNEL, cfg.STEERING_LEFT_PWM, cfg.STEERING_RIGHT_PWM)
 from donkeycar.parts.pins import pwm_pin_by_id
 from donkeycar.parts.actuator import PulseController, PWMSteering
 
@@ -226,10 +229,12 @@ For the tested sweep there was no visible difference.
 Exact setup snippet:
 
 ```python
-from donkeycar.templates.cfg_donkey5 import (
-    THROTTLE_CHANNEL, THROTTLE_FORWARD_PWM,
-    THROTTLE_STOPPED_PWM, THROTTLE_REVERSE_PWM,
-)
+from donkeycar.config import load_config
+cfg = load_config(car_path='~/mycar')
+THROTTLE_CHANNEL, THROTTLE_FORWARD_PWM = (
+    cfg.THROTTLE_CHANNEL, cfg.THROTTLE_FORWARD_PWM)
+THROTTLE_STOPPED_PWM, THROTTLE_REVERSE_PWM = (
+    cfg.THROTTLE_STOPPED_PWM, cfg.THROTTLE_REVERSE_PWM)
 from donkeycar.parts.pins import pwm_pin_by_id
 from donkeycar.parts.actuator import PulseController, PWMThrottle
 import threading

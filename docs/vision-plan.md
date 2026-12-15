@@ -34,7 +34,8 @@ All numbers measured on this Pi 5 with the OV5647.
 | Default (no frame limit) | ~19 fps |
 | With `FrameDurationLimits=(25000,25000)` | **40.5 fps** |
 
-40 fps matches `DRIVE_LOOP_HZ` in `cfg_donkey5.py`.  The donkeycar
+40 fps matches the `DRIVE_LOOP_HZ` of the donkey5 car (40 in the old
+`cfg_donkey5.py`).  The donkeycar
 `PiCamera` part applies this limit automatically via the camera
 warm-up configuration.
 

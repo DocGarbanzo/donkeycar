@@ -283,7 +283,7 @@ class Tub(object):
             with open(path, 'r') as fp:
                 json_data = json.load(fp)
         except UnicodeDecodeError:
-            raise Exception('bad record: %d. You may want to run `python manage.py check --fix`' % ix)
+            raise Exception('bad record: %d' % ix)
         except FileNotFoundError:
             raise
         except:

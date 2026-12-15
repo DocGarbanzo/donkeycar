@@ -47,7 +47,8 @@ CAMERA_TYPE = 'MOCK'  # or 'MIGHTY' to use the Mighty's own images; see below
 AUTO_RECORD_ON_THROTTLE = False
 ```
 
-Connect the camera over USB Ethernet and run `python manage.py drive`. On a
+Connect the camera over USB Ethernet and run `donkey drive --template car.yaml`
+in the car folder. On a
 Pi that reaches the network over WiFi, first make sure the camera cannot take
 over the network: see
 [Keep the Pi on WiFi with the camera plugged in](#keep-the-pi-on-wifi-with-the-camera-plugged-in).
@@ -261,7 +262,7 @@ standalone; the expected output below was recorded on murmurpi64 on
 - The donkeycar Python environment has the Mighty SDK (`mighty-protocol`)
   installed; see [Setup](#setup).
 - Nothing else is using the camera's stream, such as a running
-  `manage.py drive`.
+  `donkey drive`.
 
 **1. Open a shell with the environment.** On the Mac:
 
@@ -334,7 +335,7 @@ directory, add the settings from [Configuration](#configuration) to
 
 ```sh
 cd ~/mycar_mighty_path_follow           # your complete or path_follow car directory
-python manage.py drive
+donkey drive --template car.yaml
 ```
 
 Expected in the log: `MightyCamera ready: ... monochrome frames; camera at
