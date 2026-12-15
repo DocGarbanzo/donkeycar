@@ -129,19 +129,30 @@ which resources it declares or expects and which car options it reads:
 
 | Include | What it adds |
 |---|---|
-| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` |
+| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` or the car value `simulator`, and the resource `hide_cuda` with `DONKEY_GYM` |
 | `odometry.yaml` | encoders and pose estimation, with `HAVE_ODOM` |
 | `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`) |
 | `imu.yaml` | the IMU, with `HAVE_IMU` |
 | `user_controller.yaml` | web controller, web buttons, behavior mapper and, with option `js` or `USE_JOYSTICK_AS_DEFAULT`, the physical controller; option `web_image` names the image the web page shows |
-| `input_device.yaml` | only the resource `input_controller`, the physical controller of `CONTROLLER_TYPE` |
+| `input_device.yaml` | only the resource `input_controller`, the physical controller of `CONTROLLER_TYPE`, or of the car value `controller_type` |
+| `behavior_mapper.yaml` | only the resource `mapper`, the behavior mapper of the behavior map |
+| `controller_events.yaml` | the physical controller of `input_device.yaml` publishing its events, without a behavior mapper |
+| `physical_controller.yaml` | the physical controller without the web controller, writing `user/angle`, `user/throttle` and `user/mode` (basic, simulator, arduino_drive) |
 | `driving_behaviors.yaml` | the parts the controller's behaviors drive, including `stop_vehicle.yaml` |
 | `drivetrain.yaml` | the drivetrain of `DRIVE_TRAIN_TYPE` (`drivetrain_types.yaml`) |
+| `status_led.yaml` | the status LED, with `HAVE_RGB_LED`; expects the value `model_type` |
+| `pilot.yaml` | with option `model`, the resource `pilot` and the parts that reload it when its file changes; expects the value `model_type` |
+| `publish_camera.yaml` | the camera image as JPEG over TCP, with `PUB_CAMERA_IMAGES` |
 | `record_behaviors.yaml` | erasing records; expects the resource `tub_writer` |
 
 An include reads a car option that a car file may not declare with
 `getattr(opt, 'name', default)`, so the car file declares only the options
-it wants on its command line.
+it wants on its command line.  In the same way an include reads a value
+that only some car files set in their `values` block with
+`getattr(val, 'name', default)`: `basic.yaml` sets `controller_type` to
+`pigpio_rc` with `USE_RC`, so `input_device.yaml` gives the RC receiver,
+and `simulator.yaml` sets `simulator` to true, so `simulator.yaml` of
+`common` drives without `DONKEY_GYM`.
 
 ### More car yaml templates
 
@@ -150,6 +161,10 @@ it wants on its command line.
 | `square.yaml` | No hardware: the web controller moves a square in a fake camera image, a pilot of `DEFAULT_MODEL_TYPE` (`--model`) can learn to follow it, records go to a new tub folder per run; train with `donkey train`. |
 | `calibrate.yaml` | The web page `/calibrate` sets the pulses of a `PWM_STEERING_THROTTLE`, `I2C_SERVO` or `MM1` drive train while the car runs. |
 | `just_drive.yaml` | Drives a PCA9685 servo and ESC with the constant `JUST_DRIVE_STEERING` and `JUST_DRIVE_THROTTLE`. |
+| `basic.yaml` | Camera, web page and an RC receiver (`USE_RC`) or a physical controller (`USE_JOYSTICK_AS_DEFAULT`), a pilot (`--model`, `--type`), the drivetrain of `DRIVE_TRAIN_TYPE` (`basic.py` always drove a PCA9685) and a tub. With `USE_RC` the receiver's third channel erases the last `DRIVE_LOOP_HZ` records. |
+| `basic_calibrate.yaml` | Prints the three channels of the RC receiver, to centre the transmitter's trims. |
+| `simulator.yaml` | Drives in the donkey gym simulator from the web page, or with `--js` or `USE_JOYSTICK_AS_DEFAULT` from a physical controller alone; a pilot (`--model`, `--type`) reloaded when its file changes; `--meta` adds tub metadata. Train with `donkey train`. |
+| `arduino_drive.yaml` | A physical controller steers a servo and ESC on an Arduino (Firmata). Its Arduino classes were removed from `actuator.py`, so it does not build until they are back. |
 
 ## Parts talk through memory only
 
