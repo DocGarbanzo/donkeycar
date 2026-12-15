@@ -16,20 +16,9 @@ values:
   model_type: "= opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
     'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)"
 resources:
-  # the simulator uses CUDA; a pilot using it as well runs out of resources
-  - name: hide_cuda
-    type: donkeycar.utils.hide_cuda_devices
-    enable: cfg.DONKEY_GYM
   - name: sombrero
     type: sombrero.Sombrero
     enable: cfg.HAVE_SOMBRERO
-  - name: pilot
-    type: pilot
-    enable: opt.model
-    arguments:
-      cfg: = cfg
-      model_type: = val.model_type
-      model_path: = opt.model
   - name: tub_writer
     type: tub_v2.TubWriter
     arguments:
@@ -135,29 +124,7 @@ parts:
     arguments: {show_pilot_image: = cfg.SHOW_PILOT_IMAGE}
     inputs: [user/mode, cam/image_array, cam/image_array_trans]
     outputs: [run_user, run_pilot, ui/image_array]
-  - type: drive_status.LedConditionLogic
-    enable: &led cfg.HAVE_RGB_LED and not cfg.DONKEY_GYM
-    arguments:
-      led_color: [= cfg.LED_R, = cfg.LED_G, = cfg.LED_B]
-      model_reloaded_color: [= cfg.MODEL_RELOADED_LED_R,
-                             = cfg.MODEL_RELOADED_LED_G,
-                             = cfg.MODEL_RELOADED_LED_B]
-      alert_blink_rate: = cfg.REC_COUNT_ALERT_BLINK_RATE
-      behavior_colors: = cfg.BEHAVIOR_LED_COLORS
-      loc_colors: = cfg.LOC_COLORS
-      model_type: = val.model_type
-    inputs: [user/mode, recording, records/alert, behavior/state,
-             modelfile/modified, pilot/loc]
-    outputs: [led/blink_rate, led/rgb]
-  - type: led_status.RGB_LED
-    name: led
-    enable: *led
-    arguments:
-      pin_r: = cfg.LED_PIN_R
-      pin_g: = cfg.LED_PIN_G
-      pin_b: = cfg.LED_PIN_B
-      invert_flag: = cfg.LED_INVERT
-    inputs: [led/blink_rate, led/rgb]
+  - include: common/status_led.yaml
   - type: drive_status.RecordTracker
     arguments:
       alert_count: = cfg.REC_COUNT_ALERT
@@ -172,30 +139,8 @@ parts:
     inputs: [cam/image_array]
     threaded: true
 
-  # the pilot: a changed model file shows on the LED at once, and is
-  # reloaded only while the pilot drives, so user driving is not disturbed
-  - type: file_watcher.FileWatcher
-    name: model_file_watcher
-    enable: opt.model
-    arguments: {filename: = opt.model, verbose: true}
-    outputs: [modelfile/modified]
-  - type: file_watcher.FileWatcher
-    name: model_reload_watcher
-    enable: opt.model
-    arguments: {filename: = opt.model}
-    outputs: [modelfile/dirty]
-    run_condition: run_pilot
-  - type: transform.DelayedTrigger
-    enable: opt.model
-    arguments: {delay: 100}
-    inputs: [modelfile/dirty]
-    outputs: [modelfile/reload]
-    run_condition: run_pilot
-  - type: pilot_loader.PilotReloader
-    enable: opt.model
-    arguments: {pilot: = res.pilot, model_path: = opt.model}
-    inputs: [modelfile/reload]
-    run_condition: run_pilot
+  # the pilot and what reloads it when its model file changes
+  - include: common/pilot.yaml
   - type: behavior.BehaviorPart
     enable: opt.model and cfg.TRAIN_BEHAVIORS
     arguments: {states: = cfg.BEHAVIOR_LIST}
@@ -299,13 +244,6 @@ parts:
       types: *tub_types
     outputs: [tub/queue_size]
     threaded: true
-  - type: image.ImgArrToJpg
-    enable: cfg.PUB_CAMERA_IMAGES
-    inputs: [cam/image_array]
-    outputs: [jpg/bin]
-  - type: network.TCPServeValue
-    enable: cfg.PUB_CAMERA_IMAGES
-    arguments: {name: camera}
-    inputs: [jpg/bin]
+  - include: common/publish_camera.yaml
   # the controller's record keeping, which needs the tub
   - include: common/record_behaviors.yaml

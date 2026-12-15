@@ -7,17 +7,14 @@ description: >
   The web buttons and the physical controller publish their events, and
   the behavior mapper turns them into the behaviors of the behavior map
   (CONTROLLER_BEHAVIOR_MAP or the default map of CONTROLLER_TYPE), which
-  driving_behaviors.yaml binds parts to.  Declares the resources mapper,
-  web_buttons and, with a physical controller, input_controller.
+  driving_behaviors.yaml binds parts to.  Declares the resources mapper
+  (behavior_mapper.yaml), web_buttons and, with a physical controller,
+  input_controller.
 resources:
-  - name: mapper
-    type: controls.BehaviorEventMapper
-    arguments:
-      memory: = memory
-      behavior_map: {type: controls.get_behavior_map, arguments: {cfg: = cfg}}
   - name: web_buttons
     type: controls.WebButtonController
 parts:
+  - include: behavior_mapper.yaml
   - type: controller.LocalWebController
     name: web_controller
     arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}

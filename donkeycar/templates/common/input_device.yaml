@@ -4,11 +4,14 @@ description: >
   CONTROLLER_TYPE 'pigpio_rc', a Robo HAT MM1 for 'MM1', a controller on
   another computer with USE_NETWORKED_JS, else the gamepad of
   CONTROLLER_TYPE.  Polled by an InputControllerEvents part of the
-  including file.
+  including file.  A car whose controller type is not CONTROLLER_TYPE, like
+  basic.yaml with USE_RC, gives it as the value controller_type in its
+  values block.
 resources:
   - name: input_controller
     type: controls.RCReceiver
-    enable: cfg.CONTROLLER_TYPE == 'pigpio_rc'
+    enable: getattr(val, 'controller_type', cfg.CONTROLLER_TYPE)
+      == 'pigpio_rc'
     arguments:
       pins: [= cfg.STEERING_RC_GPIO, = cfg.THROTTLE_RC_GPIO,
              = cfg.DATA_WIPER_RC_GPIO]
@@ -16,7 +19,7 @@ resources:
       axis_epsilon: = cfg.PIGPIO_JITTER
   - name: input_controller
     type: controls.RoboHATController
-    enable: cfg.CONTROLLER_TYPE == 'MM1'
+    enable: getattr(val, 'controller_type', cfg.CONTROLLER_TYPE) == 'MM1'
     arguments:
       port:
         type: controls.RealSerialPort
@@ -25,14 +28,14 @@ resources:
       show_steering: = cfg.MM1_SHOW_STEERING_VALUE
   - name: input_controller
     type: controls.NetworkedController
-    enable: cfg.CONTROLLER_TYPE not in ('pigpio_rc', 'MM1')
-      and cfg.USE_NETWORKED_JS
+    enable: getattr(val, 'controller_type', cfg.CONTROLLER_TYPE)
+      not in ('pigpio_rc', 'MM1') and cfg.USE_NETWORKED_JS
     arguments:
       subscriber:
         type: controls.ZmqSubscriber
         arguments: {address: = cfg.NETWORK_JS_SERVER_IP}
   - name: input_controller
     type: controls.get_input_controller
-    enable: cfg.CONTROLLER_TYPE not in ('pigpio_rc', 'MM1')
-      and not cfg.USE_NETWORKED_JS
+    enable: getattr(val, 'controller_type', cfg.CONTROLLER_TYPE)
+      not in ('pigpio_rc', 'MM1') and not cfg.USE_NETWORKED_JS
     arguments: {cfg: = cfg}

@@ -19,7 +19,9 @@ from donkeycar.parts.datastore import tub_base_path
 from donkeycar.parts.explode import DictValues
 from donkeycar.parts.launch import AiLaunch
 from donkeycar.parts.pipe import Pipe
-from donkeycar.parts.transform import Constant, PrintClicked, Vectorizer
+from donkeycar.parts.drive_mode import AiRecordingCondition
+from donkeycar.parts.transform import (
+    Constant, PrintClicked, PrintValues, Vectorizer)
 from donkeycar.utils import hide_cuda_devices
 
 AXIS_MAP = {behaviors.STOP_VEHICLE: '/axis/right_trigger',
@@ -45,6 +47,20 @@ def test_constant_gives_its_value_for_one_or_several_outputs():
 def test_print_clicked_prints_the_true_inputs(capsys):
     PrintClicked(['web/w1', 'web/w2', 'web/w3']).run(None, True, False)
     assert capsys.readouterr().out == 'web/w2 clicked\n'
+
+
+def test_print_values_prints_one_line_with_missing_values_as_zero(capsys):
+    PrintValues(['steering', 'throttle', 'wiper']).run(0.5, None, -1)
+    assert capsys.readouterr().out == \
+        'steering=+0.5000, throttle=+0.0000, wiper=-1.0000\n'
+
+
+@pytest.mark.parametrize('mode, recording, expected', [
+    ('user', False, False), ('user', True, True),
+    ('local_angle', False, True), ('local', False, True)])
+def test_ai_recording_condition_records_while_the_pilot_drives(
+        mode, recording, expected):
+    assert AiRecordingCondition().run(mode, recording) is expected
 
 
 def test_vectorizer_joins_accel_and_gyro():

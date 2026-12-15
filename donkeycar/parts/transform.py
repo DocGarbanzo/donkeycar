@@ -299,6 +299,23 @@ class PrintClicked:
             print(f'{key} clicked')
 
 
+class PrintValues:
+    """
+    Prints its inputs on one line as 'name=value', each value signed with
+    four decimals and a missing value as 0.0, for example the channels of
+    an RC receiver while they are calibrated.
+    """
+    def __init__(self, names):
+        """
+        :param names: the name printed for each input, in order
+        """
+        self.names = list(names)
+
+    def run(self, *values):
+        print(', '.join(f'{name}={value or 0.0:+5.4f}'
+                        for name, value in zip(self.names, values)))
+
+
 class Vectorizer:
     """ Joins the accelerometer and gyroscope vectors into one list. """
     def run(self, accel, gyro):
