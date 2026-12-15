@@ -39,7 +39,7 @@ def test_pulses_reach_the_pins(cfg, fake_pca9685):
     cfg.JUST_DRIVE_THROTTLE = 0.1
     car = CarBuilder(cfg, CAR_FILE).build()
     car.start()
-    assert car.vehicle.mem['angle'] == 1.0
+    assert car.vehicle.mem['steering'] == 1.0
     assert car.vehicle.mem['throttle'] == 0.1
     # steering 1.0 is full right; the pin numbers are the PCA9685 channels
     steering = fake_pca9685[cfg.STEERING_CHANNEL].pulses()

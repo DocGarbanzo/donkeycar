@@ -3,46 +3,22 @@ description: >
   web controller run with the pilot, which does not drive the car.
 options:
   model: null           # the model file of the pilot
-  verbose: false        # set the donkeycar logger to DEBUG, else INFO
+  type: null            # the model type if the pilot database has none
+  verbose: false        # set the donkeycar logger to DEBUG
+values:
+  # the model type also takes the training settings of the model into cfg
+  model_type: "= fn.pilot_type(cfg, opt.model, opt.type) if opt.model
+    else opt.type"
 loop:
   rate_hz: = cfg.DRIVE_LOOP_HZ
   max_loop_count: = cfg.MAX_LOOPS
-resources:
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if opt.verbose else 'INFO'"}
-  - name: pilot
-    type: pilot
-    enable: opt.model
-    arguments:
-      cfg: = cfg
-      model_path: = opt.model
-      model_type: = fn.pilot_type(cfg, opt.model, '')
 parts:
-  - type: camera.PiCamera
-    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H,
-                image_d: = cfg.IMAGE_DEPTH}
-    outputs: [cam/image_array]
-    threaded: true
-  - type: sensor.Odometer
-    arguments: {gpio: = cfg.ODOMETER_GPIO, tick_per_meter: = cfg.TICK_PER_M,
-                weight: 0.025}
-    outputs: [car/speed, car/inst_speed, car/distance]
-  - type: sensor.LapTimer
-    arguments: {gpio: = cfg.LAP_TIMER_GPIO}
-    inputs: [car/distance]
-    outputs: [car/lap, car/m_in_lap, car/lap_updated]
-  - type: image_transformations.ImageTransformations
-    # the transformations the model was trained with, like in drive
-    enable: >-
-      bool((fn.trained_config(cfg, opt.model) if opt.model else cfg)
-      .TRANSFORMATIONS or cfg.POST_TRANSFORMATIONS)
-    arguments:
-      config: = cfg
-      transformation: TRANSFORMATIONS
-      post_transformation: POST_TRANSFORMATIONS
-    inputs: [cam/image_array]
-    outputs: [cam/image_array]
+  - include: common/donkeycar_logger.yaml
+  - include: common/donkey_pilot_model.yaml
+  - include: common/picamera.yaml
+  - include: common/donkey3_odometer.yaml
+  - include: common/lap_timer.yaml
+  - include: common/donkey_image_transformations.yaml
   - type: web_controller.web.LocalWebController
     arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
     inputs: [cam/image_array, tub/num_records]
@@ -50,9 +26,7 @@ parts:
               ctr/recording, ctr/buttons, ctr/sliders]
     threaded: true
   - type: transform.SliderSorter
-    enable: &lap_pct >-
-      opt.model and
-      fn.pilot_uses_lap_pct(cfg, fn.pilot_type(cfg, opt.model, ''))
+    enable: &lap_pct opt.model and fn.pilot_uses_lap_pct(cfg, val.model_type)
     arguments: {lap_pct: = cfg.LAP_PCT}
     inputs: [ctr/sliders]
     outputs: [lap_pct]

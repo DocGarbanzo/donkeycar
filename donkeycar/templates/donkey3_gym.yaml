@@ -8,23 +8,18 @@ options:
   no_tub: false         # do not record
   respawn: false        # respawn the car at game over; always with a pilot
   random: false         # random lap percentages instead of the sliders
-  verbose: false        # set the donkeycar logger to DEBUG, else INFO
+  verbose: false        # set the donkeycar logger to DEBUG
+values:
+  # the model type also takes the training settings of the model into cfg
+  model_type: "= fn.pilot_type(cfg, opt.model, opt.type) if opt.model
+    else opt.type"
+  lap_pct: = bool(opt.model) and fn.pilot_uses_lap_pct(cfg, val.model_type)
 loop:
   rate_hz: = cfg.DRIVE_LOOP_HZ
   max_loop_count: = cfg.MAX_LOOPS
 resources:
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if opt.verbose else 'INFO'"}
   - name: lap_timer
     type: dgym.GymLapTimer
-  - name: pilot
-    type: pilot
-    enable: opt.model
-    arguments:
-      cfg: = cfg
-      model_path: = opt.model
-      model_type: = fn.pilot_type(cfg, opt.model, opt.type)
   - name: tub_writer
     type: tub_v2.TubWriter
     enable: &record (not opt.model or cfg.RECORD_DURING_AI) and not opt.no_tub
@@ -43,13 +38,16 @@ resources:
               {enable: cfg.SIM_RECORD_LIDAR, items: [nparray]}]
       lap_timer: = res.lap_timer
 parts:
+  - include: common/donkeycar_logger.yaml
+  - include: common/donkey_pilot_model.yaml
   - type: donkey_gym
     arguments:
       loop_hz: = cfg.DRIVE_LOOP_HZ
       sim_path: = cfg.DONKEY_SIM_PATH
       host: = cfg.SIM_HOST
       env_name: = cfg.DONKEY_GYM_ENV_NAME
-      conf: = dict(cfg.GYM_CONF, log_level=res.donkeycar_logger.level)
+      conf: "= dict(cfg.GYM_CONF,
+        log_level=res.donkeycar_logger.getEffectiveLevel())"
       record_location: true
       record_gyroaccel: = cfg.SIM_RECORD_GYROACCEL
       record_velocity: = cfg.SIM_RECORD_VELOCITY
@@ -80,8 +78,7 @@ parts:
   # trained with, the IMU for a model whose file name contains 'imu' and
   # the lap percentages for a model that reads them
   - type: image_transformations.ImageTransformations
-    enable: >-
-      opt.model and bool(fn.trained_config(cfg, opt.model).TRANSFORMATIONS)
+    enable: opt.model and bool(cfg.TRANSFORMATIONS)
     arguments: {config: = cfg, transformation: TRANSFORMATIONS}
     inputs: [cam/image_array]
     outputs: [cam/image_array_aug]
@@ -92,16 +89,12 @@ parts:
     outputs: [car/imu]
   # random lap percentages or those of the web controller sliders
   - type: transform.LapPct
-    enable: >-
-      opt.random and opt.model
-      and fn.pilot_uses_lap_pct(cfg, fn.pilot_type(cfg, opt.model, opt.type))
+    enable: opt.random and val.lap_pct
     arguments: {lap_pct: = cfg.LAP_PCT}
     inputs: [car/lap, game_over]
     outputs: [lap_pct]
   - type: transform.SliderSorter
-    enable: >-
-      not opt.random and opt.model
-      and fn.pilot_uses_lap_pct(cfg, fn.pilot_type(cfg, opt.model, opt.type))
+    enable: not opt.random and val.lap_pct
     arguments: {lap_pct: = cfg.LAP_PCT}
     inputs: [sliders]
     outputs: [lap_pct]
@@ -113,18 +106,11 @@ parts:
   - resource: pilot
     enable: opt.model
     inputs:
-      - "= 'cam/image_array_aug'
-        if fn.trained_config(cfg, opt.model).TRANSFORMATIONS
+      - "= 'cam/image_array_aug' if cfg.TRANSFORMATIONS
         else 'cam/image_array'"
       - {enable: *imu, items: [car/imu]}
-      - enable: >-
-          fn.pilot_uses_lap_pct(cfg, fn.pilot_type(cfg, opt.model, opt.type))
-        items: [lap_pct]
+      - {enable: val.lap_pct, items: [lap_pct]}
     outputs: [pilot/angle, pilot/throttle]
-  - type: pipe.Pipe
-    enable: not opt.model
-    inputs: [user/throttle]
-    outputs: [throttle]
   - type: drive_mode.DriveMode
     inputs: [user/mode, user/angle, user/throttle, pilot/angle,
              pilot/throttle]

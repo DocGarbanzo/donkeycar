@@ -36,7 +36,7 @@ parts:
     inputs: [cam/image_array]
     outputs: [pilot/angle, pilot/throttle]
     run_condition: run_pilot
-  - type: simulation.SquareDriveMode
+  - type: drive_mode.DriveMode
     name: drive_mode
     inputs: [user/mode, user/angle, user/throttle, pilot/angle,
              pilot/throttle]

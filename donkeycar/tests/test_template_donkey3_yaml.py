@@ -111,8 +111,8 @@ def test_rc_driving_records_while_throttle_is_forward(cfg, signals):
     signals[cfg.THROTTLE_RC_GPIO] = RC_CENTER
     run_loops(car, 2)
     # the steering channel is inverted
-    assert part(car, 'PWMSteering').pulse == cfg.STEERING_LEFT_PWM
-    assert part(car, 'PWMThrottle').pulse == cfg.THROTTLE_STOPPED_PWM
+    assert part(car, 'steering').pulse == cfg.STEERING_LEFT_PWM
+    assert part(car, 'throttle').pulse == cfg.THROTTLE_STOPPED_PWM
     tub = part(car, 'tub_writer').tub
     records = list(tub)
     shut_down(car)
@@ -156,7 +156,7 @@ def test_pilot_drives_by_speed(cfg, signals):
     # is slower than full speed, so the PID gives throttle
     assert mem['speed'] == cfg.MAX_SPEED
     assert mem['pid/throttle'] > 0
-    assert part(car, 'PWMThrottle').pulse > cfg.THROTTLE_STOPPED_PWM
+    assert part(car, 'throttle').pulse > cfg.THROTTLE_STOPPED_PWM
     assert 'tub_writer' not in [e['name'] for e in car.vehicle.parts]
 
 
@@ -208,13 +208,15 @@ def test_led_runs_with_debug_logging(cfg, signals, keep_log_level):
 
 
 def test_bench_runs_the_lap_pilot(cfg, signals, keep_log_level):
+    level = keep_log_level.level
     model = add_model(cfg, model_type='sq_mem_lap')
     car = build(cfg, 'donkey3_bench.yaml', model=model)
     run_loops(car, 1)
     pilot = part(car, 'pilot')
     assert pilot.model_type == 'tflite_sq_mem_lap'
     assert pilot.received[-1][1] == [1.0, 1.0, 1.0]
-    assert keep_log_level.level == logging.INFO
+    # without --verbose the level stays, so a logging.conf still applies
+    assert keep_log_level.level == level
 
 
 def test_bench_crops_like_the_model_was_trained(cfg, signals,
@@ -292,8 +294,10 @@ def test_pilot_creator_loads_the_model(monkeypatch):
 def test_plan_functions_use_the_pilot_database(cfg):
     add_model(cfg, model_type='sq_imu', TRANSFORMATIONS=['CROP'])
     path = os.path.join(cfg.MODELS_PATH, 'pilot_1.tflite')
+    assert cfg.TRANSFORMATIONS != ['CROP']
     assert creators.pilot_type(cfg, path, 'linear') == 'tflite_sq_imu'
-    assert creators.trained_config(cfg, path).TRANSFORMATIONS == ['CROP']
+    # the type lookup takes the training settings of the model into cfg
+    assert cfg.TRANSFORMATIONS == ['CROP']
     assert creators.pilot_type(cfg, 'other.tflite', 'linear') == 'linear'
     assert creators.pilot_uses_lap_pct(cfg, 'tflite_sq_mem_lap') is True
     assert creators.pilot_uses_lap_pct(cfg, 'tflite_linear') is False

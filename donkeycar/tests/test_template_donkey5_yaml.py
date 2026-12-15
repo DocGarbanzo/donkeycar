@@ -35,28 +35,29 @@ def cfg(tmp_path, monkeypatch):
 
 # --- inputs that no part writes ------------------------------------------
 
-def test_rc_driving_leaves_the_mode_keys_unwritten(cfg, signals):
+def test_rc_driving_leaves_the_pilot_keys_unwritten(cfg, signals):
+    # user/mode starts at 0 in memory, for the estop, the tub and the LED
     assert unwritten(plan(cfg, 'donkey5.yaml')) == [
-        ('EStop', 'user/mode'), ('tub_writer', 'pilot/angle'),
-        ('tub_writer', 'pilot/throttle'), ('tub_writer', 'user/mode'),
-        ('LEDStatusPi', 'wipe')]
+        ('tub_writer', 'pilot/angle'), ('tub_writer', 'pilot/throttle')]
 
 
-def test_pid_driving_reads_the_estop_of_the_previous_loop(cfg, signals):
+def test_pid_driving_without_tub_never_wipes(cfg, signals):
+    # the status LED shows wipes; without a tub there are none
     assert unwritten(plan(cfg, 'donkey5.yaml', pid=True, no_tub=True)) == [
-        ('EStop', 'user/mode'), ('LEDStatusPi', 'wipe')]
+        ('LEDStatusPi', 'user/wiper_triggered')]
 
 
 def test_lap_pilot_reads_the_web_controller_sliders(cfg, signals):
     model = add_model(cfg, model_type='sq_mem_lap')
     assert unwritten(plan(cfg, 'donkey5.yaml', model=model)) == [
-        ('LocalWebController', 'tub/num_records'), ('LEDStatusPi', 'wipe')]
+        ('LocalWebController', 'tub/num_records'),
+        ('LEDStatusPi', 'user/wiper_triggered')]
 
 
 def test_imu_pilot_without_camera_leaves_the_image_unwritten(cfg, signals):
     model = add_model(cfg, model_type='sq_imu', name='pilot_imu_1')
     assert unwritten(plan(cfg, 'donkey5.yaml', model=model, no_cam=True)) == [
-        ('pilot', 'cam/image_array'), ('LEDStatusPi', 'wipe')]
+        ('pilot', 'cam/image_array'), ('LEDStatusPi', 'user/wiper_triggered')]
 
 
 def test_other_commands_write_all_their_inputs(cfg, signals):
@@ -97,6 +98,9 @@ def test_rc_channel_3_wipes_the_last_second(cfg, signals):
     shut_down(car)
     assert alive == 31 - HZ
     assert car.vehicle.mem['user/wiper_triggered'] is True
+    # the status LED blinks for user mode 0 and shows the wipe; the old
+    # template wired it to keys nobody wrote, so it never showed a wipe
+    assert part(car, 'LEDStatusPi').received[-1] == (0, False, True)
 
 
 def test_full_brake_for_a_second_stops_the_car(cfg, signals):

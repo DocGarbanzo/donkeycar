@@ -4,7 +4,8 @@ description: >
   in its values block, like simulator.yaml, which always drives in it.  It
   reads steering and throttle, which the including car writes later in the
   loop, and writes the camera image and the simulator readings the
-  SIM_RECORD_* settings ask for.  Declares the resource hide_cuda with
+  SIM_RECORD_* settings ask for.  Made by the creator donkey_gym, like
+  the simulator of donkey3_gym.yaml.  Declares the resource hide_cuda with
   DONKEY_GYM, made before a pilot.
 resources:
   # the simulator uses CUDA; a pilot using it as well runs out of resources
@@ -12,7 +13,8 @@ resources:
     type: donkeycar.utils.hide_cuda_devices
     enable: cfg.DONKEY_GYM
 parts:
-  - type: dgym.DonkeyGymEnv
+  # starts a simulator only if none answers at SIM_HOST already
+  - type: donkey_gym
     name: simulator
     enable: cfg.DONKEY_GYM or getattr(val, 'simulator', False)
     arguments:

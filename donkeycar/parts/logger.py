@@ -34,13 +34,15 @@ class LoggerPart:
         self.running = False
 
 
-def donkeycar_logger(level: str) -> logging.Logger:
+def donkeycar_logger(level: str | None = None) -> logging.Logger:
     """
     The logger of the donkeycar package, set to a level.
 
-    :param level: the level name, like 'DEBUG' or 'INFO'
+    :param level: the level name, like 'DEBUG' or 'INFO'; None keeps the
+                  level, so a logging.conf of the car still applies
     :return:      the logger
     """
     package_logger = logging.getLogger('donkeycar')
-    package_logger.setLevel(level)
+    if level is not None:
+        package_logger.setLevel(level)
     return package_logger

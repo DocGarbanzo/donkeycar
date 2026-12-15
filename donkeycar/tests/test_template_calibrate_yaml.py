@@ -86,7 +86,8 @@ def test_calibrate_page_sets_the_pulses_of_the_running_car(cfg,
                                                  'THROTTLE_FORWARD_PWM': 450}})
     calibrate_page_sends(controller, {'angle': -1.0, 'throttle': 1.0})
     car.start()
-    assert car.vehicle.mem['angle'] == -1.0
+    # the web controller writes the page's angle as steering
+    assert car.vehicle.mem['steering'] == -1.0
     assert car.vehicle.mem['throttle'] == 1.0
     dt = cfg.PWM_STEERING_THROTTLE
     steering = fake_pca9685[pin_number(dt['PWM_STEERING_PIN'])].pulses()

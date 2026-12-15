@@ -6,65 +6,6 @@ description: >
   and MM1; with any other drive train (or DONKEY_GYM) the page drives
   nothing.
 resources:
-  # PWM_STEERING_THROTTLE: a servo and an ESC on two pins
-  - name: steering
-    enable: &pwm not cfg.DONKEY_GYM and
-      cfg.DRIVE_TRAIN_TYPE == 'PWM_STEERING_THROTTLE'
-    type: actuator.PWMSteering
-    arguments:
-      controller:
-        type: actuator.PulseController
-        arguments:
-          pwm_pin:
-            type: pins.pwm_pin_by_id
-            arguments:
-              pin_id: = cfg.PWM_STEERING_THROTTLE['PWM_STEERING_PIN']
-          pwm_scale: = cfg.PWM_STEERING_THROTTLE['PWM_STEERING_SCALE']
-          pwm_inverted: = cfg.PWM_STEERING_THROTTLE['PWM_STEERING_INVERTED']
-      left_pulse: = cfg.PWM_STEERING_THROTTLE['STEERING_LEFT_PWM']
-      right_pulse: = cfg.PWM_STEERING_THROTTLE['STEERING_RIGHT_PWM']
-  - name: throttle
-    enable: *pwm
-    type: actuator.PWMThrottle
-    arguments:
-      controller:
-        type: actuator.PulseController
-        arguments:
-          pwm_pin:
-            type: pins.pwm_pin_by_id
-            arguments:
-              pin_id: = cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_PIN']
-          pwm_scale: = cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_SCALE']
-          pwm_inverted: = cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_INVERTED']
-      max_pulse: = cfg.PWM_STEERING_THROTTLE['THROTTLE_FORWARD_PWM']
-      zero_pulse: = cfg.PWM_STEERING_THROTTLE['THROTTLE_STOPPED_PWM']
-      min_pulse: = cfg.PWM_STEERING_THROTTLE['THROTTLE_REVERSE_PWM']
-  # I2C_SERVO: a servo and an ESC on a PCA9685 board
-  - name: steering
-    enable: &i2c not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE == 'I2C_SERVO'
-    type: actuator.PWMSteering
-    arguments:
-      controller:
-        type: actuator.PCA9685
-        arguments:
-          channel: = cfg.STEERING_CHANNEL
-          address: = cfg.PCA9685_I2C_ADDR
-          busnum: = cfg.PCA9685_I2C_BUSNUM
-      left_pulse: = cfg.STEERING_LEFT_PWM
-      right_pulse: = cfg.STEERING_RIGHT_PWM
-  - name: throttle
-    enable: *i2c
-    type: actuator.PWMThrottle
-    arguments:
-      controller:
-        type: actuator.PCA9685
-        arguments:
-          channel: = cfg.THROTTLE_CHANNEL
-          address: = cfg.PCA9685_I2C_ADDR
-          busnum: = cfg.PCA9685_I2C_BUSNUM
-      max_pulse: = cfg.THROTTLE_FORWARD_PWM
-      zero_pulse: = cfg.THROTTLE_STOPPED_PWM
-      min_pulse: = cfg.THROTTLE_REVERSE_PWM
   # the drive train whose pulses the calibrate page sets; the drive train
   # types of the enable expressions in this file must stay the same
   - name: drive_train
@@ -84,7 +25,7 @@ parts:
       ('PWM_STEERING_THROTTLE', 'I2C_SERVO', 'MM1')
     arguments: {port: = cfg.WEB_CONTROL_PORT}
     inputs: [cam/image_array, tub/num_records]
-    outputs: [angle, throttle, user/mode, recording]
+    outputs: [steering, throttle, user/mode, recording]
     threaded: true
   - <<: *web_controller
     enable: not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE in
@@ -97,14 +38,13 @@ parts:
   - type: throttle_filter.ThrottleFilter
     inputs: [throttle]
     outputs: [throttle]
-  - resource: steering
-    enable: *servo_esc
-    inputs: [angle]
-    threaded: true
-  - resource: throttle
-    enable: *servo_esc
-    inputs: [throttle]
-    threaded: true
+  # PWM_STEERING_THROTTLE: a servo and an ESC on two pins
+  - include: common/pwm_servo_esc.yaml
+    enable: not cfg.DONKEY_GYM and
+      cfg.DRIVE_TRAIN_TYPE == 'PWM_STEERING_THROTTLE'
+  # I2C_SERVO: a servo and an ESC on a PCA9685 board
+  - include: common/pca9685_servo_esc.yaml
+    enable: not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE == 'I2C_SERVO'
   - resource: drive_train
     enable: *mm1
-    inputs: [angle, throttle]
+    inputs: [steering, throttle]

@@ -205,7 +205,7 @@ def wrap_simulator(error):
     from donkeycar.assembly.factory import resolve_type as real
 
     def resolve(type_name):
-        if type_name == 'dgym.DonkeyGymEnv':
+        if type_name == 'donkey_gym':
             raise error
         return real(type_name)
     return resolve

@@ -83,18 +83,3 @@ class SquarePosition:
 
     def run(self, value):
         return int(value * self.scale + self.offset)
-
-
-class SquareDriveMode:
-    """
-    Chooses steering and throttle of the square car by the drive mode: the
-    user values in mode 'user', the pilot steering with the user throttle
-    in mode 'local_angle', and the pilot values in any other mode.
-    """
-    def run(self, mode, user_angle, user_throttle, pilot_angle,
-            pilot_throttle):
-        if mode == 'user':
-            return user_angle, user_throttle
-        if mode == 'local_angle':
-            return pilot_angle, user_throttle
-        return pilot_angle, pilot_throttle

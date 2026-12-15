@@ -11,8 +11,8 @@ import donkeycar as dk
 from donkeycar.assembly.analyzer import CarLoopAnalyzer
 from donkeycar.assembly.builder import CarBuilder
 from donkeycar.config import TEMPLATES_PATH
-from donkeycar.parts.simulation import SquareDriveMode, SquarePosition
-from donkeycar.parts.drive_mode import PilotCondition
+from donkeycar.parts.drive_mode import DriveMode, PilotCondition
+from donkeycar.parts.simulation import SquarePosition
 from donkeycar.parts.tub_v2 import Tub
 
 CAR_FILE = os.path.join(TEMPLATES_PATH, 'square.yaml')
@@ -47,7 +47,7 @@ def test_square_parts():
     assert PilotCondition().run('local') is True
     assert [SquarePosition().run(v) for v in (-1, 0, 0.5, 1)] == \
         [0, 100, 150, 200]
-    mode = SquareDriveMode()
+    mode = DriveMode()
     assert mode.run('user', 0.1, 0.2, 0.3, 0.4) == (0.1, 0.2)
     assert mode.run('local_angle', 0.1, 0.2, 0.3, 0.4) == (0.3, 0.2)
     assert mode.run('local', 0.1, 0.2, 0.3, 0.4) == (0.3, 0.4)

@@ -7,12 +7,8 @@ options:
 loop:
   rate_hz: 40
   max_loop_count: 4000
-resources:
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    enable: opt.verbose
-    arguments: {level: DEBUG}
 parts:
+  - include: common/donkeycar_logger.yaml
   - type: transform.OnOff
     outputs: [mode, lap, wipe]
   - type: led_status.LEDStatusPi

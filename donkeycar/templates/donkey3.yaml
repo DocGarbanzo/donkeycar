@@ -15,20 +15,23 @@ options:
   verbose: false        # set the donkeycar logger to DEBUG
   type: null            # the model type if the pilot database has none
   old: false            # record without user/wiper_on, like old tubs
-loop:
+values:
+  # the model type also takes the training settings of the model into cfg
+  model_type: "= fn.pilot_type(cfg, opt.model, opt.type) if opt.model
+    else opt.type"
   # recording while a pilot drives runs the loop slower
-  rate_hz: &car_hz >-
+  loop_hz: >-
     = int(cfg.FREQ_REDUCTION_WITH_AI * cfg.DRIVE_LOOP_HZ)
     if opt.model and cfg.RECORD_DURING_AI else cfg.DRIVE_LOOP_HZ
+  # a pilot always drives by speed
+  use_pid: = bool(opt.pid or opt.model)
+  # the keys the servo and the ESC of pca9685_servo_esc.yaml read
+  steering_key: "= 'pilot/angle' if opt.model else 'user/angle'"
+  throttle_key: "= 'pid/throttle' if val.use_pid else 'throttle'"
+loop:
+  rate_hz: = val.loop_hz
   max_loop_count: = cfg.MAX_LOOPS
 resources:
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    enable: opt.verbose
-    arguments: {level: DEBUG}
-  - name: lap_timer
-    type: sensor.LapTimer
-    arguments: {gpio: = cfg.LAP_TIMER_GPIO}
   - name: tub_writer
     type: tub_v2.TubWriter
     enable: &record >-
@@ -46,19 +49,11 @@ resources:
               float, int, vector, vector]
       lap_timer: = res.lap_timer
 parts:
-  - type: camera.PiCamera
+  - include: common/donkeycar_logger.yaml
+  - include: common/picamera.yaml
     enable: not opt.no_cam
-    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H,
-                image_d: = cfg.IMAGE_DEPTH}
-    outputs: [cam/image_array]
-    threaded: true
-  - type: sensor.Odometer
-    arguments: {gpio: = cfg.ODOMETER_GPIO, tick_per_meter: = cfg.TICK_PER_M,
-                weight: 0.025}
-    outputs: [car/speed, car/inst_speed, car/distance]
-  - resource: lap_timer
-    inputs: [car/distance]
-    outputs: [car/lap, car/m_in_lap, car/lap_updated]
+  - include: common/donkey3_odometer.yaml
+  - include: common/lap_timer.yaml
   - type: imu.Mpu6050Ada
     outputs: [car/accel, car/gyro]
     threaded: true
@@ -71,18 +66,7 @@ parts:
     arguments: {host: = cfg.PC_HOSTNAME, port: = cfg.FPV_PORT}
     inputs: [cam/image_array]
     threaded: true
-  - type: actuator.RCReceiver
-    name: rc_steering
-    arguments: {gpio: = cfg.STEERING_RC_GPIO, invert: true}
-    outputs: [user/angle, user/angle_on]
-  - type: actuator.RCReceiver
-    name: rc_throttle
-    arguments: {gpio: = cfg.THROTTLE_RC_GPIO}
-    outputs: [user/throttle, user/throttle_on]
-  - type: actuator.RCReceiver
-    name: rc_wiper
-    arguments: {gpio: = cfg.DATA_WIPER_RC_GPIO, jitter: 0.05, no_action: 0}
-    outputs: [user/wiper, user/wiper_on]
+  - include: common/donkey3_rc_receiver.yaml
   - include: common/donkey_pilot.yaml
     enable: opt.model
   # with a pilot, RC channel 3 switches the mode between pilot steering
@@ -92,41 +76,15 @@ parts:
     arguments: {num_modes: 2, min_loops: 2}
     inputs: [user/wiper_on]
     outputs: [user/mode]
-  - type: transform.ControlSwitch
-    enable: opt.model
-    arguments: {cfg: = cfg}
-    inputs: [user/mode, user/throttle, pilot/throttle, pilot/angle]
-    outputs: [pilot/angle, throttle]
-  - type: pipe.Pipe
-    enable: not opt.model
-    inputs: [user/throttle]
-    outputs: [throttle]
-  # a pilot always drives by speed
+  - include: common/donkey_control_switch.yaml
   - include: common/donkey_speed_pid.yaml
-    enable: opt.pid or opt.model
-  - type: actuator.PWMSteering
-    arguments:
-      controller: {type: actuator.PCA9685,
-                   arguments: {channel: = cfg.STEERING_CHANNEL}}
-      left_pulse: = cfg.STEERING_LEFT_PWM
-      right_pulse: = cfg.STEERING_RIGHT_PWM
-    inputs: ["= 'pilot/angle' if opt.model else 'user/angle'"]
-    threaded: true
-  # the estop overwrites the throttle that drives the esc
+    enable: val.use_pid
+  # the estop overwrites the throttle that drives the ESC
   - type: actuator.EStop
-    arguments: {car_freq: *car_hz}
-    inputs: [&throttle_key "= 'pid/throttle' if opt.pid or opt.model
-             else 'throttle'", user/mode]
-    outputs: [*throttle_key, user/estop]
-  - type: actuator.PWMThrottle
-    arguments:
-      controller: {type: actuator.PCA9685,
-                   arguments: {channel: = cfg.THROTTLE_CHANNEL}}
-      max_pulse: = cfg.THROTTLE_FORWARD_PWM
-      zero_pulse: = cfg.THROTTLE_STOPPED_PWM
-      min_pulse: = cfg.THROTTLE_REVERSE_PWM
-    inputs: [*throttle_key]
-    threaded: true
+    arguments: {car_freq: = val.loop_hz}
+    inputs: [= val.throttle_key, user/mode]
+    outputs: [= val.throttle_key, user/estop]
+  - include: common/pca9685_servo_esc.yaml
   # without a pilot record while the user throttle is forward; with one
   # (RECORD_DURING_AI) the inputs are keys that no part writes, as before
   - type: transform.RecordingCondition
@@ -145,27 +103,13 @@ parts:
   # without a pilot, RC channel 3 wipes the last second
   - type: tub_v2.TubWiper
     enable: not opt.no_cam and not opt.model and not opt.no_tub
-    arguments: {tub: = res.tub_writer.tub, num_records: *car_hz}
+    arguments: {tub: = res.tub_writer.tub, num_records: = val.loop_hz}
     inputs: [user/wiper_on]
     outputs: [user/wiper_triggered]
-  # recording with a pilot: switching back to user mode by RC channel 3
-  # wipes the last two seconds, where the pilot made a mistake
-  - type: transform.Combiner
-    enable: &pilot_wipe >-
-      not opt.no_cam and opt.model and cfg.RECORD_DURING_AI
-      and not opt.no_tub
-    inputs: [user/wiper_on, user/mode]
-    outputs: [user/clean]
-  - type: tub_v2.TubWiper
-    enable: *pilot_wipe
-    arguments:
-      tub: = res.tub_writer.tub
-      num_records: = 2 * int(cfg.FREQ_REDUCTION_WITH_AI * cfg.DRIVE_LOOP_HZ)
-    inputs: [user/clean]
-    outputs: [user/wiper_triggered]
+  - include: common/donkey_pilot_wipe.yaml
   # full brake for one second stops the car
   - type: actuator.ThrottleOffSwitch
-    arguments: {min_loops: *car_hz}
+    arguments: {min_loops: = val.loop_hz}
     inputs: [user/throttle]
     outputs: [user/stop]
   - type: led_status.LEDStatus

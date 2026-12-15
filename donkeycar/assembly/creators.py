@@ -101,28 +101,14 @@ def pilot(cfg: Any, model_type: str | None = None,
     """
     from donkeycar.parts.pilot_loader import check_model_path, load_pilot
     from donkeycar.utils import get_model_by_type
-    if not model_path:
-        return get_model_by_type(model_type, cfg)
-    # refuse an unknown file before making a model, which can take long
-    check_model_path(model_path)
+    if model_path:
+        # refuse an unknown file before making a model, which can take long
+        check_model_path(model_path)
     made = get_model_by_type(model_type, cfg)
+    if not model_path:
+        return made
     load_pilot(made, model_path)
     return made
-
-
-@plan_function('trained_config')
-def trained_config(cfg: Any, model_path: str) -> Any:
-    """
-    The config with the settings a model was trained with, like its
-    TRANSFORMATIONS, taken from the pilot database into cfg.  Without an
-    entry of the model in the database cfg stays as it is.
-
-    :param cfg:        the car configuration, changed in place
-    :param model_path: the model file
-    :return:           cfg
-    """
-    pilot_type(cfg, model_path, None)
-    return cfg
 
 
 @plan_function('pilot_type')
@@ -130,8 +116,10 @@ def pilot_type(cfg: Any, model_path: str, model_type: str | None
                ) -> str | None:
     """
     The model type of a model file: the type stored in the pilot database,
-    or the given one if the database has no entry.  Like trained_config it
-    takes the training settings of the model into cfg.
+    or the given one if the database has no entry.  It also takes the
+    settings the model was trained with, like its TRANSFORMATIONS, from the
+    database into cfg, so a car file computes it once in its values block
+    and reads those settings from cfg afterwards.
 
     :param cfg:        the car configuration, changed in place
     :param model_path: the model file
@@ -173,17 +161,18 @@ def plotter(names: list[str]) -> Plotter:
 
 
 @creator('donkey_gym')
-def donkey_gym(loop_hz: int, **arguments: Any) -> Any:
+def donkey_gym(loop_hz: int | None = None, **arguments: Any) -> Any:
     """
     A DonkeyGymEnv that starts a new simulator only if none answers at the
     host already.
 
-    :param loop_hz:   the rate of the vehicle loop, which must be 20 Hz
+    :param loop_hz:   the rate of the vehicle loop, if the car needs the
+                      simulator rate of SIM_LOOP_HZ; None to not check it
     :param arguments: the arguments of DonkeyGymEnv except new_sim
     :return:          the gym environment
     """
     from donkeycar.parts.dgym import DonkeyGymEnv
-    if loop_hz != SIM_LOOP_HZ:
+    if loop_hz is not None and loop_hz != SIM_LOOP_HZ:
         raise ValueError(f'Sim needs {SIM_LOOP_HZ}Hz, not {loop_hz}')
     host = arguments.get('host', '127.0.0.1')
     port = arguments.get('port', SIM_PORT)

@@ -1,0 +1,9 @@
+description: >
+  The Raspberry Pi camera of the donkey3 and donkey5 cars, writing
+  cam/image_array in the size IMAGE_W, IMAGE_H and IMAGE_DEPTH.
+parts:
+  - type: camera.PiCamera
+    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H,
+                image_d: = cfg.IMAGE_DEPTH}
+    outputs: [cam/image_array]
+    threaded: true

@@ -6,20 +6,9 @@ loop:
   rate_hz: 10
   max_loop_count: = cfg.MAX_LOOPS
 parts:
-  - type: actuator.RCReceiver
-    name: rc_steering
-    arguments: {gpio: = cfg.STEERING_RC_GPIO, invert: true}
-    outputs: [user/angle, user/steering_on]
-  - type: actuator.RCReceiver
-    name: rc_throttle
-    arguments: {gpio: = cfg.THROTTLE_RC_GPIO}
-    outputs: [user/throttle, user/throttle_on]
-  - type: actuator.RCReceiver
-    name: rc_wiper
-    arguments: {gpio: = cfg.DATA_WIPER_RC_GPIO, jitter: 0.05, no_action: 0}
-    outputs: [user/wiper, user/wiper_on]
+  - include: common/donkey3_rc_receiver.yaml
   - type: plotter
     arguments:
       names: [angle, steering_on, throttle, throttle_on, wiper, wiper_on]
-    inputs: [user/angle, user/steering_on, user/throttle, user/throttle_on,
+    inputs: [user/angle, user/angle_on, user/throttle, user/throttle_on,
              user/wiper, user/wiper_on]
