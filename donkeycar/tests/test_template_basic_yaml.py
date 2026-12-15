@@ -3,9 +3,7 @@ The car of donkeycar/templates/basic.yaml and its calibrate command
 basic_calibrate.yaml: their loops for the option and config combinations
 the basic template supports, and the cars built and driven with a mock
 camera, a scripted gamepad or RC receiver and a recording drivetrain.
-
-The same checks as test_basic_joystick.py and test_basic_rc.py make of
-basic.py, made of the yaml car.
+test_basic_rc.py checks the RC receiver of this car further.
 """
 import logging
 import os
@@ -21,7 +19,7 @@ from donkeycar.parts.controls.rc import RCReceiver
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.tests.drive_harness import (
-    controller_factory, driving, load_template_config, run_passes)
+    CONTROLLER_FACTORY, driving, load_template_config, run_passes)
 from donkeycar.tests.fake_js import FakeInputController
 from donkeycar.tests.fake_rc import FakePigpioDevice
 
@@ -45,7 +43,7 @@ def car_dir(tmp_path, monkeypatch):
 def config(car_dir, **settings):
     """ The central config with a mock camera and drivetrain, a web port
     any free port, and the settings, as myconfig.py would set them. """
-    return load_template_config(str(car_dir), CAR_FILE, WEB_CONTROL_PORT=0,
+    return load_template_config(str(car_dir), WEB_CONTROL_PORT=0,
                                 **settings)
 
 
@@ -144,7 +142,7 @@ class TestTheGamepad:
         return FakeInputController()
 
     def drive(self, cfg, pad, steps):
-        patch = mock.patch(controller_factory(CAR_FILE), return_value=pad)
+        patch = mock.patch(CONTROLLER_FACTORY, return_value=pad)
         with driving(CAR_FILE, cfg, steps, [patch]) as (drivetrain, parts):
             return drivetrain.received, tub_records(parts)
 
@@ -165,7 +163,7 @@ class TestTheGamepad:
 
         def look():
             seen.append((memory['user/mode'], memory['recording']))
-        patch = mock.patch(controller_factory(CAR_FILE), return_value=pad)
+        patch = mock.patch(CONTROLLER_FACTORY, return_value=pad)
         with patch:
             vehicle = CarBuilder(cfg, CAR_FILE).build().vehicle
         memory = vehicle.mem

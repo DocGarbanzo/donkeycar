@@ -7,6 +7,7 @@ building them needs a serial port.
 import logging
 import os
 import re
+from unittest import mock
 
 import pytest
 
@@ -36,7 +37,7 @@ def cfg(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     logging.disable(logging.WARNING)
     yield load_template_config(
-        str(tmp_path), PATH_FOLLOW_YAML, HAVE_MIGHTY=True,
+        str(tmp_path), HAVE_MIGHTY=True,
         PATH_USE_LOOKAHEAD=True, PATH_CLOSED=False,
         USE_JOYSTICK_AS_DEFAULT=False, WEB_CONTROL_PORT=0,
         MIGHTY_LOG_DIRECTORY=str(tmp_path))
@@ -216,3 +217,24 @@ def test_the_central_config_documents_the_mighty_camera():
     with open(os.path.join(TEMPLATES_PATH, 'config.py')) as f:
         settings = f.read()
     assert re.search(r"^# 'MIGHTY': Mighty camera", settings, re.M)
+
+
+def test_the_central_config_has_the_mighty_camera_defaults(cfg):
+    assert cfg.MIGHTY_CAMERA_WARMUP_SECS == 5.0
+    assert cfg.MIGHTY_CAMERA_FPS_CHECK_SECS == 2.0
+    assert cfg.MIGHTY_READ_CHUNK_BYTES == 1024
+    assert cfg.CAMERA_FRAMERATE == cfg.DRIVE_LOOP_HZ
+
+
+def test_the_mighty_camera_without_pose_has_the_link_alone(cfg, sdk, built,
+                                                           tmp_path):
+    mighty_camera(cfg, sdk)
+    cfg.HAVE_MIGHTY = False
+    cfg.HAVE_GPS = True
+    cfg.GPS_NMEA_PATH = str(tmp_path / 'gps.csv')
+    with mock.patch('donkeycar.parts.serial_port.SerialPort'), \
+            mock.patch('donkeycar.parts.serial_port.SerialLineReader'), \
+            mock.patch('donkeycar.parts.text_writer.CsvLogger'):
+        parts = built()
+    assert not any(isinstance(e['part'], MightyPose) for e in parts)
+    assert entry_of(parts, MightyCamera)['part'].link.users == 1

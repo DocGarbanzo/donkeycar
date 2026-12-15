@@ -19,7 +19,7 @@ from donkeycar.parts.controls.device import ControlChange
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.tests.drive_harness import (
-    COMPLETE_YAML, controller_factory, driving, load_template_config,
+    COMPLETE_YAML, CONTROLLER_FACTORY, driving, load_template_config,
     plan_yaml, set_web_mode, unwritten)
 from donkeycar.tests.fake_js import FakeInputController
 
@@ -138,15 +138,14 @@ def tub_of(parts):
 @pytest.fixture
 def xbox_car(car_dir):
     logging.disable(logging.WARNING)
-    yield load_template_config(str(car_dir), COMPLETE_YAML,
-                               CONTROLLER_TYPE='xbox')
+    yield load_template_config(str(car_dir), CONTROLLER_TYPE='xbox')
     logging.disable(logging.NOTSET)
 
 
 def test_the_stick_drives_and_the_drive_is_recorded(xbox_car):
     """ Throttle forward records, by AUTO_RECORD_ON_THROTTLE. """
     pad = FakeInputController()
-    patch = mock.patch(controller_factory(COMPLETE_YAML), return_value=pad)
+    patch = mock.patch(CONTROLLER_FACTORY, return_value=pad)
     steps = [stick(pad, 'right_stick_vert', -1.0),
              stick(pad, 'left_stick_horz', 0.5), lambda: None]
     with driving(COMPLETE_YAML, xbox_car, steps, [patch]) as (
@@ -195,7 +194,7 @@ def test_a_web_button_click_is_printed(xbox_car):
         web.buttons = {'w2': True}
 
     pad = FakeInputController()
-    patch = mock.patch(controller_factory(COMPLETE_YAML), return_value=pad)
+    patch = mock.patch(CONTROLLER_FACTORY, return_value=pad)
     out = io.StringIO()
     with redirect_stdout(out), driving(COMPLETE_YAML, xbox_car, [
             lambda: None], [patch], on_start=click_w2):

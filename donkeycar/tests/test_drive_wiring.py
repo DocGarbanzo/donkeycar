@@ -1,34 +1,32 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-What a physical controller actually gets to the drivetrain, through a
-template's real drive().
+What a physical controller actually gets to the drivetrain, through the
+car of a car yaml file.
 
 Found in review: on this branch no physical controller could drive a car
-built from complete.py, cv_control.py or path_follow.py.  The controller's
+of the complete, cv_control or path_follow templates.  The controller's
 parts ran after the drivetrain, and each pass began with the web
 controller writing 0.0 over what they had written.  Every test passed,
 because they all looked at memory at the end of a pass rather than at what
 the drivetrain received.  These look at the drivetrain.
-
-Each test of complete.py runs again on the car of complete.yaml (the
-classes ending in Yaml), to show the yaml car drives the same.
 """
 
 import io
 import logging
+import os
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stdout
-from pathlib import Path
 from unittest import mock
 
+from donkeycar.config import TEMPLATES_PATH
 from donkeycar.parts.controls.device import ControlChange
 from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.web_controller.web import LocalWebController
-from donkeycar.templates import complete, cv_control
 from donkeycar.tests.drive_harness import (
-    COMPLETE_YAML, controller_factory, driving, load_template_config)
+    COMPLETE_YAML, CONTROLLER_FACTORY, driving, load_template_config,
+    plan_yaml)
 from donkeycar.tests.fake_js import FakeInputController
 
 #: JOYSTICK_MAX_THROTTLE in the shipped configuration.
@@ -37,22 +35,20 @@ SCALE = 0.5
 
 class DrivingTest(unittest.TestCase):
     """
-    A car from a shipped template with CONTROLLER_TYPE = 'xbox' and a
+    A car of a shipped car yaml file with CONTROLLER_TYPE = 'xbox' and a
     scripted pad.  On the xbox map the right stick's vertical axis is the
     throttle and reads negative pushed forward; the left stick's horizontal
     axis steers; Y is the emergency stop; menu toggles constant throttle.
     """
 
-    TEMPLATE = complete
-    TEMPLATE_NAME = 'complete'
+    CAR_FILE = COMPLETE_YAML
 
     @classmethod
     def setUpClass(cls) -> None:
-        # one car per template: creating it is the slow part, and runs of
-        # the same template can share its tub
+        # one car directory per car file: runs of the same car share its tub
         car_dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(car_dir.cleanup)
-        cls.cfg = load_template_config(car_dir.name, cls.TEMPLATE_NAME,
+        cls.cfg = load_template_config(car_dir.name,
                                        CONTROLLER_TYPE='xbox')
 
     def setUp(self) -> None:
@@ -77,14 +73,14 @@ class DrivingTest(unittest.TestCase):
         """
         What the drivetrain received on each pass, one pass per step.
         """
-        patch = mock.patch(controller_factory(self.TEMPLATE),
-                           return_value=self.pad)
-        with driving(self.TEMPLATE, self.cfg, steps, [patch],
+        patch = mock.patch(CONTROLLER_FACTORY, return_value=self.pad)
+        with driving(self.CAR_FILE, self.cfg, steps, [patch],
                      on_start=on_start) as (drivetrain, _):
             return drivetrain.received
 
     def throttles(self, *steps, on_start=None) -> list[float]:
-        return [throttle for _, throttle in self.drive(*steps, on_start=on_start)]
+        received = self.drive(*steps, on_start=on_start)
+        return [throttle for _, throttle in received]
 
 
 class TestAHeldStickDrives(DrivingTest):
@@ -321,29 +317,13 @@ class TestTheControlsAreShown(DrivingTest):
         assert self.TABLE_HEADER not in self.printed(never_found)
 
 
-def yaml_variant(test_class: type) -> type:
-    """ The same tests, on the car of complete.yaml. """
-    name = f'{test_class.__name__}Yaml'
-    return type(name, (test_class,), {'TEMPLATE': COMPLETE_YAML,
-                                      'TEMPLATE_NAME': COMPLETE_YAML})
-
-
-TestAHeldStickDrivesYaml = yaml_variant(TestAHeldStickDrives)
-TestTheWebPageYaml = yaml_variant(TestTheWebPage)
-TestTheEmergencyStopYaml = yaml_variant(TestTheEmergencyStop)
-TestConstantThrottleYaml = yaml_variant(TestConstantThrottle)
-TestALostControllerStopsTheCarYaml = yaml_variant(
-    TestALostControllerStopsTheCar)
-TestTheControlsAreShownYaml = yaml_variant(TestTheControlsAreShown)
-
-
 class TestCvControl(DrivingTest):
     """
-    cv_control.py calls the same functions, so it had the same defect.
+    cv_control.yaml includes the same controller parts, so it had the same
+    defect.
     """
 
-    TEMPLATE = cv_control
-    TEMPLATE_NAME = 'cv_control'
+    CAR_FILE = os.path.join(TEMPLATES_PATH, 'cv_control.yaml')
 
     def test_a_held_throttle_reaches_the_drivetrain_on_every_pass(self):
         assert self.throttles(
@@ -351,22 +331,27 @@ class TestCvControl(DrivingTest):
         ) == [SCALE] * 3
 
 
-class TestTheTemplatesAddDrivingBehaviorsFirst(unittest.TestCase):
+class TestTheCarsAddDrivingBehaviorsFirst(unittest.TestCase):
     """
-    Checked in the source as well, because path_follow.py cannot be
-    imported on Python 3.12+ (it uses distutils), so it cannot be driven
-    here.
+    In the plan of each car with a physical controller, the parts the
+    controller's behaviors drive come after the user controller and before
+    the drive mode and the drivetrain, so what they write reaches the
+    wheels in the same pass.  path_follow.yaml needs hardware to be built
+    here, so the order is checked in the plans of all three.
     """
-
-    TEMPLATES = Path(complete.__file__).parent
 
     def assert_driving_behaviors_come_first(self, name: str) -> None:
-        source = (self.TEMPLATES / f'{name}.py').read_text()
-        body = source[source.index('\ndef drive('):]
-        driving_at = body.index('add_driving_behaviors(V, cfg)')
-        assert body.index('add_user_controller(') < driving_at, name
-        assert driving_at < body.index('V.add(DriveMode('), name
-        assert driving_at < body.index('add_drivetrain(V, cfg)'), name
+        with tempfile.TemporaryDirectory() as car_dir:
+            plan = plan_yaml(
+                os.path.join(TEMPLATES_PATH, f'{name}.yaml'), car_dir,
+                CAMERA_TYPE='MOCK', USE_JOYSTICK_AS_DEFAULT=True,
+                DRIVE_TRAIN_TYPE='PWM_STEERING_THROTTLE')
+        names = [part.name for part in plan.parts]
+        driving_at = names.index('user_steering')
+        assert names.index('mapper') < driving_at, name
+        assert driving_at < names.index('DriveMode'), name
+        assert driving_at < names.index('steering'), name
+        assert driving_at < names.index('throttle'), name
 
     def test_complete(self):
         self.assert_driving_behaviors_come_first('complete')

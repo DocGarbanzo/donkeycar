@@ -2,9 +2,8 @@
 # -*- coding: utf-8 -*-
 """
 Runs a car with a scripted controller and a recording drivetrain, so a test
-can see what reaches the wheels.  The car is a Python template's real
-drive(), or a car yaml file built by CarBuilder; tests run both, to show
-the yaml car drives as the template did.
+can see what reaches the wheels.  The car is a car yaml file built by
+CarBuilder.
 
 Not named test_*.py: this is the fixture, not tests of its own.
 
@@ -28,7 +27,6 @@ from donkeycar.config import TEMPLATES_PATH
 from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.controls.web import WebButtonController
 from donkeycar.parts.tub_v2 import TubWriter
-from donkeycar.tests.setup import custom_template
 
 #: What a step does before its pass: feed the controller, press a button.
 Step = Callable[[], None]
@@ -37,20 +35,8 @@ Step = Callable[[], None]
 COMPLETE_YAML = os.path.join(TEMPLATES_PATH, 'complete.yaml')
 
 
-def is_car_yaml(template: Any) -> bool:
-    """ True if the template is a car yaml file rather than a module. """
-    return isinstance(template, str) and template.endswith('.yaml')
-
-
-def controller_factory(template: Any) -> str:
-    """
-    Where a test patches the gamepad factory: in complete.py, whose
-    add_user_controller every Python template calls, or in
-    donkeycar.parts.controls, where a car yaml file makes it from.
-    """
-    if is_car_yaml(template):
-        return 'donkeycar.parts.controls.get_input_controller'
-    return 'donkeycar.templates.complete.get_input_controller'
+#: Where a test patches the gamepad factory a car yaml file makes it from.
+CONTROLLER_FACTORY = 'donkeycar.parts.controls.get_input_controller'
 
 
 class RecordingDrivetrain:
@@ -65,20 +51,15 @@ class RecordingDrivetrain:
         self.received.append((steering, throttle))
 
 
-def load_template_config(
-    car_dir: str, template: str = 'complete', **myconfig: Any
-) -> Any:
+def load_template_config(car_dir: str, **myconfig: Any) -> Any:
     """
-    A shipped template's configuration in a new car directory, with a mock
-    camera and the given overrides, as a user's myconfig.py would set them.
-    A Python template gets the config.py it creates in the car directory;
-    a car yaml file gets the central config.
+    The central config for a car yaml file in a new car directory, with a
+    mock camera and the given overrides, as a user's myconfig.py would set
+    them.  Every car yaml file reads the same central config.
 
-    Use a fresh directory per car: a tub left behind by one template
-    refuses to open for another that records different fields.
+    Use a fresh directory per car: a tub left behind by one car refuses to
+    open for another that records different fields.
     """
-    if not is_car_yaml(template):
-        custom_template(car_dir, template=template)
     os.makedirs(os.path.join(car_dir, 'data'), exist_ok=True)
     settings = {'CAMERA_TYPE': 'MOCK', 'DRIVE_TRAIN_TYPE': 'MOCK',
                 'USE_SSD1306_128_32': False, 'USE_JOYSTICK_AS_DEFAULT': True}
@@ -131,18 +112,17 @@ def run_passes(vehicle: Any, steps: Sequence[Step],
 
 @contextmanager
 def driving(
-    template: Any,
+    car_file: str,
     cfg: Any,
     steps: Sequence[Step],
     patches: Sequence[Any] = (),
     on_start: Callable[[list[Any]], None] | None = None,
 ) -> Iterator[tuple[RecordingDrivetrain, list[Any]]]:
     """
-    Run the car of a template for one pass per step, then hand back the
-    drivetrain and the vehicle's parts in the order they run.
+    Run the car of a car yaml file, built with its default options, for
+    one pass per step, then hand back the drivetrain and the vehicle's
+    parts in the order they run.
 
-    template is a Python template module, whose drive(cfg) is run, or the
-    path of a car yaml file, which is built with its default options.
     patches are further context managers, for swapping in a fake device.
     on_start is given the parts once the vehicle is built, before the first
     pass, for a test that needs to reach one of them.
@@ -152,8 +132,7 @@ def driving(
     with ExitStack() as stack:
         for patch in patches:
             stack.enter_context(patch)
-        drive = drive_yaml if is_car_yaml(template) else drive_template
-        parts += drive(template, cfg, drivetrain, steps, on_start)
+        parts += drive_yaml(car_file, cfg, drivetrain, steps, on_start)
         try:
             yield drivetrain, parts
         finally:
@@ -202,26 +181,6 @@ def unwritten(plan: CarPlan) -> list[tuple[str, str]]:
             for link in CarLoopAnalyzer(plan).unwritten_inputs()]
 
 
-def drive_template(template: Any, cfg: Any, drivetrain: RecordingDrivetrain,
-                   steps: Sequence[Step],
-                   on_start: Callable[[list[Any]], None] | None
-                   ) -> list[Any]:
-    """ Run a Python template's drive() with the recording drivetrain. """
-    parts: list[Any] = []
-
-    def add_drivetrain(V: Any, cfg: Any) -> None:
-        V.add(drivetrain, inputs=['steering', 'throttle'])
-
-    def start(self: Any, rate_hz: float = 10, max_loop_count: Any = None,
-              verbose: bool = False) -> None:
-        parts.extend(run_passes(self, steps, on_start))
-
-    with mock.patch.object(template, 'add_drivetrain', add_drivetrain), \
-            mock.patch.object(dk.vehicle.Vehicle, 'start', start):
-        template.drive(cfg=cfg)
-    return parts
-
-
 def drive_yaml(car_file: str, cfg: Any, drivetrain: RecordingDrivetrain,
                steps: Sequence[Step],
                on_start: Callable[[list[Any]], None] | None) -> list[Any]:
@@ -243,7 +202,7 @@ def build_yaml(car_file: str, cfg: Any, drivetrain: RecordingDrivetrain,
         stack.enter_context(mock.patch('donkeycar.parts.actuator.VESC',
                                        lambda **settings: drivetrain))
         if pad is not None:
-            stack.enter_context(mock.patch(controller_factory(car_file),
+            stack.enter_context(mock.patch(CONTROLLER_FACTORY,
                                            return_value=pad))
         return CarBuilder(cfg, car_file).build().vehicle
 

@@ -484,10 +484,35 @@ class TestTwoWheelSteeringThrottle(unittest.TestCase):
         self.assertEqual((0.5, 0.45), differential_steering(0.5, 0.10, 0.0))
         self.assertEqual((0.5, 0.40), differential_steering(0.5, 0.20, 0.0))
 
-from donkeycar.templates.complete import add_odometry
-from donkeycar.vehicle import Vehicle
+import os
+import tempfile
+
+from donkeycar.assembly.builder import CarBuilder
 from donkeycar.parts.kinematics import NormalizeSteeringAngle, limit_angle
+from donkeycar.parts.pose import BicyclePose
 import math
+
+#: a car of the odometry include alone, as the car yaml files include it
+ODOMETRY_CAR = """
+parts:
+  - include: common/odometry.yaml
+"""
+
+
+def odometry_vehicle(cfg):
+    """
+    The vehicle of a car yaml file that includes common/odometry.yaml,
+    with the pose estimation run in the loop rather than in its thread,
+    so the loop count alone decides how far the car drives.
+    """
+    with tempfile.TemporaryDirectory() as car_dir:
+        car_file = os.path.join(car_dir, 'car.yaml')
+        with open(car_file, 'w') as f:
+            f.write(ODOMETRY_CAR)
+        vehicle = CarBuilder(cfg, car_file).build().vehicle
+    for entry in vehicle.parts:
+        entry.pop('thread', None)
+    return vehicle
 
 
 def calc_center_of_rotation(wheelbase, front_wheel, orientation, steering_angle):
@@ -617,6 +642,7 @@ class TestVehicle(unittest.TestCase):
         # cfg.SIM_RECORD_DISTANCE = True
 
         cfg.DRIVE_LOOP_HZ = 50
+        cfg.MAX_LOOPS = None
 
         cfg.DRIVE_TRAIN_TYPE = "mock"
         cfg.AXLE_LENGTH = 0.175  # length of axle; distance between left and right wheels in meters
@@ -642,10 +668,12 @@ class TestVehicle(unittest.TestCase):
         return cfg
 
     def initialize_vehicle(self, cfg):
-        # Initialize vehicle pipeline
-        v = Vehicle()
-        add_odometry(v, cfg, threaded=False)
-        return v
+        vehicle = odometry_vehicle(cfg)
+        names = [entry['name'] for entry in vehicle.parts]
+        self.assertEqual(['odometry'], names)
+        # one encoder (HAVE_ODOM_2 false) gives the bicycle model
+        self.assertIsInstance(vehicle.parts[0]['part'], BicyclePose)
+        return vehicle
 
     def do_drive(self, cfg, forward_velocity, steering_angle):
         steering_angle = limit_angle(steering_angle)

@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-RC receivers through complete.py's own wiring, from raw input to
+RC receivers through the wiring of complete.yaml, from raw input to
 user/steering and user/throttle.
 
 The receiver tests check the conversion and the factory tests check the
 maps, and both passed while an MM1 car drove nowhere: its input reached
 the event layer and stopped, because nothing bound it.  Once bound by
 hand, forward drove it backwards at a quarter of its input.  Only a test
-that runs the template's wiring end to end sees either, so this is that
+that runs the car's wiring end to end sees either, so this is that
 test.  It uses the shipped configuration and no CONTROLLER_BEHAVIOR_MAP,
 and it looks at what the drivetrain receives: a first version looked at
 memory at the end of a pass, and passed while nothing reached the wheels.
-
-Each test runs again on the car of complete.yaml (the classes ending in
-Yaml), to show the yaml car reads the receivers the same.
 """
 
 import logging
@@ -23,7 +20,6 @@ import unittest
 from unittest import mock
 
 from donkeycar.parts.controls.rc import RCReceiver
-from donkeycar.templates import complete
 from donkeycar.tests.drive_harness import (
     COMPLETE_YAML, driving, load_template_config)
 from donkeycar.tests.fake_rc import FakePigpioDevice
@@ -32,24 +28,21 @@ from donkeycar.tests.test_robohat_controller import FakeSerialPort
 
 class ReceiverTest(unittest.TestCase):
     """
-    complete.drive() with the shipped configuration and no custom map,
-    looking at what the drivetrain receives.
+    The car of complete.yaml with the shipped configuration and no custom
+    map, looking at what the drivetrain receives.
     """
 
     MYCONFIG: dict = {}
-    TEMPLATE = complete
-    TEMPLATE_NAME = 'complete'
 
     def setUp(self) -> None:
         logging.disable(logging.WARNING)
         self.addCleanup(logging.disable, logging.NOTSET)
         car_dir = tempfile.TemporaryDirectory()
         self.addCleanup(car_dir.cleanup)
-        self.cfg = load_template_config(car_dir.name, self.TEMPLATE_NAME,
-                                        **self.MYCONFIG)
+        self.cfg = load_template_config(car_dir.name, **self.MYCONFIG)
 
     def run_car(self, steps, patch) -> list[tuple[float, float]]:
-        with driving(self.TEMPLATE, self.cfg, steps, [patch]) as (
+        with driving(COMPLETE_YAML, self.cfg, steps, [patch]) as (
                 drivetrain, _):
             return drivetrain.received
 
@@ -97,9 +90,8 @@ class TestMM1(ReceiverTest):
 
 class TestPigpioRC(ReceiverTest):
     """
-    Three GPIO channels: steering, throttle and a switch.  cfg_complete.py
-    has no RC pin settings (see Phase 8 in the plan), so they are supplied
-    here as myconfig.py would.
+    Three GPIO channels: steering, throttle and a switch, with pins
+    supplied as a myconfig.py would.
     """
 
     MYCONFIG = {'CONTROLLER_TYPE': 'pigpio_rc', 'STEERING_RC_GPIO': 26,
@@ -132,16 +124,6 @@ class TestPigpioRC(ReceiverTest):
 
     def test_return_to_neutral(self):
         assert self.drive((0.5, 0.5), (0.0, 0.0)) == [(0.5, 0.5), (0.0, 0.0)]
-
-
-class TestMM1Yaml(TestMM1):
-    TEMPLATE = COMPLETE_YAML
-    TEMPLATE_NAME = COMPLETE_YAML
-
-
-class TestPigpioRCYaml(TestPigpioRC):
-    TEMPLATE = COMPLETE_YAML
-    TEMPLATE_NAME = COMPLETE_YAML
 
 
 if __name__ == '__main__':

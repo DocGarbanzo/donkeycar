@@ -110,7 +110,7 @@ def car(car_dir):
                          for behavior, button in BUTTONS.items()})
     logging.disable(logging.WARNING)
     yield load_template_config(
-        str(car_dir), PATH_FOLLOW_YAML, CONTROLLER_TYPE='xbox',
+        str(car_dir), CONTROLLER_TYPE='xbox',
         CONTROLLER_BEHAVIOR_MAP=behavior_map, WEB_CONTROL_PORT=0,
         PID_I=0.0, PID_D=0.0)
     logging.disable(logging.NOTSET)

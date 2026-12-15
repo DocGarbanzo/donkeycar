@@ -85,7 +85,7 @@ def car(car_dir):
     behavior_map[behaviors.INCREASE_PID_D] = '/event/button/more_d/press'
     logging.disable(logging.WARNING)
     yield load_template_config(
-        str(car_dir), CV_CONTROL_YAML, CONTROLLER_TYPE='xbox',
+        str(car_dir), CONTROLLER_TYPE='xbox',
         CONTROLLER_BEHAVIOR_MAP=behavior_map, WEB_CONTROL_PORT=0,
         TARGET_PIXEL=TARGET_PIXEL, THROTTLE_INITIAL=0.25,
         CV_PID_I=0.0, CV_PID_D=0.0)
@@ -158,7 +158,7 @@ def sdk(mighty_sdk):
 def mighty_car(car_dir):
     logging.disable(logging.WARNING)
     yield load_template_config(
-        str(car_dir), CV_CONTROL_YAML, CAMERA_TYPE='MIGHTY', IMAGE_W=320,
+        str(car_dir), CAMERA_TYPE='MIGHTY', IMAGE_W=320,
         IMAGE_H=200, IMAGE_DEPTH=1, CAMERA_FRAMERATE=12, WEB_CONTROL_PORT=0,
         USE_JOYSTICK_AS_DEFAULT=False)
     logging.disable(logging.NOTSET)

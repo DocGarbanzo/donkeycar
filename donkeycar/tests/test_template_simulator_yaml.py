@@ -20,7 +20,7 @@ from donkeycar.parts.controls.device import ControlChange
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.tests.drive_harness import (
-    controller_factory, load_template_config, run_passes)
+    CONTROLLER_FACTORY, load_template_config, run_passes)
 from donkeycar.tests.fake_js import FakeInputController
 
 CAR_FILE = os.path.join(TEMPLATES_PATH, 'simulator.yaml')
@@ -60,7 +60,7 @@ def car_dir(tmp_path, monkeypatch):
 def config(car_dir, **settings):
     """ The central config without DONKEY_GYM, which the simulator car does
     not need, and with the settings, as myconfig.py would set them. """
-    return load_template_config(str(car_dir), CAR_FILE, WEB_CONTROL_PORT=0,
+    return load_template_config(str(car_dir), WEB_CONTROL_PORT=0,
                                 **settings)
 
 
@@ -148,7 +148,7 @@ def test_the_gamepad_drives_the_simulator_and_is_recorded(car_dir):
     first.  The simulator gets this pass's steering and throttle in the
     next pass; throttle records, by AUTO_RECORD_ON_THROTTLE. """
     pad = FakeInputController()
-    with mock.patch(controller_factory(CAR_FILE), return_value=pad):
+    with mock.patch(CONTROLLER_FACTORY, return_value=pad):
         vehicle = CarBuilder(config(car_dir), CAR_FILE).build().vehicle
     steps = [stick(pad, 'left_stick_horz', 0.5),
              stick(pad, 'right_stick_vert', -1.0), lambda: None]
