@@ -64,3 +64,19 @@ class PilotCondition:
     """ True when the pilot drives, that is in every mode but 'user'. """
     def run(self, mode):
         return mode != 'user'
+
+
+class AiRecordingCondition:
+    """
+    Records always while the pilot drives; in 'user' mode the recording
+    state the user set decides.
+    """
+    def run(self, mode, recording):
+        """
+        :param mode:      'user'|'local_angle'|'local'
+        :param recording: the recording state the user set
+        :return: True in a pilot mode, else recording
+        """
+        if mode == 'user':
+            return recording
+        return True
