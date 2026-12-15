@@ -217,6 +217,46 @@ def test_includes_resources_and_nested_objects(car_dir, cfg):
     assert assembly.plan.resource_users() == {'inner': ['Holder#1']}
 
 
+def test_a_resource_is_made_after_the_resources_it_names(car_dir, cfg):
+    os.mkdir(car_dir / 'common')
+    write(car_dir / 'common' / 'inner.yaml', f"""
+        resources:
+          - name: inner
+            type: {THIS}.Adder
+            arguments: {{offset: 2}}
+        """)
+    # the car's own resource uses the resource of its include, which is
+    # listed after it
+    car = write(car_dir / 'car.yaml', f"""
+        resources:
+          - name: outer
+            type: {THIS}.Holder
+            arguments: {{item: = res.inner}}
+        parts:
+          - include: common/inner.yaml
+          - resource: outer
+            outputs: [held]
+        """)
+    assembly = CarBuilder(cfg, car).build()
+    assert [r['name'] for r in assembly.plan.resources] == ['inner', 'outer']
+    assembly.vehicle.update_parts()
+    assert assembly.vehicle.mem['held'].offset == 2
+
+
+def test_resources_that_need_each_other_are_errors(car_dir, cfg):
+    car = write(car_dir / 'car.yaml', f"""
+        resources:
+          - name: a
+            type: {THIS}.Holder
+            arguments: {{item: = res.b}}
+          - name: b
+            type: {THIS}.Holder
+            arguments: {{item: = res.a}}
+        """)
+    with pytest.raises(ValueError, match='need each other'):
+        CarBuilder(cfg, car).plan()
+
+
 def test_conditional_list_items(car_dir, cfg):
     car = write(car_dir / 'car.yaml', f"""
         options:

@@ -250,6 +250,7 @@ class CarBuilder:
         resources, entries = expand_includes(self.spec, self.car_file,
                                              self.is_enabled)
         check_resources(resources, self.car_file)
+        resources = resource_order(resources, self.car_file)
         declared = {r['name'] for r in resources}
         parts: list[PartPlan] = []
         for entry in entries:
@@ -351,6 +352,33 @@ def check_resources(resources: list[dict[str, Any]], car_file: str) -> None:
     if duplicates:
         raise ValueError(f'{car_file}: resources declared twice: '
                          f'{sorted(duplicates)}')
+
+
+def resource_order(resources: list[dict[str, Any]],
+                   car_file: str) -> list[dict[str, Any]]:
+    """
+    The resources in the order they are made: as declared, except that a
+    resource comes after the resources its arguments name.  So a car file
+    can pass a resource of a file it includes, whose resources are listed
+    after its own.
+    """
+    names = {r['name'] for r in resources}
+    pending = list(resources)
+    ordered: list[dict[str, Any]] = []
+    while pending:
+        made = {r['name'] for r in ordered}
+        ready = [r for r in pending if resources_used(r) & names <= made]
+        if not ready:
+            raise ValueError(f'{car_file}: resources that need each other: '
+                             f'{sorted(r["name"] for r in pending)}')
+        ordered.append(ready[0])
+        pending.remove(ready[0])
+    return ordered
+
+
+def resources_used(entry: dict[str, Any]) -> set[str]:
+    """ The resources the arguments of an entry name as res.NAME. """
+    return set(RESOURCE_NAME.findall(str(entry.get('arguments', ''))))
 
 
 def load_car_file(car_file: str) -> dict[str, Any]:
