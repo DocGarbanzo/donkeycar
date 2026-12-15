@@ -18,7 +18,8 @@ from donkeycar.management.imupath import ImuPathCommand
 from donkeycar.management.segment import SegmentCommand
 from donkeycar.config import (CAR_CONFIG, CENTRAL_CONFIG, MYCONFIG,
                               TEMPLATES_PATH)
-from donkeycar.config_migration import migrate_car_config
+from donkeycar.config_migration import (migrate_car_config,
+                                         rename_migrated_settings)
 from donkeycar.utils import normalize_image, load_image, math
 
 PACKAGE_PATH = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -236,6 +237,10 @@ class UpdateCar(BaseCommand):
         if moved_to:
             print(f'Moved the settings of config.py that differ from the '
                   f'central config to {moved_to}; config.py is removed.')
+        renamed_in = rename_migrated_settings(car_path, args.myconfig)
+        if renamed_in:
+            print(f'Set renamed settings under their new names in '
+                  f'{renamed_in}.')
         if args.template:
             copy_car_file(args.template, car_path, overwrite=True)
         create_myconfig(car_path)

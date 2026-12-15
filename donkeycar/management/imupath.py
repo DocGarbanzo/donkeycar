@@ -37,6 +37,34 @@ from donkeycar.course_analysis import (
 )
 from donkeycar.utilities.interactive_imu_viz import InteractiveIMUVisualizer
 
+# without a car config.py this loads the central config and the
+# myconfig.py of the car folder
+DEFAULT_CONFIG = './config.py'
+
+
+def load_segment_config(config):
+    """
+    The config for the segment stats, or None to use the default segment
+    fields.  The default config path needs no file: it gives the central
+    config with the car's myconfig.py.
+    """
+    if not config:
+        return None
+    config_path = os.path.expanduser(config)
+    if not os.path.exists(config_path) and config != DEFAULT_CONFIG:
+        print(f"Warning: Config file not found: {config_path}")
+        print("  Using default segment fields")
+        return None
+    print("\nLoading config...")
+    try:
+        cfg = load_config(config_path)
+    except Exception as e:
+        print(f"Warning: Failed to load config: {e}")
+        print("  Using default segment fields")
+        return None
+    print(f"  Loaded config from {config_path}")
+    return cfg
+
 
 class ImuPathCommand:
     """Command for visualizing IMU path data."""
@@ -62,7 +90,7 @@ class ImuPathCommand:
                            help='minimum loop distance in meters')
         parser.add_argument('--num-laps', type=int, default=None,
                            help='number of laps for mean course (default: all)')
-        parser.add_argument('--config', type=str, default='./config.py',
+        parser.add_argument('--config', type=str, default=DEFAULT_CONFIG,
                            help='path to config file for segment stats')
         parser.add_argument('--web', action='store_true',
                            help='launch web-based UI instead of matplotlib')
@@ -85,22 +113,7 @@ class ImuPathCommand:
         print(f"Segmentation: {args.segment_method}")
         print("=" * 70)
 
-        cfg = None
-        if args.config:
-            config_path = os.path.expanduser(args.config)
-            # the default ./config.py loads the central config and the
-            # myconfig.py of the car folder when the car has no config.py
-            if os.path.exists(config_path) or args.config == './config.py':
-                print("\nLoading config...")
-                try:
-                    cfg = load_config(config_path)
-                    print(f"  Loaded config from {config_path}")
-                except Exception as e:
-                    print(f"Warning: Failed to load config: {e}")
-                    print("  Using default segment fields")
-            elif args.config != './config.py':
-                print(f"Warning: Config file not found: {config_path}")
-                print("  Using default segment fields")
+        cfg = load_segment_config(args.config)
 
         print("\nLoading data...")
         try:

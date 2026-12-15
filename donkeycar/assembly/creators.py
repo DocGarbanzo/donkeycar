@@ -122,10 +122,12 @@ def pilot_type(cfg: Any, model_path: str, model_type: str | None
     and reads those settings from cfg afterwards.
 
     :param cfg:        the car configuration, changed in place
-    :param model_path: the model file
+    :param model_path: the model file; without one cfg stays as it is
     :param model_type: the type if the database has no entry
     :return:           the model type
     """
+    if not model_path:
+        return model_type
     from donkeycar.pipeline.database import update_config_from_database
     return update_config_from_database(cfg, model_path, model_type)
 

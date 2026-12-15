@@ -11,8 +11,7 @@ options:
   verbose: false        # set the donkeycar logger to DEBUG
 values:
   # the model type also takes the training settings of the model into cfg
-  model_type: "= fn.pilot_type(cfg, opt.model, opt.type) if opt.model
-    else opt.type"
+  model_type: = fn.pilot_type(cfg, opt.model, opt.type)
   lap_pct: = bool(opt.model) and fn.pilot_uses_lap_pct(cfg, val.model_type)
 loop:
   rate_hz: = cfg.DRIVE_LOOP_HZ

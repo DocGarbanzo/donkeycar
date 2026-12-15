@@ -64,20 +64,12 @@ class CsvPath(AbstractPath):
             return False
 
     def load(self, filename):
-        path = pathlib.Path(filename)
-        if path.is_file():
-            with open(filename, "r") as infile:
-                self.path = []
-                self.throttles = []
-                for line in infile:
-                    xy = [float(i.strip()) for i in line.strip().split(sep=",")]
-                    self.path.append((xy[0], xy[1]))
-            return True
-        else:
-            logging.info(f"File '{filename}' does not exist")
+        rows = read_rows(filename)
+        if rows is None:
             return False
+        self.path = [(row[0], row[1]) for row in rows]
+        return True
 
-        self.recording = False
 
 class CsvThrottlePath(AbstractPath):
     def __init__(self, min_dist: float = 1.0) -> None:
@@ -110,19 +102,25 @@ class CsvThrottlePath(AbstractPath):
             return False
 
     def load(self, filename: str) -> bool:
-        path = pathlib.Path(filename)
-        if path.is_file():
-            with open(filename, "r") as infile:
-                self.path = []
-                self.throttles = []
-                for line in infile:
-                    xy = [float(i.strip()) for i in line.strip().split(sep=",")]
-                    self.path.append((xy[0], xy[1]))
-                    self.throttles.append(xy[2])
-            return True
-        else:
-            logging.warning(f"File '{filename}' does not exist")
+        rows = read_rows(filename)
+        if rows is None:
             return False
+        self.path = [(row[0], row[1]) for row in rows]
+        self.throttles = [row[2] for row in rows]
+        return True
+
+
+def read_rows(filename: str) -> list[list[float]] | None:
+    """
+    The rows of numbers of a csv path file, or None if there is no such
+    file.
+    """
+    if not pathlib.Path(filename).is_file():
+        logging.warning(f"File '{filename}' does not exist")
+        return None
+    with open(filename, "r") as infile:
+        return [[float(i.strip()) for i in line.strip().split(sep=",")]
+                for line in infile]
 
 
 class PathControls:

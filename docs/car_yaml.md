@@ -56,7 +56,10 @@ things:
 `donkey update` moves these settings under their new names: from a
 `config.py` with `SCAN_Y` and `TARGET_PIXEL` (cv_control) or with
 `ODOMETER_GPIO` or `LAP_TIMER_GPIO` (donkey3, donkey5). Where the car's
-`myconfig.py` sets an old name, it appends `NEW_NAME = OLD_NAME`.
+`myconfig.py` sets an old name and not the new one, it appends
+`NEW_NAME = OLD_NAME`. A car whose `config.py` was moved before these
+renames gets the same lines from `donkey update`, which reads the kind of
+car from `config.py.bak`.
 
 ## The car yaml file
 

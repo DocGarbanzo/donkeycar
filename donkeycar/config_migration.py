@@ -176,8 +176,7 @@ def differing_statements(config_path: str, myconfig_path: str,
     central = settings(load_file(CENTRAL_CONFIG, car_path))
     personal = set(settings(load_file(myconfig_path))) \
         if os.path.exists(myconfig_path) else set()
-    aliases = [f'{renames[k]} = {k}' for k in sorted(personal)
-               if k in renames]
+    aliases = personal_aliases(renames, personal)
     personal = {renames.get(k, k) for k in personal}
     changed = {k for k, v in own.items() if k not in PATH_KEYS
                and k not in personal
@@ -195,6 +194,14 @@ def differing_statements(config_path: str, myconfig_path: str,
     functions = [text for names, text, node in sources
                  if isinstance(node, ast.FunctionDef) and names[0] in needed]
     return functions + texts + aliases
+
+
+def personal_aliases(renames: dict[str, str],
+                     personal: set[str]) -> list[str]:
+    """ `NEW = OLD` for each renamed setting that myconfig.py sets under
+    its old name only. """
+    return [f'{renames[k]} = {k}' for k in sorted(personal)
+            if k in renames and renames[k] not in personal]
 
 
 def new_names(names: list[str], renames: dict[str, str]) -> set[str]:
@@ -221,11 +228,42 @@ def moved_text(text: str, literals: list[str] | None, names: list[str],
     return '\n'.join([text] + aliases)
 
 
-def append_block(myconfig_path: str, statements: list[str]) -> None:
-    """ Append the moved statements to myconfig.py under a heading. """
+MOVED_HEADING = f'Settings moved from {CAR_CONFIG}, which differ from the ' \
+    f'central config'
+RENAMED_HEADING = 'Renamed settings, under their new names'
+
+
+def append_block(myconfig_path: str, statements: list[str],
+                 heading: str = MOVED_HEADING) -> None:
+    """ Append statements to myconfig.py under a heading. """
     with open(myconfig_path, 'a') as f:
-        f.write(f'\n\n# Settings moved from {CAR_CONFIG}, which differ from '
-                f'the central config\n\n' + '\n\n'.join(statements) + '\n')
+        f.write(f'\n\n# {heading}\n\n' + '\n\n'.join(statements) + '\n')
+
+
+def rename_migrated_settings(car_path: str, myconfig: str = MYCONFIG
+                             ) -> str | None:
+    """
+    For a car whose config.py was moved before some settings were renamed:
+    its backup config.py.bak tells the kind of car, and myconfig.py gets
+    `NEW = OLD` for each renamed setting it sets under its old name only.
+
+    :param car_path: the car directory
+    :param myconfig: the personal config file name
+    :return:         path of the updated myconfig.py, or None if nothing
+                     was renamed
+    """
+    backup = os.path.join(car_path, CAR_CONFIG + BACKUP_SUFFIX)
+    myconfig_path = os.path.join(car_path, myconfig)
+    if not (os.path.exists(backup) and os.path.exists(myconfig_path)):
+        return None
+    renames = renames_of(set(settings(load_file(backup))))
+    aliases = personal_aliases(renames, set(settings(
+        load_file(myconfig_path))))
+    if not aliases:
+        return None
+    append_block(myconfig_path, aliases, RENAMED_HEADING)
+    logger.info(f'Renamed settings in {myconfig_path}: {aliases}')
+    return myconfig_path
 
 
 def migrate_car_config(car_path: str, myconfig: str = MYCONFIG

@@ -16,7 +16,8 @@ from donkeycar.assembly.builder import CarBuilder
 from donkeycar.assembly import drive as drive_module
 from donkeycar.assembly.drive import drive, parse_options
 from donkeycar.config import CENTRAL_CONFIG
-from donkeycar.config_migration import migrate_car_config
+from donkeycar.config_migration import (migrate_car_config,
+                                         rename_migrated_settings)
 from donkeycar.management import base
 from donkeycar.parts.transform import Lambda
 
@@ -257,6 +258,21 @@ def test_resources_that_need_each_other_are_errors(car_dir, cfg):
         CarBuilder(cfg, car).plan()
 
 
+def test_a_resource_naming_a_disabled_resource_is_an_error(car_dir, cfg):
+    car = write(car_dir / 'car.yaml', f"""
+        resources:
+          - name: a
+            type: {THIS}.Holder
+            enable: false
+            arguments: {{item: 1}}
+          - name: b
+            type: {THIS}.Holder
+            arguments: {{item: = res.a}}
+        """)
+    with pytest.raises(ValueError, match=r"resource b uses .*\['a'\]"):
+        CarBuilder(cfg, car).plan()
+
+
 def test_conditional_list_items(car_dir, cfg):
     car = write(car_dir / 'car.yaml', f"""
         options:
@@ -375,6 +391,14 @@ def test_drive_runs_and_analyzes_the_car(car_dir, monkeypatch):
     assert loops == 2
     pdf = drive(car, [], analyze_to=str(car_dir / 'loop.pdf'))
     assert os.path.exists(pdf)
+
+
+def test_drive_logs_its_process_id(car_dir, monkeypatch, caplog):
+    # the car screen of the UI reads it to stop the car
+    monkeypatch.setattr(drive_module, 'setup_logging', lambda path: None)
+    caplog.set_level('INFO', logger='donkeycar.assembly.drive')
+    drive(counter_car(car_dir), ['--loops', '1'])
+    assert f'PID: {os.getpid()}' in caplog.messages
 
 
 def test_drive_refuses_a_car_with_its_own_config(car_dir):
@@ -507,6 +531,28 @@ def test_migration_keeps_the_pid_of_a_path_follow_car(car_dir):
     migrated, text = migrated_config(car_dir, "PID_P = -0.7\n")
     assert migrated.PID_P == -0.7
     assert 'CV_' not in text and 'SPEED_' not in text
+
+
+def test_update_renames_the_settings_of_a_car_migrated_before(car_dir):
+    # a donkey5 car migrated before the renames: its tuned PID_P stayed
+    # in myconfig.py, and config.py.bak shows the kind of car
+    write(car_dir / 'config.py.bak', 'ODOMETER_GPIO = "PICO.BCM.2"\n')
+    write(car_dir / 'myconfig.py', 'PID_P = 0.08\nSPEED_PID_I = 0.5\n'
+                                   'PID_I = 0.4\n')
+    assert migrate_car_config(str(car_dir)) is None
+    assert rename_migrated_settings(str(car_dir)) == \
+        str(car_dir / 'myconfig.py')
+    migrated = dk.load_config(car_path=str(car_dir))
+    assert migrated.SPEED_PID_P == 0.08
+    # the new name myconfig.py sets itself wins
+    assert migrated.SPEED_PID_I == 0.5
+    # a second update has nothing left to rename
+    assert rename_migrated_settings(str(car_dir)) is None
+
+
+def test_update_renames_nothing_without_a_backup(car_dir):
+    write(car_dir / 'myconfig.py', 'PID_P = 0.08\n')
+    assert rename_migrated_settings(str(car_dir)) is None
 
 
 def test_migration_does_nothing_without_config(car_dir):

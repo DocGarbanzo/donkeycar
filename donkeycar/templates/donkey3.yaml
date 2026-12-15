@@ -17,8 +17,7 @@ options:
   old: false            # record without user/wiper_on, like old tubs
 values:
   # the model type also takes the training settings of the model into cfg
-  model_type: "= fn.pilot_type(cfg, opt.model, opt.type) if opt.model
-    else opt.type"
+  model_type: = fn.pilot_type(cfg, opt.model, opt.type)
   # recording while a pilot drives runs the loop slower
   loop_hz: >-
     = int(cfg.FREQ_REDUCTION_WITH_AI * cfg.DRIVE_LOOP_HZ)

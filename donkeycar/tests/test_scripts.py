@@ -57,7 +57,8 @@ def test_drivesim(cardir):
     out, err, proc_id = utils.run_shell_command(cmd, timeout=10)
     assert not is_error(err), err
     with open(os.path.join(cardir, 'myconfig.py'), 'a') as myconfig:
-        myconfig.write('\nSQUARE_MAX_LOOPS = 20\n')
+        # port 0: a web server of another test may still hold the default
+        myconfig.write('\nSQUARE_MAX_LOOPS = 20\nWEB_CONTROL_PORT = 0\n')
     cmd = DONKEY + ['drive', '--template', 'car.yaml']
     proc = subprocess.run(cmd, cwd=cardir, capture_output=True, timeout=120)
     err = proc.stderr.splitlines()

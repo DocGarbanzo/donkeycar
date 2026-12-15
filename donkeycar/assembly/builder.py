@@ -262,7 +262,7 @@ class CarBuilder:
                    declared: set[str]) -> PartPlan:
         check_part(entry, self.car_file)
         used = [entry['resource']] if 'resource' in entry else []
-        used += RESOURCE_NAME.findall(str(entry.get('arguments', '')))
+        used += resources_used(entry)
         undeclared = set(used) - declared
         if undeclared:
             raise ValueError(f'{self.car_file}: part {part_name(entry)} uses '
@@ -363,11 +363,14 @@ def resource_order(resources: list[dict[str, Any]],
     after its own.
     """
     names = {r['name'] for r in resources}
+    for entry in resources:
+        check_declared(entry, names, car_file)
     pending = list(resources)
     ordered: list[dict[str, Any]] = []
     while pending:
         made = {r['name'] for r in ordered}
-        ready = [r for r in pending if resources_used(r) & names <= made]
+        ready = [r for r in pending
+                 if set(resources_used(r)) & names <= made]
         if not ready:
             raise ValueError(f'{car_file}: resources that need each other: '
                              f'{sorted(r["name"] for r in pending)}')
@@ -376,9 +379,22 @@ def resource_order(resources: list[dict[str, Any]],
     return ordered
 
 
-def resources_used(entry: dict[str, Any]) -> set[str]:
-    """ The resources the arguments of an entry name as res.NAME. """
-    return set(RESOURCE_NAME.findall(str(entry.get('arguments', ''))))
+def check_declared(entry: dict[str, Any], declared: set[str],
+                   car_file: str) -> None:
+    """ Raise if the arguments of a resource name a resource that is not
+    declared or not enabled. """
+    undeclared = set(resources_used(entry)) - declared
+    if undeclared:
+        raise ValueError(f"{car_file}: resource {entry['name']} uses "
+                         f"resources that are not declared or not enabled: "
+                         f"{sorted(undeclared)}")
+
+
+def resources_used(entry: dict[str, Any]) -> list[str]:
+    """ The resources the arguments of an entry name as res.NAME, in the
+    order they first appear. """
+    names = RESOURCE_NAME.findall(str(entry.get('arguments', '')))
+    return list(dict.fromkeys(names))
 
 
 def load_car_file(car_file: str) -> dict[str, Any]:

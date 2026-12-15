@@ -151,4 +151,6 @@ def drive(car_file: str, option_args: list[str], myconfig: str = MYCONFIG,
         return analyze(builder.plan(), analyze_to)
     setup_logging(car_path)
     logger.info(f'Starting car {car_file} with options {options}')
+    # the car screen of the UI reads this to stop the car
+    logger.info(f'PID: {os.getpid()}')
     return builder.build().start()
