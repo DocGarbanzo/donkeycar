@@ -581,17 +581,11 @@ SHOW_PLOT = True
 VERBOSE_TRAIN = True
 
 # Stop training early if loss stops improving.
-USE_EARLY_STOP = True
 EARLY_STOP_PATIENCE = 5
 MIN_DELTA = .0005
 
 # Print model summary to console.
 PRINT_MODEL_SUMMARY = True
-
-# Optimizer (None uses default for framework).
-OPTIMIZER = None
-LEARNING_RATE = 0.001
-LEARNING_RATE_DECAY = 0.0
 
 # Store images as 'ARRAY' (faster), 'BINARY', or 'NOCACHE' (saves RAM).
 CACHE_POLICY = 'ARRAY'
@@ -601,14 +595,6 @@ CACHE_POLICY = 'ARRAY'
 CREATE_TF_LITE = True
 CREATE_TENSOR_RT = False
 SAVE_MODEL_AS_H5 = False
-SEND_BEST_MODEL_TO_PI = False
-
-# Model Pruning (Remove weights to increase speed).
-PRUNE_CNN = False
-PRUNE_PERCENT_TARGET = 75
-PRUNE_PERCENT_PER_ITERATION = 20
-PRUNE_VAL_LOSS_DEGRADATION_LIMIT = 0.2
-PRUNE_EVAL_PERCENT_OF_DATASET = .05
 
 # MODEL SPECIFIC SETTINGS
 #Limits the upper bound of the learned throttle for categorical models.
@@ -837,7 +823,6 @@ NUM_LOCATIONS = 10
 LOC_COLORS = [(100, 0, 0), (0, 100, 0), (0, 0, 100), (100, 100, 0),
               (100, 0, 100), (0, 100, 100), (100, 50, 0), (50, 0, 100),
               (0, 100, 50), (100, 100, 100)]
-BUTTON_PRESS_NEW_TUB = False
 
 
 #
@@ -876,9 +861,6 @@ AUTO_CREATE_NEW_TUB = False
 METADATA = []
 
 # Console logging settings.
-HAVE_CONSOLE_LOGGING = True
-LOGGING_LEVEL = 'INFO'
-LOGGING_FORMAT = '%(message)s'
 HAVE_PERFMON = False
 SHOW_FPS = False
 FPS_DEBUG_INTERVAL = 10
@@ -945,10 +927,6 @@ WEB_INIT_MODE = "user"
 #Enable segment-based performance ranking for training
 #When enabled, model learns from best-driven segments across laps instead of best complete laps
 SEGMENT_PCT_MODE = False  # True = segment-based, False = lap-based
-SEGMENT_STRATEGY = 'hybrid'  # Segmentation strategy: threshold, extrema, gradient, or hybrid
-SEGMENT_LAP_DETECTOR = 'ycrossing'  # Lap detection strategy: ycrossing or drift
-SEGMENT_MIN_LENGTH = 1.0  # Minimum segment length in meters
-SEGMENT_CURVATURE_THRESHOLD = 0.1  # Curvature threshold for segmentation
 
 #FIELD AGGREGATIONS FOR LAP/SEGMENT PERFORMANCE
 #Configure which tub fields to aggregate per lap/segment and how to rank them
@@ -1129,16 +1107,6 @@ THROTTLE_RC_GPIO = 20
 
 DATA_WIPER_RC_GPIO = 19
 
-PIGPIO_STEERING_MID = 1500         # Adjust this value if your car cannot run in a straight line
-
-PIGPIO_MAX_FORWARD = 2000          # Max throttle to go fowrward. The bigger the faster
-
-PIGPIO_STOPPED_PWM = 1500
-
-PIGPIO_MAX_REVERSE = 1000          # Max throttle to go reverse. The smaller the faster
-
-PIGPIO_SHOW_STEERING_VALUE = False
-
 PIGPIO_INVERT = False
 
 PIGPIO_JITTER = 0.025   # threshold below which no signal is reported
@@ -1185,9 +1153,6 @@ PATH_LOOK_BEHIND = 1                # number of points behind the closest point 
 PID_D_DELTA = 0.25                  # amount the inc/dec function will change the D value
 
 PID_P_DELTA = 0.25                  # amount the inc/dec function will change the P value
-
-# Intel Realsense T265 tracking camera
-REALSENSE_T265_ID = None # serial number of camera or None if you only have one camera (it will autodetect)
 
 WHEEL_ODOM_CALIB = "calibration_odometry.json"
 
@@ -1291,31 +1256,6 @@ CV_PID_D_DELTA = 0.00005 # amount the inc/dec function will change the D value
 OVERLAY_IMAGE = True  # True to draw computer vision overlay on camera image in web ui
 
 # ==============================================================================
-# SETTINGS OF THE SIMULATOR CAR
-# ==============================================================================
-
-SSD1306_128_32_I2C_BUSNUM = 1 # I2C bus number
-
-#DC_STEER_THROTTLE with one motor as steering, one as drive
-#these GPIO pinouts are only used for the DRIVE_TRAIN_TYPE=DC_STEER_THROTTLE
-HBRIDGE_PIN_LEFT = 18
-
-HBRIDGE_PIN_RIGHT = 16
-
-#DC_TWO_WHEEL - with two wheels as drive, left and right.
-#these GPIO pinouts are only used for the DRIVE_TRAIN_TYPE=DC_TWO_WHEEL
-HBRIDGE_PIN_LEFT_FWD = 18
-
-HBRIDGE_PIN_LEFT_BWD = 16
-
-HBRIDGE_PIN_RIGHT_FWD = 15
-
-HBRIDGE_PIN_RIGHT_BWD = 13
-
-#ROBOHAT MM1
-HAVE_ROBOHAT = False            # set to true when using the Robo HAT MM1 from Robotics Masters.  This will change to RC Control.
-
-# ==============================================================================
 # SETTINGS OF THE BASIC CAR
 # ==============================================================================
 
@@ -1368,8 +1308,6 @@ IMU_PATH_CORRECTION = (-0.01, 0.0)  # (corr_x, corr_y) per meter
 IMU_ACCEL_NORM = 20
 
 IMU_GYRO_NORM = 250
-
-GYRO_Z_INDEX = 2
 
 LAP_DETECTION_PARAMS = {
     # Y-Crossing method

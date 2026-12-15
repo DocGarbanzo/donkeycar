@@ -3,10 +3,14 @@ from copy import copy
 
 import pytest
 
-import donkeycar as dk
+import glob
 import os
+import re
 
+import donkeycar as dk
 from donkeycar.assembly.drive import drive
+from donkeycar.config import CENTRAL_CONFIG, TEMPLATES_PATH
+from donkeycar.config_migration import load_file
 from donkeycar.management.base import (CreateCar, command_files,
                                        template_file)
 
@@ -90,3 +94,23 @@ def test_config_overwrite(overwrite, sub_set, tmp_path):
         else:
             assert v == cfg_orig.__dict__[k], \
                 "Config and original config values should be same"
+
+
+def yaml_files():
+    """ Every car yaml file and include in the templates folder. """
+    return sorted(glob.glob(os.path.join(TEMPLATES_PATH, '**', '*.yaml'),
+                            recursive=True))
+
+
+def test_central_config_has_every_setting_a_yaml_reads(tmp_path):
+    central = vars(load_file(CENTRAL_CONFIG, str(tmp_path)))
+    for path in yaml_files():
+        with open(path) as f:
+            used = set(re.findall(r'\bcfg\.([A-Z][A-Z0-9_]*)', f.read()))
+        missing = sorted(used - set(central))
+        assert not missing, f'{os.path.basename(path)} reads {missing}'
+
+
+def test_the_check_finds_the_yaml_files():
+    names = {os.path.relpath(p, TEMPLATES_PATH) for p in yaml_files()}
+    assert {'donkey5.yaml', 'common/pca9685_servo_esc.yaml'} <= names
