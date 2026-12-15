@@ -131,6 +131,77 @@ class CarScreen(AppScreen):
             return False
         # find the next repeats lines with update info
         count = 0
+        while True:
+            stdout_data = proc.stdout.readline()
+            if stdout_data:
+                res = re.search(pattern, stdout_data)
+                if res:
+                    if count < repeats:
+                        count += 1
+                    else:
+                        remain, total = tuple(res.group(2).split('/'))
+                        bar = 100 * (1. - float(remain) / float(total))
+                        if is_pull:
+                            self.ids.pull_bar.value = bar
+                        else:
+                            self.ids.push_bar.value = bar
+                        return True
+            else:
+                # end of stream command completed
+                end()
+                return False
+
+    def connected(self, event):
+        if not self.config:
+            return
+        if self.connection is None:
+            if not hasattr(self.config, 'PI_USERNAME') or \
+                    not hasattr(self.config, 'PI_HOSTNAME'):
+                self.ids.connected.text = 'Requires PI_USERNAME, PI_HOSTNAME'
+                return
+            # run new command to check connection status
+            cmd = ['ssh',
+                   '-o ConnectTimeout=3',
+                   f'{self.config.PI_USERNAME}@{self.config.PI_HOSTNAME}',
+                   'date']
+            self.connection = Popen(cmd, shell=False, stdout=PIPE,
+                                    stderr=STDOUT, text=True,
+                                    encoding='utf-8', universal_newlines=True)
+        else:
+            # ssh is already running, check where we are
+            return_val = self.connection.poll()
+            self.is_connected = False
+            if return_val is None:
+                # command still running, do nothing and check next time again
+                msg = 'Awaiting connection to...'
+                self.ids.connected.color = 0.8, 0.8, 0.0, 1
+            else:
+                # command finished, check if successful and reset connection
+                if return_val == 0:
+                    msg = 'Connected to'
+                    self.ids.connected.color = 0, 0.9, 0, 1
+                    self.is_connected = True
+                else:
+                    msg = 'Disconnected from'
+                    self.ids.connected.color = 0.9, 0, 0, 1
+                self.connection = None
+            self.ids.connected.text \
+                = f'{msg} {getattr(self.config, "PI_HOSTNAME")}'
+
+    def drive(self):
+        model_args = ''
+        if self.ids.pilot_spinner.text != 'No pilot':
+            model_path = os.path.join(self.car_dir, "models",
+                                      self.ids.pilot_spinner.text)
+            model_args = f'--type {self.ids.type_spinner.text} ' + \
+                         f'--model {model_path}'
+        cmd = ['ssh',
+               f'{self.config.PI_USERNAME}@{self.config.PI_HOSTNAME}',
+               f'source env/bin/activate; cd {self.car_dir}; donkey drive '
+               f'--template car.yaml {model_args} 2>&1']
+        logger.info(f'car connect: {cmd}')
+        proc = Popen(cmd, shell=False, stdout=PIPE, text=True,
+                     encoding='utf-8', universal_newlines=True)
         for line in iter(proc.stdout.readline, ''):
             self.pid = pid_in(line)
             if self.pid:

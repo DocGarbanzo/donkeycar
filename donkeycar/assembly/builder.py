@@ -263,11 +263,8 @@ class CarBuilder:
         check_part(entry, self.car_file)
         used = [entry['resource']] if 'resource' in entry else []
         used += resources_used(entry)
-        undeclared = set(used) - declared
-        if undeclared:
-            raise ValueError(f'{self.car_file}: part {part_name(entry)} uses '
-                             f'resources that are not declared or not '
-                             f'enabled: {sorted(undeclared)}')
+        check_declared(f'part {part_name(entry)}', used, declared,
+                       self.car_file)
         return PartPlan(
             name=unique_name(planned, part_name(entry)), entry=entry,
             inputs=self.resolve(entry.get('inputs') or []),
@@ -364,13 +361,14 @@ def resource_order(resources: list[dict[str, Any]],
     """
     names = {r['name'] for r in resources}
     for entry in resources:
-        check_declared(entry, names, car_file)
+        check_declared(f"resource {entry['name']}", resources_used(entry),
+                       names, car_file)
     pending = list(resources)
     ordered: list[dict[str, Any]] = []
     while pending:
         made = {r['name'] for r in ordered}
         ready = [r for r in pending
-                 if set(resources_used(r)) & names <= made]
+                 if set(resources_used(r)) <= made]
         if not ready:
             raise ValueError(f'{car_file}: resources that need each other: '
                              f'{sorted(r["name"] for r in pending)}')
@@ -379,15 +377,14 @@ def resource_order(resources: list[dict[str, Any]],
     return ordered
 
 
-def check_declared(entry: dict[str, Any], declared: set[str],
+def check_declared(user: str, used: list[str], declared: set[str],
                    car_file: str) -> None:
-    """ Raise if the arguments of a resource name a resource that is not
-    declared or not enabled. """
-    undeclared = set(resources_used(entry)) - declared
+    """ Raise if a part or resource uses a resource that is not declared
+    or not enabled. """
+    undeclared = set(used) - declared
     if undeclared:
-        raise ValueError(f"{car_file}: resource {entry['name']} uses "
-                         f"resources that are not declared or not enabled: "
-                         f"{sorted(undeclared)}")
+        raise ValueError(f'{car_file}: {user} uses resources that are not '
+                         f'declared or not enabled: {sorted(undeclared)}')
 
 
 def resources_used(entry: dict[str, Any]) -> list[str]:
