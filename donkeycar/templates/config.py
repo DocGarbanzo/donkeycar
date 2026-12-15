@@ -553,7 +553,7 @@ MODEL_RELOADED_LED_B = 0
 # The DEFAULT_MODEL_TYPE will choose which model will be created at training
 # time. This chooses between different neural network designs. You can
 # override this setting by passing the command line parameter --type to the
-# python manage.py train and drive commands.
+# donkey train and donkey drive commands.
 # tensorflow models: (linear|categorical|tflite_linear|tensorrt_linear)
 # pytorch models: (resnet18)
 # The AI framework to use (tensorflow|pytorch).
@@ -883,7 +883,7 @@ TELEMETRY_DEFAULT_TYPES = 'float,float'
 
 # SIMULATION (DONKEY GYM)
 #Only on Ubuntu linux, you can use the simulator as a virtual donkey and
-#issue the same python manage.py drive command as usual, but have them control a virtual car.
+#issue the same donkey drive command as usual, but have them control a virtual car.
 #This enables that, and sets the path to the simualator and the environment.
 #You will want to download the simulator binary from: https://github.com/tawnkramer/donkey_gym/releases/download/v18.9/DonkeySimLinux.zip
 #then extract that and modify DONKEY_SIM_PATH.
