@@ -8,21 +8,19 @@ test_stop_vehicle_wiring.py run their tests on this car as well.
 """
 import io
 import logging
-import os
 from contextlib import redirect_stdout
 from unittest import mock
 
 import pytest
 
-import donkeycar as dk
 from donkeycar.assembly import factory
-from donkeycar.assembly.analyzer import CarLoopAnalyzer
 from donkeycar.assembly.builder import CarBuilder
 from donkeycar.parts.controls.device import ControlChange
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.tests.drive_harness import (
-    COMPLETE_YAML, controller_factory, driving, load_template_config)
+    COMPLETE_YAML, controller_factory, driving, load_template_config,
+    plan_yaml, set_web_mode, unwritten)
 from donkeycar.tests.fake_js import FakeInputController
 
 #: JOYSTICK_MAX_THROTTLE of the central config
@@ -33,29 +31,8 @@ NO_PILOT = [('UserPilotCondition', 'cam/image_array_trans'),
             ('DriveMode', 'pilot/angle')]
 
 
-@pytest.fixture
-def car_dir(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
-
-
-def central_config(car_dir, **settings):
-    """ The central config for a car in car_dir, with the settings. """
-    cfg = dk.load_config(os.path.join(car_dir, 'config.py'),
-                         car_path=str(car_dir))
-    for key, value in settings.items():
-        setattr(cfg, key, value)
-    return cfg
-
-
 def plan_of(car_dir, options=None, **settings):
-    cfg = central_config(car_dir, **settings)
-    return CarBuilder(cfg, COMPLETE_YAML, options or {}).plan()
-
-
-def unwritten(plan):
-    return [(link.reader, link.key)
-            for link in CarLoopAnalyzer(plan).unwritten_inputs()]
+    return plan_yaml(COMPLETE_YAML, car_dir, options, **settings)
 
 
 def part_types(plan):
@@ -187,17 +164,13 @@ def test_the_pilot_drives_in_local_mode(xbox_car, car_dir):
     model = car_dir / 'pilot.h5'
     model.write_text('')
 
-    def autopilot(parts):
-        web = next(p for p in parts if isinstance(p, LocalWebController))
-        web.mode = 'local'
-
     with mock.patch('donkeycar.utils.get_model_by_type',
                     return_value=FakePilot()):
         assembly = CarBuilder(xbox_car, COMPLETE_YAML,
                               {'model': str(model)}).build()
     vehicle = assembly.vehicle
     parts = [entry['part'] for entry in vehicle.parts]
-    autopilot(parts)
+    set_web_mode(parts, 'local')
     vehicle.update_parts()
     expected = (0.3, 0.4 * xbox_car.AI_THROTTLE_MULT)
     assert (vehicle.mem['steering'], vehicle.mem['throttle']) == expected

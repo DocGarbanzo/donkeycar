@@ -22,7 +22,8 @@ from typing import Any
 from unittest import mock
 
 import donkeycar as dk
-from donkeycar.assembly.builder import CarBuilder
+from donkeycar.assembly.analyzer import CarLoopAnalyzer
+from donkeycar.assembly.builder import CarBuilder, CarPlan
 from donkeycar.config import TEMPLATES_PATH
 from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.controls.web import WebButtonController
@@ -89,6 +90,11 @@ def load_template_config(
                           car_path=car_dir)
 
 
+def parts_of(vehicle: Any) -> list[Any]:
+    """ The parts of a vehicle, in the order they run. """
+    return [entry['part'] for entry in vehicle.parts]
+
+
 def run_passes(vehicle: Any, steps: Sequence[Step],
                on_start: Callable[[list[Any]], None] | None = None
                ) -> list[Any]:
@@ -101,7 +107,7 @@ def run_passes(vehicle: Any, steps: Sequence[Step],
     The loop ends early when a part stops the vehicle or writes user/stop,
     as the real loop does.
     """
-    parts = [entry['part'] for entry in vehicle.parts]
+    parts = parts_of(vehicle)
     # the physical controller's pump only: the web buttons' poll blocks on
     # its queue for a timeout, which costs real time on every call
     pumps = [p for p in parts if isinstance(p, InputControllerEvents)
@@ -151,11 +157,49 @@ def driving(
         try:
             yield drivetrain, parts
         finally:
-            # the vehicle is never stopped, so close the tubs here: the
-            # next run in the same car opens a new session
-            for part in parts:
-                if isinstance(part, TubWriter):
-                    part.close()
+            close_tubs(parts)
+
+
+def close_tubs(parts: Sequence[Any]) -> None:
+    """
+    Close the tub writers among the parts.  A test vehicle is never
+    stopped, so its tubs are closed here: the next run in the same car
+    opens a new session.
+    """
+    for part in parts:
+        if isinstance(part, TubWriter):
+            part.close()
+
+
+def set_web_mode(parts: Sequence[Any], mode: str = 'local') -> None:
+    """ Switch the drive mode on the web page, as a user clicking it. """
+    from donkeycar.parts.web_controller.web import LocalWebController
+    web = next(p for p in parts if isinstance(p, LocalWebController))
+    web.mode = mode
+
+
+def central_config(car_dir: Any, **settings: Any) -> Any:
+    """ The central config for a car in car_dir, with the settings. """
+    cfg = dk.load_config(os.path.join(car_dir, 'config.py'),
+                         car_path=str(car_dir))
+    for key, value in settings.items():
+        setattr(cfg, key, value)
+    return cfg
+
+
+def plan_yaml(car_file: str, car_dir: Any,
+              options: dict[str, Any] | None = None,
+              **settings: Any) -> CarPlan:
+    """ The plan of a car yaml file with the central config and the
+    settings, for the options. """
+    cfg = central_config(car_dir, **settings)
+    return CarBuilder(cfg, car_file, options or {}).plan()
+
+
+def unwritten(plan: CarPlan) -> list[tuple[str, str]]:
+    """ The (part, key) of each input that no part of the plan writes. """
+    return [(link.reader, link.key)
+            for link in CarLoopAnalyzer(plan).unwritten_inputs()]
 
 
 def drive_template(template: Any, cfg: Any, drivetrain: RecordingDrivetrain,
@@ -181,16 +225,27 @@ def drive_template(template: Any, cfg: Any, drivetrain: RecordingDrivetrain,
 def drive_yaml(car_file: str, cfg: Any, drivetrain: RecordingDrivetrain,
                steps: Sequence[Step],
                on_start: Callable[[list[Any]], None] | None) -> list[Any]:
+    """ Build the car of a car yaml file with build_yaml and run it. """
+    return run_passes(build_yaml(car_file, cfg, drivetrain), steps, on_start)
+
+
+def build_yaml(car_file: str, cfg: Any, drivetrain: RecordingDrivetrain,
+               pad: Any = None) -> Any:
     """
-    Build the car of a car yaml file and run it.  The recording drivetrain
-    stands in for a VESC, a drivetrain of one part that reads steering and
-    throttle, so it runs where the yaml file puts the drivetrain.
+    Build the vehicle of a car yaml file with the recording drivetrain in
+    place of a VESC, a drivetrain of one part that reads steering and
+    throttle, and with a pad given, that pad as the physical controller,
+    for a test that drives it with run_passes itself.
     """
-    with mock.patch.object(cfg, 'DRIVE_TRAIN_TYPE', 'VESC'), \
-            mock.patch('donkeycar.parts.actuator.VESC',
-                       lambda **settings: drivetrain):
-        car = CarBuilder(cfg, car_file).build()
-    return run_passes(car.vehicle, steps, on_start)
+    with ExitStack() as stack:
+        stack.enter_context(mock.patch.object(cfg, 'DRIVE_TRAIN_TYPE',
+                                              'VESC'))
+        stack.enter_context(mock.patch('donkeycar.parts.actuator.VESC',
+                                       lambda **settings: drivetrain))
+        if pad is not None:
+            stack.enter_context(mock.patch(controller_factory(car_file),
+                                           return_value=pad))
+        return CarBuilder(cfg, car_file).build().vehicle
 
 
 def part_index(parts: Sequence[Any], part_type: type) -> int:
