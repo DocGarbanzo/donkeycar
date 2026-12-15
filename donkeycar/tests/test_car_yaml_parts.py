@@ -96,6 +96,13 @@ def test_tub_base_path(tmp_path):
     assert os.path.basename(new).startswith('tub_')
 
 
+def test_tub_base_path_expands_the_user_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    assert tub_base_path('~/data', new_tub=False) == str(tmp_path / 'data')
+    new = tub_base_path('~/data', new_tub=True)
+    assert os.path.dirname(new) == str(tmp_path / 'data')
+
+
 def test_hide_cuda_devices():
     with mock.patch.dict(os.environ, {}, clear=False):
         hide_cuda_devices()

@@ -222,3 +222,12 @@ def test_the_t265_creator_needs_the_odometry_calibration(tmp_path):
                           WHEEL_ODOM_CALIB=str(tmp_path / 'absent.json'))
     with pytest.raises(FileNotFoundError, match='absent.json'):
         factory.make('t265', {'cfg': cfg})
+
+
+def test_reloading_a_path_replaces_its_throttles(tmp_path):
+    filename = str(tmp_path / 'path.csv')
+    recorded_path().save(filename)
+    path = CsvThrottlePath()
+    assert path.load(filename) and path.load(filename)
+    assert path.path == POINTS
+    assert path.throttles == [0.4] * len(POINTS)

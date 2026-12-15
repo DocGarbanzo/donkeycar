@@ -389,10 +389,11 @@ def tub_base_path(data_path, new_tub=True):
     The folder a drive records into: a new numbered tub folder in data_path
     if new_tub, else data_path itself.
     """
+    path = os.path.expanduser(data_path)
     if not new_tub:
-        return data_path
-    os.makedirs(os.path.expanduser(data_path), exist_ok=True)
-    return TubHandler(path=data_path).create_tub_path()
+        return path
+    os.makedirs(path, exist_ok=True)
+    return TubHandler(path=path).create_tub_path()
 
 
 class TubHandler:

@@ -68,6 +68,7 @@ class CsvPath(AbstractPath):
         if path.is_file():
             with open(filename, "r") as infile:
                 self.path = []
+                self.throttles = []
                 for line in infile:
                     xy = [float(i.strip()) for i in line.strip().split(sep=",")]
                     self.path.append((xy[0], xy[1]))
@@ -113,6 +114,7 @@ class CsvThrottlePath(AbstractPath):
         if path.is_file():
             with open(filename, "r") as infile:
                 self.path = []
+                self.throttles = []
                 for line in infile:
                     xy = [float(i.strip()) for i in line.strip().split(sep=",")]
                     self.path.append((xy[0], xy[1]))
