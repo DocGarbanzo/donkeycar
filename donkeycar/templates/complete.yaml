@@ -203,25 +203,9 @@ parts:
     arguments: {ai_throttle_mult: = cfg.AI_THROTTLE_MULT}
     inputs: [user/mode, user/angle, user/throttle, pilot/angle, pilot/throttle]
     outputs: [steering, throttle]
-  # recording follows the throttle, or a button toggles it in
-  # driving_behaviors.yaml, never both
-  - type: controls.AutoRecordOnThrottle
-    enable: cfg.AUTO_RECORD_ON_THROTTLE
-    arguments:
-      dead_zone: = cfg.JOYSTICK_DEADZONE
-      record_in_autopilot: = cfg.RECORD_DURING_AI
-    inputs: [user/throttle, user/mode]
-    outputs: [recording]
+  - include: common/auto_record.yaml
   - include: common/drivetrain.yaml
-  - type: oled.OLEDPart
-    enable: cfg.USE_SSD1306_128_32
-    arguments:
-      rotation: = cfg.SSD1306_128_32_I2C_ROTATION
-      resolution: = cfg.SSD1306_RESOLUTION
-      auto_record_on_throttle:
-        = cfg.USE_JOYSTICK_AS_DEFAULT and cfg.AUTO_RECORD_ON_THROTTLE
-    inputs: [recording, tub/num_records, user/mode]
-    threaded: true
+  - include: common/oled.yaml
   - type: perfmon.PerfMonitor
     enable: *perfmon
     arguments: {cfg: = cfg}

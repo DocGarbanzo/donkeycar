@@ -274,6 +274,43 @@ class MightyPoseTransform:
             return invalid
 
 
+def check_pose_settings(cfg: Any) -> None:
+    """
+    Refuse the retired GPS_SOURCE = 'mighty' before any hardware is made:
+    the Mighty pose now comes with HAVE_MIGHTY.
+    """
+    if getattr(cfg, 'GPS_SOURCE', None) != 'mighty':
+        return
+    raise ValueError("Mighty now uses HAVE_MIGHTY=True with MIGHTY_URL, "
+                     "MIGHTY_START_VIO, MIGHTY_MAX_AGE and "
+                     "MIGHTY_YAW_DEGREES; remove GPS_SOURCE='mighty'. "
+                     "HAVE_GPS is only for serial GPS.")
+
+
+class DriveTelemetryLog:
+    """
+    Logs the drive mode, the Mighty pose and the steering and throttle,
+    at most every `interval` seconds unless the steering changes, and the
+    pose timing with it.
+    """
+    def __init__(self, interval: float = 0.2) -> None:
+        self.interval = interval
+        self.last_time = 0.0
+        self.last_steering = None
+
+    def run(self, mode, x, y, heading, valid, steering, throttle, timing):
+        now = time.monotonic()
+        due = now - self.last_time >= self.interval
+        if not due and steering == self.last_steering:
+            return
+        self.last_time = now
+        self.last_steering = steering
+        logger.info('DriveTelemetry: t=%.3f mode=%s x=%s y=%s heading=%s '
+                    'valid=%s steering=%s throttle=%s', now, mode, x, y,
+                    heading, valid, steering, throttle)
+        logger.info('DrivePoseTiming: t=%.6f timing=%s', now, timing)
+
+
 class PoseRecordingGate:
     def run(self, recording, valid):
         return bool(recording and valid)

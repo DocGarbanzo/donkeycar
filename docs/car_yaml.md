@@ -142,7 +142,7 @@ which resources it declares or expects and which car options it reads:
 | `odometry.yaml` | encoders and pose estimation, with `HAVE_ODOM` |
 | `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`) |
 | `imu.yaml` | the IMU, with `HAVE_IMU` |
-| `user_controller.yaml` | web controller, web buttons, behavior mapper and, with option `js` or `USE_JOYSTICK_AS_DEFAULT`, the physical controller; option `web_image` names the image the web page shows |
+| `user_controller.yaml` | web controller, web buttons, behavior mapper and, with option `js` or `USE_JOYSTICK_AS_DEFAULT`, the physical controller; the car value `web_image` (default `ui/image_array`) names the image the web page shows |
 | `input_device.yaml` | only the resource `input_controller`, the physical controller of `CONTROLLER_TYPE`, or of the car value `controller_type` |
 | `behavior_mapper.yaml` | only the resource `mapper`, the behavior mapper of the behavior map |
 | `controller_events.yaml` | the physical controller of `input_device.yaml` publishing its events, without a behavior mapper |
@@ -153,6 +153,9 @@ which resources it declares or expects and which car options it reads:
 | `pilot.yaml` | with option `model`, the resource `pilot` and the parts that reload it when its file changes; expects the value `model_type` |
 | `publish_camera.yaml` | the camera image as JPEG over TCP, with `PUB_CAMERA_IMAGES` |
 | `record_behaviors.yaml` | erasing records; expects the resource `tub_writer` |
+| `auto_record.yaml` | recording that follows the throttle, with `AUTO_RECORD_ON_THROTTLE` |
+| `oled.yaml` | the SSD1306 OLED display, with `USE_SSD1306_128_32` |
+| `pid_tuning.yaml` | the behaviors that step the P and D gains of a PID controller; expects the resource `pid` and the values `pid_p_delta` and `pid_d_delta` |
 
 An include reads a car option that a car file may not declare with
 `getattr(opt, 'name', default)`, so the car file declares only the options
@@ -161,7 +164,10 @@ that only some car files set in their `values` block with
 `getattr(val, 'name', default)`: `basic.yaml` sets `controller_type` to
 `pigpio_rc` with `USE_RC`, so `input_device.yaml` gives the RC receiver,
 and `simulator.yaml` sets `simulator` to true, so `simulator.yaml` of
-`common` drives without `DONKEY_GYM`.
+`common` drives without `DONKEY_GYM`. A setting an include needs from the
+including car that is not a command line option, like the steps of
+`pid_tuning.yaml`, is a value of the car's `values` block, read as
+`val.name`.
 
 ### More car yaml templates
 
@@ -174,6 +180,8 @@ and `simulator.yaml` sets `simulator` to true, so `simulator.yaml` of
 | `basic_calibrate.yaml` | Prints the three channels of the RC receiver, to centre the transmitter's trims. |
 | `simulator.yaml` | Drives in the donkey gym simulator from the web page, or with `--js` or `USE_JOYSTICK_AS_DEFAULT` from a physical controller alone; a pilot (`--model`, `--type`) reloaded when its file changes; `--meta` adds tub metadata. Train with `donkey train`. |
 | `arduino_drive.yaml` | A physical controller steers a servo and ESC on an Arduino (Firmata). Its Arduino classes were removed from `actuator.py`, so it does not build until they are back. |
+| `path_follow.yaml` | Records a path while the user drives and follows it with a PID pilot on the cross track error, or with `PATH_USE_LOOKAHEAD` a pure pursuit pilot. The pose comes from odometry, an Intel T265, GPS or the Mighty camera (`HAVE_MIGHTY`). The behaviors `save_path`, `load_path`, `erase_path` and `reset_origin` manage the path; a saved `PATH_FILENAME` is loaded at start. Options `--js`, `--camera`. |
+| `cv_control.yaml` | Drives on a computer vision controller, by default `LineFollower` (`CV_CONTROLLER_MODULE`, `CV_CONTROLLER_CLASS`), with the `CV_PID_*` and `CV_THROTTLE_STEP` settings; refuses a monochrome camera for `LineFollower` before any hardware is made. Records the camera image, steering and throttle. Options `--js`, `--camera`. |
 
 ### Cars with several commands
 

@@ -2,8 +2,8 @@ description: >
   The web controller and, with the car option js or USE_JOYSTICK_AS_DEFAULT,
   the physical controller of input_device.yaml.  The web controller writes
   user/steering, user/throttle, user/mode, recording and web/buttons; it
-  shows the image of the car option web_image (default ui/image_array; a
-  car without that option gets the default) and reads tub/num_records.
+  shows the image named by the car value web_image (default
+  ui/image_array) and reads tub/num_records.
   The web buttons and the physical controller publish their events, and
   the behavior mapper turns them into the behaviors of the behavior map
   (CONTROLLER_BEHAVIOR_MAP or the default map of CONTROLLER_TYPE), which
@@ -19,7 +19,7 @@ parts:
     name: web_controller
     arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
     inputs:
-      - = getattr(opt, 'web_image', 'ui/image_array')
+      - = getattr(val, 'web_image', 'ui/image_array')
       - tub/num_records
       - user/mode
       - recording

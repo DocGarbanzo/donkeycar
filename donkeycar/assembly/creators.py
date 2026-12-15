@@ -5,7 +5,9 @@ Each is registered with @creator under the type name the car yaml uses.
 Plan functions, registered with @plan_function, are called by car yaml
 expressions as `fn.<name>` while the plan is made, before any part exists.
 """
+import importlib
 import logging
+import os
 import socket
 from typing import Any
 
@@ -192,3 +194,36 @@ def is_listening(host: str, port: int) -> bool:
     """ True if a server accepts connections at the host and port. """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         return sock.connect_ex((host, port)) == 0
+
+
+@creator('cv_controller')
+def cv_controller(cfg: Any, pid: Any, module: str, class_name: str) -> Any:
+    """
+    The computer vision controller of the cv_control car: the class
+    `class_name` of module `module`, made as class_name(pid, cfg), the way
+    custom controllers expect it.
+
+    :param cfg:        the car configuration
+    :param pid:        the steering PID controller
+    :param module:     the dotted module name, like CV_CONTROLLER_MODULE
+    :param class_name: the class name, like CV_CONTROLLER_CLASS
+    """
+    controller_class = getattr(importlib.import_module(module), class_name)
+    return controller_class(pid, cfg)
+
+
+@creator('t265')
+def t265(cfg: Any) -> Any:
+    """
+    The Intel Realsense T265 pose camera, without image output, which the
+    python API does not deliver.  With wheel odometry (HAVE_ODOM) it reads
+    the odometry calibration file WHEEL_ODOM_CALIB, which must exist.
+    """
+    calibration = cfg.WHEEL_ODOM_CALIB if cfg.HAVE_ODOM else None
+    if calibration and not os.path.exists(calibration):
+        raise FileNotFoundError(
+            f'{calibration}: you must supply a json file when using odom '
+            f'with T265. There is a sample file in templates: cp '
+            f'donkeycar/donkeycar/templates/calibration_odometry.json .')
+    from donkeycar.parts.realsense2 import RS_T265
+    return RS_T265(image_output=False, calib_filename=calibration)
