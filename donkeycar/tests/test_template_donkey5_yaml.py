@@ -168,6 +168,40 @@ def test_recording_with_the_pilot_wipes_two_seconds(cfg, signals):
     assert part(car, 'TubWiper')._num_records == 2 * HZ
 
 
+@pytest.mark.parametrize('options, detectors, mode_writers', [
+    ({}, ['ChangeDetector'], []),
+    ({'no_tub': True}, [], []),
+    ({'model': True}, ['ChangeDetector'], ['LatchedModeToggle']),
+    ({'model': True, 'no_tub': True}, ['ChangeDetector'],
+     ['LatchedModeToggle'])])
+def test_one_change_detector_serves_the_toggle_and_the_wipe(
+        cfg, signals, options, detectors, mode_writers):
+    if options.get('model'):
+        options = dict(options, model=add_model(cfg), no_cam=False)
+    parts = plan(cfg, 'donkey5.yaml', **options).parts
+    names = [p.name for p in parts]
+    assert [n for n in names if n == 'ChangeDetector'] == detectors
+    assert [n for n in names if n == 'LatchedModeToggle'] == mode_writers
+    # the toggle and the wiper read the one change of channel 3
+    readers = [p for p in parts if 'user/wiper_changed' in p.inputs]
+    wipers = [n for n in names if n == 'TubWiper']
+    assert len(readers) == len(mode_writers) + len(wipers)
+
+
+def test_status_led_reads_the_user_mode_and_the_wipe(cfg, signals):
+    led = part_plan(plan(cfg, 'donkey5.yaml'), 'LEDStatusPi')
+    assert led.inputs == ['user/mode', 'car/lap_updated',
+                          'user/wiper_triggered']
+    car = build(cfg, 'donkey5.yaml', no_cam=True)
+    # user/mode is in memory before the first loop
+    assert car.vehicle.mem['user/mode'] == 0
+
+
+def part_plan(car_plan, name):
+    """ The planned part with a name. """
+    return next(p for p in car_plan.parts if p.name == name)
+
+
 def test_verbose_sets_the_donkeycar_logger_to_debug(cfg, signals,
                                                     keep_log_level):
     build(cfg, 'donkey5.yaml', verbose=True, no_cam=True)

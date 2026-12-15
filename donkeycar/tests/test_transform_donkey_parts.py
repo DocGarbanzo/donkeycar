@@ -67,6 +67,13 @@ def test_donkeycar_logger_sets_the_package_level(keep_log_level):
     assert keep_log_level.level == logging.DEBUG
 
 
+def test_donkeycar_logger_without_a_level_keeps_the_level(keep_log_level):
+    keep_log_level.setLevel(logging.ERROR)
+    assert donkeycar_logger() is keep_log_level
+    assert donkeycar_logger(None) is keep_log_level
+    assert keep_log_level.level == logging.ERROR
+
+
 def test_lap_pct_needs_a_list_of_three_values():
     for bad in ([0.1, 0.2], (0.1, 0.2, 0.3)):
         with pytest.raises(AssertionError, match='len 3'):

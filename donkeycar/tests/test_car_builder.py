@@ -481,6 +481,28 @@ def test_migration_renames_the_speed_pid_of_a_donkey5_car(car_dir):
     assert 'SPEED_PID_I = PID_I' in text
 
 
+def test_migration_renames_pid_d_delta_and_the_i_gain_of_cv_control(car_dir):
+    migrated, text = migrated_config(car_dir, """
+        SCAN_Y = 100
+        TARGET_PIXEL = None
+        PID_D_DELTA = 0.00123
+        PID_I = 0.0042
+        """)
+    assert migrated.CV_PID_D_DELTA == 0.00123
+    assert migrated.CV_PID_I == 0.0042
+    assert 'SPEED_' not in text
+
+
+def test_migration_renames_the_speed_pid_of_a_lap_timer_car(car_dir):
+    # LAP_TIMER_GPIO alone marks a donkey3 config
+    migrated, text = migrated_config(car_dir, """
+        LAP_TIMER_GPIO = "PICO.BCM.3"
+        PID_I = 0.33
+        """)
+    assert migrated.SPEED_PID_I == 0.33
+    assert 'CV_' not in text
+
+
 def test_migration_keeps_the_pid_of_a_path_follow_car(car_dir):
     migrated, text = migrated_config(car_dir, "PID_P = -0.7\n")
     assert migrated.PID_P == -0.7

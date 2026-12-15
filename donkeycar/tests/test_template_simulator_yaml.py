@@ -109,6 +109,16 @@ def test_the_simulator_drives_without_donkey_gym(car_dir):
     assert 'hide_cuda' not in [r['name'] for r in plan.resources]
 
 
+@pytest.mark.parametrize('loop_hz', [20, 50])
+def test_the_simulator_is_made_at_any_loop_rate(car_dir, loop_hz):
+    # the car yaml passes no loop_hz, so donkey_gym checks no rate
+    cfg = config(car_dir, DRIVE_LOOP_HZ=loop_hz)
+    car = CarBuilder(cfg, CAR_FILE).build()
+    assert car.loop['rate_hz'] == loop_hz
+    assert gym_of(car.vehicle).settings['sim_path'] == cfg.DONKEY_SIM_PATH
+    tub_of(car.vehicle).close()
+
+
 @pytest.mark.parametrize('options, settings, controller', [
     ({}, {}, True), ({'js': True}, {'USE_JOYSTICK_AS_DEFAULT': False}, True),
     ({}, {'USE_JOYSTICK_AS_DEFAULT': False}, False)])

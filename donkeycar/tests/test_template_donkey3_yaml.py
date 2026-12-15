@@ -144,6 +144,61 @@ def test_wiper_channel_wipes_the_last_second(cfg, signals):
     assert car.vehicle.mem['user/wiper_triggered'] is True
 
 
+def names_of(car_plan):
+    return [p.name for p in car_plan.parts]
+
+
+def test_the_estop_runs_before_the_servo_and_the_esc(cfg, signals):
+    names = names_of(plan(cfg, 'donkey3.yaml'))
+    assert names.index('EStop') < names.index('steering')
+    assert names.index('steering') + 1 == names.index('throttle')
+
+
+@pytest.mark.parametrize('options, steering_key, throttle_key', [
+    ({}, 'user/angle', 'throttle'),
+    ({'pid': True}, 'user/angle', 'pid/throttle'),
+    ({'model': True}, 'pilot/angle', 'pid/throttle')])
+def test_servo_and_esc_read_the_keys_of_the_car_values(
+        cfg, signals, options, steering_key, throttle_key):
+    if options.get('model'):
+        options = {'model': add_model(cfg)}
+    car_plan = plan(cfg, 'donkey3.yaml', **options)
+    parts = {p.name: p for p in car_plan.parts}
+    assert parts['steering'].inputs == [steering_key]
+    assert parts['throttle'].inputs == [throttle_key]
+    # the estop turns the throttle of the same key into the ESC throttle
+    assert parts['EStop'].inputs == [throttle_key, 'user/mode']
+    assert parts['EStop'].outputs == [throttle_key, 'user/estop']
+    assert parts['steering'].threaded and parts['throttle'].threaded
+
+
+@pytest.mark.parametrize('car_file, options', [
+    ('donkey3.yaml', {}), ('donkey3_gym.yaml', {}),
+    ('donkey3_bench.yaml', {})])
+def test_the_model_type_is_computed_once(cfg, signals, monkeypatch,
+                                         car_file, options):
+    calls = []
+    real = factory.PLAN_FUNCTIONS['pilot_type']
+
+    def counting(*arguments):
+        calls.append(arguments[1:])
+        return real(*arguments)
+    monkeypatch.setitem(factory.PLAN_FUNCTIONS, 'pilot_type', counting)
+    model = add_model(cfg, model_type='sq_mem_lap')
+    build(cfg, car_file, model=model, **options)
+    assert calls == [(model, None if car_file != 'donkey3_gym.yaml'
+                      else 'tflite_linear')]
+
+
+def test_bench_takes_the_model_type_from_the_option(cfg, signals):
+    # the pilot database has no entry for this model
+    model = os.path.join(cfg.MODELS_PATH, 'other.tflite')
+    os.makedirs(cfg.MODELS_PATH, exist_ok=True)
+    open(model, 'w').close()
+    car = build(cfg, 'donkey3_bench.yaml', model=model, type='sq_imu')
+    assert part(car, 'pilot').model_type == 'sq_imu'
+
+
 def test_pilot_drives_by_speed(cfg, signals):
     model = add_model(cfg)
     signals[cfg.THROTTLE_RC_GPIO] = RC_MAX
@@ -276,6 +331,18 @@ def test_donkey_gym_starts_a_simulator_only_if_none_answers(monkeypatch):
     assert [m['new_sim'] for m in made] == [False, True]
     with pytest.raises(ValueError, match='Sim needs 20Hz'):
         creators.donkey_gym(loop_hz=40, sim_path='remote')
+
+
+@pytest.mark.parametrize('arguments', [{}, {'loop_hz': None}])
+def test_donkey_gym_without_a_loop_rate_skips_the_rate_check(
+        monkeypatch, arguments):
+    made = []
+    dgym = importlib.import_module('donkeycar.parts.dgym')
+    monkeypatch.setattr(dgym, 'DonkeyGymEnv',
+                        lambda **kwargs: made.append(kwargs))
+    monkeypatch.setattr(creators, 'is_listening', lambda host, port: True)
+    creators.donkey_gym(sim_path='remote', host='h', **arguments)
+    assert [(m['host'], m['new_sim']) for m in made] == [('h', False)]
 
 
 def test_pilot_creator_loads_the_model(monkeypatch):
