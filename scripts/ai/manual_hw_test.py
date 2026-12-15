@@ -19,15 +19,18 @@ import time
 from donkeycar.parts.actuator import PWMThrottle, PWMSteering, PulseController
 from donkeycar.parts.led_status import LEDStatusPi
 from donkeycar.parts.pins import pwm_pin_by_id
-from donkeycar.templates.cfg_donkey5 import (
-    STEERING_CHANNEL,
-    STEERING_LEFT_PWM,
-    STEERING_RIGHT_PWM,
-    THROTTLE_CHANNEL,
-    THROTTLE_FORWARD_PWM,
-    THROTTLE_REVERSE_PWM,
-    THROTTLE_STOPPED_PWM,
-)
+from donkeycar.config import load_config
+
+# the settings of the car in ~/mycar: the central config with the
+# car's myconfig.py
+CAR_CFG = load_config(car_path='~/mycar')
+STEERING_CHANNEL = CAR_CFG.STEERING_CHANNEL
+STEERING_LEFT_PWM = CAR_CFG.STEERING_LEFT_PWM
+STEERING_RIGHT_PWM = CAR_CFG.STEERING_RIGHT_PWM
+THROTTLE_CHANNEL = CAR_CFG.THROTTLE_CHANNEL
+THROTTLE_FORWARD_PWM = CAR_CFG.THROTTLE_FORWARD_PWM
+THROTTLE_REVERSE_PWM = CAR_CFG.THROTTLE_REVERSE_PWM
+THROTTLE_STOPPED_PWM = CAR_CFG.THROTTLE_STOPPED_PWM
 
 
 CLEANUPS = []

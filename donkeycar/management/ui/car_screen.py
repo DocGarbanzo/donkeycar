@@ -190,8 +190,8 @@ class CarScreen(AppScreen):
                          f'--model {model_path}'
         cmd = ['ssh',
                f'{self.config.PI_USERNAME}@{self.config.PI_HOSTNAME}',
-               f'source env/bin/activate; cd {self.car_dir}; ./manage.py '
-               f'drive {model_args} 2>&1']
+               f'source env/bin/activate; cd {self.car_dir}; donkey drive '
+               f'--template car.yaml {model_args} 2>&1']
         logger.info(f'car connect: {cmd}')
         proc = Popen(cmd, shell=False, stdout=PIPE, text=True,
                      encoding='utf-8', universal_newlines=True)
@@ -204,7 +204,7 @@ class CarScreen(AppScreen):
                 if res:
                     try:
                         self.pid = int(res.group(0).split('PID: ')[1])
-                        logger.info(f'car connect: manage.py drive PID: '
+                        logger.info(f'car connect: donkey drive PID: '
                                     f'{self.pid}')
                     except Exception as e:
                         logger.error(f'car connect: {e}')

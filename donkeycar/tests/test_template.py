@@ -7,9 +7,11 @@ import donkeycar as dk
 import os
 
 from donkeycar.assembly.drive import drive
-from donkeycar.management.base import CreateCar, car_templates
+from donkeycar.management.base import (CreateCar, command_files,
+                                       template_file)
 
-YAML_CARS = ['complete', 'basic', 'square', 'donkey5']
+YAML_CARS = ['basic', 'calibrate', 'complete', 'cv_control', 'donkey3',
+             'donkey5', 'just_drive', 'path_follow', 'simulator', 'square']
 
 
 def make_car(path, template):
@@ -41,10 +43,14 @@ def test_drive(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('template', YAML_CARS)
 def test_custom_templates(tmp_path, template):
-    if template not in car_templates():
-        pytest.skip(f'{template} is not a car yaml template yet')
     path = make_car(tmp_path, template)
-    assert os.path.exists(os.path.join(path, 'car.yaml'))
+    with open(os.path.join(path, 'car.yaml')) as car, \
+            open(template_file(template, '.yaml')) as shipped:
+        assert car.read() == shipped.read()
+    for command in command_files(template):
+        assert os.path.exists(os.path.join(path, f'{command}.yaml'))
+    assert not os.path.exists(os.path.join(path, 'config.py'))
+    assert not os.path.exists(os.path.join(path, 'manage.py'))
     cfg = dk.load_config(car_path=path)
     assert cfg.CAR_PATH == path
 

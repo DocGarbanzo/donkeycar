@@ -1,19 +1,21 @@
 """
-Tests for the part wiring in donkeycar/templates/complete.py and donkey3.py:
-simulator outputs, IMU address handling and the TRAPEZE_EDGE config keys.
+Tests for the part wiring of the shipped car yaml files: the simulator of
+common/simulator.yaml and of donkey3_gym.yaml, the IMU of common/imu.yaml
+and the TRAPEZE_EDGE config keys of the central config.
 """
 import itertools
 import os
 import sys
 import types
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from donkeycar.assembly.builder import CarBuilder
+from donkeycar.config import CENTRAL_CONFIG, TEMPLATES_PATH
+from donkeycar.config_migration import load_file
 from donkeycar.parts import cv as cv_parts
 from donkeycar.parts.image_transformations import image_transformer
-from donkeycar.templates import cfg_complete, complete
 from .test_imu_parts import imu_module  # noqa: F401 (fixture)
 
 # Distinct values the fake simulator reports, so a wrong key-to-value
@@ -58,18 +60,24 @@ class FakeEnv:
         pass
 
 
-class FakeVehicle:
-    """Records add() calls instead of building a vehicle loop."""
-    def __init__(self):
-        self.parts = []
-        self.started = None
+def central_config(**settings):
+    """ The central config, the shipped defaults, with the settings. """
+    cfg = load_file(CENTRAL_CONFIG, os.getcwd())
+    for key, value in settings.items():
+        setattr(cfg, key, value)
+    return cfg
 
-    def add(self, part, inputs=None, outputs=None, threaded=False, **kw):
-        self.parts.append(dict(part=part, inputs=inputs or [],
-                               outputs=outputs or [], threaded=threaded))
 
-    def start(self, **kwargs):
-        self.started = kwargs
+def build_parts(car_file, cfg, **options):
+    """ The part entries of the vehicle a car yaml file builds. """
+    return CarBuilder(cfg, car_file, options).build().vehicle.parts
+
+
+def include_car(tmp_path, include):
+    """ A car yaml file of the one include, in tmp_path. """
+    car_file = tmp_path / 'car.yaml'
+    car_file.write_text(f'parts:\n  - include: {include}\n')
+    return str(car_file)
 
 
 @pytest.fixture
@@ -83,7 +91,7 @@ def gym_modules(monkeypatch):
 
 
 def sim_cfg(**flags):
-    cfg = SimpleNamespace(
+    cfg = central_config(
         DONKEY_GYM=True, DONKEY_SIM_PATH='remote', SIM_HOST='127.0.0.1',
         DONKEY_GYM_ENV_NAME='donkey-generated-track-v0', GYM_CONF={},
         SIM_ARTIFICIAL_LATENCY=0, **{f: False for f in FLAGS})
@@ -110,12 +118,12 @@ def values_of(result):
 
 @pytest.mark.parametrize('flags', list(flag_combinations()),
                          ids=lambda c: '+'.join(f[11:] for f in c) or 'none')
-def test_add_simulator_outputs_match_run_threaded(gym_modules, flags):
-    vehicle = FakeVehicle()
-    complete.add_simulator(vehicle, sim_cfg(**{f: True for f in flags}))
-    assert len(vehicle.parts) == 1
-    entry = vehicle.parts[0]
-    assert entry['threaded'] and entry['inputs'] == ['steering', 'throttle']
+def test_simulator_outputs_match_run_threaded(gym_modules, tmp_path, flags):
+    car_file = include_car(tmp_path, 'common/simulator.yaml')
+    parts = build_parts(car_file, sim_cfg(**{f: True for f in flags}))
+    assert len(parts) == 1
+    entry = parts[0]
+    assert 'thread' in entry and entry['inputs'] == ['steering', 'throttle']
     gym = entry['part']
     gym._step()
     values = values_of(gym.run_threaded(0.1, 0.2))
@@ -123,19 +131,19 @@ def test_add_simulator_outputs_match_run_threaded(gym_modules, flags):
     assert dict(zip(entry['outputs'], values)) == expected_outputs(flags)
 
 
-def test_add_simulator_does_nothing_without_gym(gym_modules):
-    vehicle = FakeVehicle()
-    complete.add_simulator(vehicle, sim_cfg(DONKEY_GYM=False))
-    assert vehicle.parts == []
+def test_simulator_does_nothing_without_gym(gym_modules, tmp_path):
+    car_file = include_car(tmp_path, 'common/simulator.yaml')
+    assert build_parts(car_file, sim_cfg(DONKEY_GYM=False)) == []
 
 
-def test_add_simulator_without_laps_setting_in_old_config(gym_modules):
-    # cars created before SIM_RECORD_LAPS existed do not have the setting
-    cfg = sim_cfg()
-    del cfg.SIM_RECORD_LAPS
-    vehicle = FakeVehicle()
-    complete.add_simulator(vehicle, cfg)
-    entry = vehicle.parts[0]
+def test_simulator_of_the_default_config_records_no_laps(gym_modules,
+                                                         tmp_path):
+    # the shipped SIM_RECORD_* defaults, which a car without these
+    # settings in its myconfig.py gets
+    car_file = include_car(tmp_path, 'common/simulator.yaml')
+    cfg = central_config(DONKEY_GYM=True, DONKEY_SIM_PATH='remote',
+                         GYM_CONF={})
+    entry = build_parts(car_file, cfg)[0]
     assert entry['outputs'] == ['cam/image_array']
     assert entry['part'].record_laps is False
     entry['part']._step()
@@ -143,25 +151,28 @@ def test_add_simulator_without_laps_setting_in_old_config(gym_modules):
 
 
 def test_default_config_does_not_record_laps():
-    assert cfg_complete.SIM_RECORD_LAPS is False
+    assert central_config().SIM_RECORD_LAPS is False
+
+
+class FakeWebController:
+    """ A threaded part in place of the web controller. """
+    def update(self):
+        pass
 
 
 @pytest.fixture
-def donkey3_module(monkeypatch, tmp_path, gym_modules):
-    monkeypatch.chdir(tmp_path)  # donkey3 opens ./logs/log.txt at import
-    (tmp_path / 'logs').mkdir()
-    monkeypatch.delitem(sys.modules, 'donkeycar.templates.donkey3',
-                        raising=False)
-    import donkeycar.templates.donkey3 as donkey3
-    monkeypatch.setattr(donkey3, 'LocalWebController',
-                        lambda **kw: SimpleNamespace())
-    return donkey3
+def no_web_controller(monkeypatch, tmp_path, gym_modules):
+    """ The donkey3 gym car with a web controller that opens no port. """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        'donkeycar.parts.web_controller.web.LocalWebController',
+        lambda **kw: FakeWebController())
 
 
 @pytest.mark.parametrize('gyro, vel, lidar',
                          list(itertools.product([False, True], repeat=3)))
-def test_donkey3_gym_outputs_match_run_threaded(
-        donkey3_module, monkeypatch, gyro, vel, lidar):
+def test_donkey3_gym_outputs_match_run_threaded(no_web_controller, gyro,
+                                                vel, lidar):
     cfg = sim_cfg(SIM_RECORD_GYROACCEL=gyro, SIM_RECORD_VELOCITY=vel,
                   SIM_RECORD_LIDAR=lidar)
     cfg.DRIVE_LOOP_HZ = 20
@@ -169,16 +180,15 @@ def test_donkey3_gym_outputs_match_run_threaded(
     cfg.WEB_INIT_MODE = 'user'
     cfg.MAX_LOOPS = 1
     cfg.DATA_PATH = 'data'
-    vehicle = FakeVehicle()
-    monkeypatch.setattr(donkey3_module.dk.vehicle, 'Vehicle',
-                        lambda: vehicle)
-    donkey3_module.gym(cfg, no_tub=True)
-    gym = vehicle.parts[0]['part']
-    outputs = vehicle.parts[0]['outputs']
+    car_file = os.path.join(TEMPLATES_PATH, 'donkey3_gym.yaml')
+    assembly = CarBuilder(cfg, car_file, {'no_tub': True}).build()
+    entry = next(p for p in assembly.vehicle.parts
+                 if p['name'] == 'donkey_gym')
+    gym, outputs = entry['part'], entry['outputs']
     gym._step()
     values = values_of(gym.run_threaded(0.1, 0.2))
     assert len(values) == len(outputs)
-    expected = {donkey3_module.CAM_IMG: RESET_FRAME,
+    expected = {'cam/image_array': RESET_FRAME,
                 'pos/pos': SIM_INFO['pos'], 'car/speed': SIM_INFO['speed'],
                 'pos/cte': SIM_INFO['cte']}
     if gyro:
@@ -190,15 +200,14 @@ def test_donkey3_gym_outputs_match_run_threaded(
         expected['lidar/dist_array'] = SIM_INFO['lidar']
     expected.update(FLAG_OUTPUTS['SIM_RECORD_LAPS'])
     assert dict(zip(outputs, values)) == expected
-    assert vehicle.started is not None
+    assert assembly.loop == {'rate_hz': 20, 'max_loop_count': 1}
 
 
 #
 # TRAPEZE_EDGE
 #
 def default_cfg():
-    return SimpleNamespace(**{k: v for k, v in vars(cfg_complete).items()
-                              if k.isupper()})
+    return central_config()
 
 
 def pattern_image(hw):
@@ -255,38 +264,46 @@ def test_trapeze_edge_uses_the_edge_config_keys():
 # IMU address
 #
 def imu_cfg(sensor, address):
-    return SimpleNamespace(HAVE_IMU=True, IMU_SENSOR=sensor,
-                           IMU_ADDRESS=address, IMU_DLP_CONFIG=0)
+    return central_config(HAVE_IMU=True, IMU_SENSOR=sensor,
+                          IMU_ADDRESS=address, IMU_DLP_CONFIG=0)
+
+
+def build_imu(tmp_path, cfg):
+    """ The part entries of common/imu.yaml for the config. """
+    return build_parts(include_car(tmp_path, 'common/imu.yaml'), cfg)
 
 
 @pytest.mark.parametrize('address, expected', [
     (None, DEFAULT_ADDR_BNO08X), (CUSTOM_ADDR, CUSTOM_ADDR)])
-def test_add_imu_bno08x_address(imu_module, address, expected):  # noqa: F811
-    vehicle = FakeVehicle()
-    imu = complete.add_imu(vehicle, imu_cfg('bno08x', address))
+def test_imu_bno08x_address(imu_module, tmp_path, address,  # noqa: F811
+                            expected):
+    parts = build_imu(tmp_path, imu_cfg('bno08x', address))
+    imu = parts[0]['part']
     assert type(imu).__name__ == 'Bno08xIMU'
     assert imu.sensor.address == expected
-    assert vehicle.parts[0]['outputs'] == ['imu/accel', 'imu/gyro', 'imu/quat']
+    assert parts[0]['outputs'] == ['imu/accel', 'imu/gyro', 'imu/quat']
 
 
 @pytest.mark.parametrize('address, expected', [
     (None, DEFAULT_ADDR_MPU), (CUSTOM_ADDR, CUSTOM_ADDR)])
-def test_add_imu_mpu6050_address(imu_module, address, expected):  # noqa: F811
-    vehicle = FakeVehicle()
-    imu = complete.add_imu(vehicle, imu_cfg('mpu6050', address))
+def test_imu_mpu6050_address(imu_module, tmp_path, address,  # noqa: F811
+                             expected):
+    parts = build_imu(tmp_path, imu_cfg('mpu6050', address))
+    imu = parts[0]['part']
     assert type(imu).__name__ == 'IMU'
     assert imu.sensor.address == expected
-    assert vehicle.parts[0]['outputs'] == ['imu/accel', 'imu/gyro', 'imu/temp']
+    assert parts[0]['outputs'] == ['imu/accel', 'imu/gyro', 'imu/temp']
 
 
 @pytest.mark.parametrize('address, expected', [
     (None, DEFAULT_ADDR_MPU), (CUSTOM_ADDR, CUSTOM_ADDR)])
-def test_add_imu_mpu9250_address(imu_module, address, expected):  # noqa: F811
-    imu = complete.add_imu(FakeVehicle(), imu_cfg('mpu9250', address))
+def test_imu_mpu9250_address(imu_module, tmp_path, address,  # noqa: F811
+                             expected):
+    imu = build_imu(tmp_path, imu_cfg('mpu9250', address))[0]['part']
     assert imu.sensor.kwargs['address_mpu_master'] == expected
 
 
-def test_add_imu_without_imu_returns_none():
+def test_no_imu_without_have_imu(tmp_path):
     cfg = imu_cfg('mpu6050', None)
     cfg.HAVE_IMU = False
-    assert complete.add_imu(FakeVehicle(), cfg) is None
+    assert build_imu(tmp_path, cfg) == []

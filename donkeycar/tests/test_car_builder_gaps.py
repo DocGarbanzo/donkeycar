@@ -7,7 +7,6 @@ vehicle profiler names.
 import argparse
 import logging
 import os
-import stat
 import sys
 import types
 
@@ -511,45 +510,6 @@ def test_config_body_of_the_central_config_starts_after_its_docstring():
     assert not any('CENTRAL CAR CONFIG' in line for line in lines)
 
 
-@pytest.fixture
-def python_templates(templates):
-    write(templates / 'pytpl.py', '# the app\nprint("app")\n')
-    write(templates / 'cfg_pytpl.py', '"""Doc"""\nimport os\nA = 1\n')
-    return templates
-
-
-def test_createcar_copies_the_files_of_a_python_template(python_templates,
-                                                         tmp_path):
-    car = tmp_path / 'car'
-    base.CreateCar().create_car(str(car), template='pytpl')
-    with open(car / 'manage.py') as f:
-        assert f.read() == '# the app\nprint("app")\n'
-    with open(car / 'config.py') as f:
-        assert f.read() == '"""Doc"""\nimport os\nA = 1\n'
-    assert os.stat(car / 'manage.py').st_mode & stat.S_IRWXU == stat.S_IRWXU
-    assert not os.path.exists(car / 'car.yaml')
-    with open(car / 'myconfig.py') as f:
-        # the template, then the lines after the docstring, commented out
-        assert f.read() == '# my settings\n# import os\n# A = 1\n'
-    for folder in ('models', 'data', 'logs'):
-        assert os.path.isdir(car / folder)
-    assert os.path.exists(car / 'batch_train.sh')
-
-
-def test_createcar_keeps_files_of_a_python_car_without_overwrite(
-        python_templates, tmp_path):
-    car = tmp_path / 'car'
-    car.mkdir()
-    write(car / 'config.py', 'KEEP = 1\n')
-    base.create_python_car('pytpl', str(car), overwrite=False)
-    with open(car / 'config.py') as f:
-        assert f.read() == 'KEEP = 1\n'
-    assert os.path.exists(car / 'manage.py')
-    base.create_python_car('pytpl', str(car), overwrite=True)
-    with open(car / 'config.py') as f:
-        assert f.read() == '"""Doc"""\nimport os\nA = 1\n'
-
-
 def test_createcar_default_template_is_a_shipped_yaml(templates, tmp_path):
     write(templates / f'{base.DEFAULT_TEMPLATE}.yaml', 'parts: []\n')
     car = tmp_path / 'car'
@@ -579,20 +539,20 @@ def test_check_template(templates, tmp_path):
         base.check_template('pytpl')
     with pytest.raises(ValueError, match='No car template'):
         base.copy_car_file('pytpl', str(tmp_path), True)
+    # a Python car template with its config is no template any more
     write(templates / 'pytpl.py', '')
+    write(templates / 'cfg_pytpl.py', '')
     with pytest.raises(ValueError, match='No car template'):
         base.check_template('pytpl')
-    write(templates / 'cfg_pytpl.py', '')
-    base.check_template('pytpl')
     with pytest.raises(ValueError, match='No car template'):
-        base.check_template('pytpl', python_too=False)
+        base.CreateCar().create_car(str(tmp_path / 'car'), template='pytpl')
+    assert not os.path.exists(tmp_path / 'car')
 
 
-def test_the_shipped_templates_are_found_and_python_ones_complete():
+def test_the_shipped_templates_are_found():
     names = base.car_templates()
     assert names == sorted(names)
-    assert base.DEFAULT_TEMPLATE in names or \
-        base.is_python_template(base.DEFAULT_TEMPLATE)
+    assert base.DEFAULT_TEMPLATE in names
     for name in names:
         assert os.path.exists(base.template_file(name, '.yaml'))
 

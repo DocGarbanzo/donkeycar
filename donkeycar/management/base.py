@@ -101,9 +101,6 @@ class CreateCar(BaseCommand):
         for folder in ('models', 'data', 'logs'):
             make_dir(os.path.join(path, folder))
         copy_batch_train(path, overwrite)
-        if template not in car_templates():
-            create_python_car(template, path, overwrite)
-            return
         copy_car_file(template, path, overwrite)
         create_myconfig(path)
         print("Donkey setup complete. Start the car in its folder with: "
@@ -147,18 +144,9 @@ def template_file(name, suffix):
     return os.path.join(TEMPLATES_PATH, name + suffix)
 
 
-def is_python_template(template):
-    """ True for a Python car template with its config file. """
-    return os.path.exists(template_file(template, '.py')) and \
-        os.path.exists(template_file('cfg_' + template, '.py'))
-
-
-def check_template(template, python_too=True):
-    """ Raise if there is no car yaml template, or with python_too no
-    Python car template either, of this name. """
+def check_template(template):
+    """ Raise if there is no car yaml template of this name. """
     if template in car_templates():
-        return
-    if python_too and is_python_template(template):
         return
     raise ValueError(f'No car template {template}; the templates are '
                      f'{car_templates()}')
@@ -169,7 +157,7 @@ def copy_car_file(template, path, overwrite):
     Copy the car yaml template to car.yaml in the car folder, and each of
     its command files <template>_<command>.yaml to <command>.yaml.
     """
-    check_template(template, python_too=False)
+    check_template(template)
     copies = {command + CAR_FILE_SUFFIX: name
               for command, name in command_files(template).items()}
     # the car file last, so a command file can never take its place
@@ -211,26 +199,6 @@ def config_body(config):
         isinstance(body[0].value, ast.Constant)
     start = body[0].end_lineno if has_docstring else 0
     return source.splitlines(keepends=True)[start:]
-
-
-def create_python_car(template, path, overwrite):
-    """
-    Copy a Python car template to manage.py and its config to config.py.
-    Only for the Python templates not yet converted to car yaml files;
-    removed together with them.
-    """
-    app = template_file(template, '.py')
-    config = template_file('cfg_' + template, '.py')
-    copies = [(app, 'manage.py'), (config, CAR_CONFIG)]
-    kept = [n for _, n in copies if os.path.exists(os.path.join(path, n))
-            and not overwrite]
-    for name in kept:
-        print(f'{name} already exists. Delete it and rerun createcar to '
-              f'replace.')
-    for source, name in [c for c in copies if c[1] not in kept]:
-        shutil.copyfile(source, os.path.join(path, name))
-    os.chmod(os.path.join(path, 'manage.py'), stat.S_IRWXU)
-    create_myconfig(path, config)
 
 
 def copy_batch_train(path, overwrite):

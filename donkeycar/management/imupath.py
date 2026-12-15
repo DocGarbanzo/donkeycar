@@ -88,7 +88,9 @@ class ImuPathCommand:
         cfg = None
         if args.config:
             config_path = os.path.expanduser(args.config)
-            if os.path.exists(config_path):
+            # the default ./config.py loads the central config and the
+            # myconfig.py of the car folder when the car has no config.py
+            if os.path.exists(config_path) or args.config == './config.py':
                 print("\nLoading config...")
                 try:
                     cfg = load_config(config_path)
