@@ -53,6 +53,10 @@ things:
 | `PID_P`, `PID_I`, `PID_D` | `SPEED_PID_P`, `SPEED_PID_I`, `SPEED_PID_D` |
 
 `PID_P`, `PID_I` and `PID_D` keep their meaning of the path_follow car.
+`donkey update` moves these settings under their new names: from a
+`config.py` with `SCAN_Y` and `TARGET_PIXEL` (cv_control) or with
+`ODOMETER_GPIO` or `LAP_TIMER_GPIO` (donkey3, donkey5). Where the car's
+`myconfig.py` sets an old name, it appends `NEW_NAME = OLD_NAME`.
 
 ## The car yaml file
 

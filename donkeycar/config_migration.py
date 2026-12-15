@@ -6,11 +6,17 @@ config in config.py.  The central config now holds the defaults, so a car
 only needs the settings whose values differ from it.  This keeps myconfig.py
 as it is and appends the statements of config.py whose values differ from
 the central config and that myconfig.py does not set itself.
+
+Some settings were renamed in the central config because two templates
+used one name for different things.  A config of such a template is
+recognised by settings only it has, and its settings are moved under the
+new names.
 """
 import ast
 import logging
 import os
 import shutil
+from dataclasses import dataclass
 
 from donkeycar.config import CAR_CONFIG, CENTRAL_CONFIG, MYCONFIG, Config
 
@@ -19,6 +25,49 @@ logger = logging.getLogger(__name__)
 # path settings follow the car directory, which load_config() sets
 PATH_KEYS = {'CAR_PATH', 'PACKAGE_PATH', 'DATA_PATH', 'MODELS_PATH'}
 BACKUP_SUFFIX = '.bak'
+
+
+@dataclass(frozen=True)
+class Renaming:
+    """
+    Settings of one kind of car config that have new names in the central
+    config.  A config is of that kind if it has all settings of
+    `all_of` and at least one of `any_of`, where an empty set asks
+    nothing.
+    """
+    renames: dict[str, str]
+    all_of: frozenset[str] = frozenset()
+    any_of: frozenset[str] = frozenset()
+
+    def applies_to(self, names: set[str]) -> bool:
+        """ True if a config with these setting names is of this kind. """
+        if not self.all_of <= names:
+            return False
+        return not self.any_of or bool(self.any_of & names)
+
+
+PID_NAMES = ('PID_P', 'PID_I', 'PID_D')
+RENAMINGS = (
+    # cv_control used the PID settings of path_follow for its own PID
+    Renaming(renames={**{n: 'CV_' + n for n in PID_NAMES},
+                      'PID_P_DELTA': 'CV_PID_P_DELTA',
+                      'PID_D_DELTA': 'CV_PID_D_DELTA',
+                      'THROTTLE_STEP': 'CV_THROTTLE_STEP'},
+             all_of=frozenset({'SCAN_Y', 'TARGET_PIXEL'})),
+    # donkey3 and donkey5 used them for their speed control
+    Renaming(renames={n: 'SPEED_' + n for n in PID_NAMES},
+             any_of=frozenset({'ODOMETER_GPIO', 'LAP_TIMER_GPIO'})),
+)
+
+
+def renames_of(names: set[str]) -> dict[str, str]:
+    """ The new names of the renamed settings of a config with these
+    setting names, as {old name: new name}. """
+    renames: dict[str, str] = {}
+    for renaming in RENAMINGS:
+        if renaming.applies_to(names):
+            renames.update(renaming.renames)
+    return renames
 
 
 def load_file(path: str, car_path: str | None = None) -> Config:
@@ -115,43 +164,61 @@ def differing_statements(config_path: str, myconfig_path: str,
                          car_path: str) -> list[str]:
     """
     The settings of config.py whose values differ from the central config
-    and that myconfig.py does not set.  A value that is a python literal is
-    written as such, so it does not depend on other settings of config.py;
-    other values keep their source, with the functions they use.
+    and that myconfig.py does not set, under their new names if they were
+    renamed.  A value that is a python literal is written as such, so it
+    does not depend on other settings of config.py; other values keep their
+    source, with the functions they use, followed by the new names.  A
+    renamed setting that myconfig.py sets gets its new name too.
     """
     own = settings(load_file(config_path))
+    renames = renames_of(set(own))
+    own = {renames.get(k, k): v for k, v in own.items()}
     central = settings(load_file(CENTRAL_CONFIG, car_path))
     personal = set(settings(load_file(myconfig_path))) \
         if os.path.exists(myconfig_path) else set()
+    aliases = [f'{renames[k]} = {k}' for k in sorted(personal)
+               if k in renames]
+    personal = {renames.get(k, k) for k in personal}
     changed = {k for k, v in own.items() if k not in PATH_KEYS
                and k not in personal
                and (k not in central or differs(central[k], v))}
     sources = statement_sources(config_path)
     picked = [(names, text, node) for names, text, node in sources
-              if set(names) & changed and not set(names) & PATH_KEYS]
-    literals = [literal_texts(names, own) for names, _, _ in picked]
-    texts = [moved_text(text, lit)
-             for (_, text, _), lit in zip(picked, literals)]
+              if new_names(names, renames) & changed
+              and not set(names) & PATH_KEYS]
+    literals = [literal_texts(new_names(names, renames), own)
+                for names, _, _ in picked]
+    texts = [moved_text(text, lit, names, renames)
+             for (names, text, _), lit in zip(picked, literals)]
     needed = set().union(*(used_names(node) for (_, _, node), lit
                            in zip(picked, literals) if lit is None))
     functions = [text for names, text, node in sources
                  if isinstance(node, ast.FunctionDef) and names[0] in needed]
-    return functions + texts
+    return functions + texts + aliases
 
 
-def literal_texts(names: list[str], own: dict) -> list[str] | None:
+def new_names(names: list[str], renames: dict[str, str]) -> set[str]:
+    """ The names a statement defines, renamed. """
+    return {renames.get(n, n) for n in names}
+
+
+def literal_texts(names: set[str], own: dict) -> list[str] | None:
     """ `NAME = value` for every name of a statement, if all are literal
     settings; None otherwise. """
-    texts = [literal_text(n, own[n]) if n in own else None for n in names]
+    texts = [literal_text(n, own[n]) if n in own else None
+             for n in sorted(names)]
     return texts if all(texts) else None  # type: ignore[return-value]
 
 
-def moved_text(text: str, literals: list[str] | None) -> str:
+def moved_text(text: str, literals: list[str] | None, names: list[str],
+               renames: dict[str, str]) -> str:
     """ The text of a moved statement: its comments and literal values, or
-    its source if a value is no literal. """
-    if literals is None:
-        return text
-    return comment_lines(text) + '\n'.join(literals)
+    its source if a value is no literal, then its renamed settings set
+    under their new names. """
+    if literals is not None:
+        return comment_lines(text) + '\n'.join(literals)
+    aliases = [f'{renames[n]} = {n}' for n in names if n in renames]
+    return '\n'.join([text] + aliases)
 
 
 def append_block(myconfig_path: str, statements: list[str]) -> None:

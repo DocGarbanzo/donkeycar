@@ -431,6 +431,62 @@ def test_migration_moves_differing_settings(car_dir):
     assert 'IMAGE_H' not in text  # same value as the central config
 
 
+def migrated_config(car_dir, config, myconfig=''):
+    """ The config of a car after migrating its config.py, and the text
+    of its myconfig.py. """
+    write(car_dir / 'myconfig.py', myconfig)
+    write(car_dir / 'config.py', config)
+    migrate_car_config(str(car_dir))
+    with open(car_dir / 'myconfig.py') as f:
+        text = f.read()
+    return dk.load_config(car_path=str(car_dir)), text
+
+
+def test_migration_renames_the_settings_of_a_cv_control_car(car_dir):
+    central = dk.load_config(car_path=str(car_dir))
+    # SCAN_Y and TARGET_PIXEL make it a cv_control config
+    migrated, text = migrated_config(car_dir, """
+        SCAN_Y = 100
+        TARGET_PIXEL = None
+        PID_P = -0.02
+        PID_D = -0.0001
+        PID_P_DELTA = 0.007
+        THROTTLE_STEP = 0.07
+        """)
+    assert (migrated.CV_PID_P, migrated.CV_PID_P_DELTA) == (-0.02, 0.007)
+    assert migrated.CV_THROTTLE_STEP == 0.07
+    # the path_follow settings of the same names keep their defaults
+    assert (migrated.PID_P, migrated.PID_P_DELTA) == \
+        (central.PID_P, central.PID_P_DELTA)
+    assert migrated.THROTTLE_STEP == central.THROTTLE_STEP
+    # PID_D equals the cv_control default, so it is not moved
+    assert 'PID_D' not in text and 'CV_PID_P = -0.02' in text
+
+
+def test_migration_renames_the_speed_pid_of_a_donkey5_car(car_dir):
+    central = dk.load_config(car_path=str(car_dir))
+    migrated, text = migrated_config(car_dir, """
+        ODOMETER_GPIO = "PICO.BCM.2"
+        PID_P = 0.07
+        def gain():
+            return 0.002
+        PID_D = gain
+        """, myconfig='PID_I = 0.4\n')
+    assert migrated.SPEED_PID_P == 0.07
+    # a value that is no literal keeps its source, under both names
+    assert migrated.SPEED_PID_D() == 0.002
+    # myconfig.py set the old name; it now sets the new one too
+    assert migrated.SPEED_PID_I == 0.4
+    assert migrated.PID_P == central.PID_P
+    assert 'SPEED_PID_I = PID_I' in text
+
+
+def test_migration_keeps_the_pid_of_a_path_follow_car(car_dir):
+    migrated, text = migrated_config(car_dir, "PID_P = -0.7\n")
+    assert migrated.PID_P == -0.7
+    assert 'CV_' not in text and 'SPEED_' not in text
+
+
 def test_migration_does_nothing_without_config(car_dir):
     assert migrate_car_config(str(car_dir)) is None
 
