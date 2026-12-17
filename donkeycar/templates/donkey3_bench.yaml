@@ -1,0 +1,38 @@
+description: >
+  Benchmark of a pilot on the donkey3 car: camera, odometer, lap timer and
+  web controller run with the pilot, which does not drive the car.
+options:
+  model: null           # the model file of the pilot
+  type: null            # the model type if the pilot database has none
+  verbose: false        # set the donkeycar logger to DEBUG
+values:
+  # the model type also takes the training settings of the model into cfg
+  model_type: = fn.pilot_type(cfg, opt.model, opt.type)
+loop:
+  rate_hz: = cfg.DRIVE_LOOP_HZ
+  max_loop_count: = cfg.MAX_LOOPS
+parts:
+  - include: common/donkeycar_logger.yaml
+  - include: common/donkey_pilot_model.yaml
+  - include: common/picamera.yaml
+  - include: common/donkey3_odometer.yaml
+  - include: common/lap_timer.yaml
+  - include: common/donkey_image_transformations.yaml
+  - type: web_controller.web.LocalWebController
+    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
+              ctr/recording, ctr/buttons, ctr/sliders]
+    threaded: true
+  - type: transform.SliderSorter
+    enable: &lap_pct opt.model and fn.pilot_uses_lap_pct(cfg, val.model_type)
+    arguments: {lap_pct: = cfg.LAP_PCT}
+    inputs: [ctr/sliders]
+    outputs: [lap_pct]
+  - resource: pilot
+    enable: opt.model
+    inputs: [cam/image_array, {enable: *lap_pct, items: [lap_pct]}]
+    outputs: [pilot/angle, pilot/throttle]
+  - type: sensor.IsThrottledChecker
+    outputs: [car/throttled]
+    threaded: true

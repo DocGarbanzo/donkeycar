@@ -1,0 +1,18 @@
+description: >
+  Recording of the donkey3 and donkey5 cars while their pilot drives
+  (RECORD_DURING_AI): switching back to user mode by RC channel 3 wipes
+  the last two seconds, where the pilot made a mistake.  Expects the
+  resource tub_writer when enabled and the car value loop_hz, the rate of
+  the car loop.
+parts:
+  - type: transform.Combiner
+    enable: &pilot_wipe >-
+      not opt.no_cam and opt.model and cfg.RECORD_DURING_AI
+      and not opt.no_tub
+    inputs: [user/wiper_on, user/mode]
+    outputs: [user/clean]
+  - type: tub_v2.TubWiper
+    enable: *pilot_wipe
+    arguments: {tub: = res.tub_writer.tub, num_records: = 2 * val.loop_hz}
+    inputs: [user/clean]
+    outputs: [user/wiper_triggered]

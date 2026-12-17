@@ -1,0 +1,8 @@
+description: >
+  The odometer of the donkey3 car on ODOMETER_GPIO, writing speed and
+  distance.
+parts:
+  - type: sensor.Odometer
+    arguments: {gpio: = cfg.ODOMETER_GPIO, tick_per_meter: = cfg.TICK_PER_M,
+                weight: 0.025}
+    outputs: [car/speed, car/inst_speed, car/distance]

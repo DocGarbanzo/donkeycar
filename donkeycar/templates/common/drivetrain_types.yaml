@@ -1,0 +1,200 @@
+description: >
+  The parts of each DRIVE_TRAIN_TYPE; included by drivetrain.yaml, which
+  leaves them out in the simulator.
+parts:
+  - type: actuator.TwoWheelSteeringThrottle
+    enable: cfg.DRIVE_TRAIN_TYPE.startswith('DC_TWO_WHEEL')
+    inputs: [throttle, steering]
+    outputs: [left/throttle, right/throttle]
+
+  # a servo for steering on a PWM pin, for the drivetrain types whose
+  # settings dictionary has the PWM_STEERING_* and STEERING_*_PWM keys,
+  # and the ESC of PWM_STEERING_THROTTLE
+  - include: pwm_servo_esc.yaml
+    enable: cfg.DRIVE_TRAIN_TYPE in
+      ('PWM_STEERING_THROTTLE', 'SERVO_HBRIDGE_2PIN', 'SERVO_HBRIDGE_3PIN')
+
+  # deprecated: servo and ESC on a PCA9685 board
+  - include: pca9685_servo_esc.yaml
+    enable: cfg.DRIVE_TRAIN_TYPE == 'I2C_SERVO'
+
+  # DC motor for steering and DC motor for throttle, 2 pin H-bridges
+  - type: actuator.L298N_HBridge_2pin
+    name: steering
+    enable: cfg.DRIVE_TRAIN_TYPE == 'DC_STEER_THROTTLE'
+    arguments:
+      pin_forward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['LEFT_DUTY_PIN']"}
+      pin_backward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['RIGHT_DUTY_PIN']"}
+    inputs: [steering]
+  - type: actuator.L298N_HBridge_2pin
+    name: throttle
+    enable: cfg.DRIVE_TRAIN_TYPE == 'DC_STEER_THROTTLE'
+    arguments:
+      pin_forward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['FWD_DUTY_PIN']"}
+      pin_backward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['BWD_DUTY_PIN']"}
+    inputs: [throttle]
+
+  # differential drive, 2 pin H-bridge per wheel
+  - type: actuator.L298N_HBridge_2pin
+    name: left_motor
+    enable: cfg.DRIVE_TRAIN_TYPE == 'DC_TWO_WHEEL'
+    arguments:
+      pin_forward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['LEFT_FWD_DUTY_PIN']"}
+      pin_backward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['LEFT_BWD_DUTY_PIN']"}
+    inputs: [left/throttle]
+  - type: actuator.L298N_HBridge_2pin
+    name: right_motor
+    enable: cfg.DRIVE_TRAIN_TYPE == 'DC_TWO_WHEEL'
+    arguments:
+      pin_forward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['RIGHT_FWD_DUTY_PIN']"}
+      pin_backward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['RIGHT_BWD_DUTY_PIN']"}
+    inputs: [right/throttle]
+
+  # differential drive, 3 pin L298N H-bridge per wheel
+  - type: actuator.L298N_HBridge_3pin
+    name: left_motor
+    enable: cfg.DRIVE_TRAIN_TYPE == 'DC_TWO_WHEEL_L298N'
+    arguments:
+      pin_forward:
+        type: pins.output_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['LEFT_FWD_PIN']"}
+      pin_backward:
+        type: pins.output_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['LEFT_BWD_PIN']"}
+      pwm_pin:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['LEFT_EN_DUTY_PIN']"}
+    inputs: [left/throttle]
+  - type: actuator.L298N_HBridge_3pin
+    name: right_motor
+    enable: cfg.DRIVE_TRAIN_TYPE == 'DC_TWO_WHEEL_L298N'
+    arguments:
+      pin_forward:
+        type: pins.output_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['RIGHT_FWD_PIN']"}
+      pin_backward:
+        type: pins.output_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['RIGHT_BWD_PIN']"}
+      pwm_pin:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['RIGHT_EN_DUTY_PIN']"}
+    inputs: [right/throttle]
+
+  # SERVO_HBRIDGE_2PIN: 2 pin H-bridge for the motor
+  - type: actuator.L298N_HBridge_2pin
+    name: throttle
+    enable: cfg.DRIVE_TRAIN_TYPE == 'SERVO_HBRIDGE_2PIN'
+    arguments:
+      pin_forward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_2PIN['FWD_DUTY_PIN']"}
+      pin_backward:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_2PIN['BWD_DUTY_PIN']"}
+    inputs: [throttle]
+
+  # SERVO_HBRIDGE_3PIN: 3 pin H-bridge for the motor
+  - type: actuator.L298N_HBridge_3pin
+    name: throttle
+    enable: cfg.DRIVE_TRAIN_TYPE == 'SERVO_HBRIDGE_3PIN'
+    arguments:
+      pin_forward:
+        type: pins.output_pin_by_id
+        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_3PIN['FWD_PIN']"}
+      pin_backward:
+        type: pins.output_pin_by_id
+        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_3PIN['BWD_PIN']"}
+      pwm_pin:
+        type: pins.pwm_pin_by_id
+        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_3PIN['DUTY_PIN']"}
+    inputs: [throttle]
+
+  # deprecated: servo on ServoBlaster and a mini H-bridge; these classes are
+  # no longer in actuator.py, so this type fails to build, as it did before
+  - type: actuator.PWMSteering
+    name: steering
+    enable: cfg.DRIVE_TRAIN_TYPE == 'SERVO_HBRIDGE_PWM'
+    arguments:
+      controller:
+        type: actuator.ServoBlaster
+        arguments: {pin: = cfg.STEERING_CHANNEL}
+      left_pulse: = cfg.STEERING_LEFT_PWM
+      right_pulse: = cfg.STEERING_RIGHT_PWM
+    inputs: [steering]
+    threaded: true
+  - type: actuator.Mini_HBridge_DC_Motor_PWM
+    name: throttle
+    enable: cfg.DRIVE_TRAIN_TYPE == 'SERVO_HBRIDGE_PWM'
+    arguments:
+      pin_forward: = cfg.HBRIDGE_PIN_FWD
+      pin_backward: = cfg.HBRIDGE_PIN_BWD
+    inputs: [throttle]
+
+  # Robo HAT MM1 board
+  - type: robohat.RoboHATDriver
+    name: drivetrain
+    enable: cfg.DRIVE_TRAIN_TYPE == 'MM1'
+    arguments: {cfg: = cfg}
+    inputs: [steering, throttle]
+
+  # deprecated: servo and ESC on pigpio PWM pins
+  - type: actuator.PWMSteering
+    name: steering
+    enable: cfg.DRIVE_TRAIN_TYPE == 'PIGPIO_PWM'
+    arguments:
+      controller:
+        type: actuator.PiGPIO_PWM
+        arguments:
+          pin: = cfg.STEERING_PWM_PIN
+          freq: = cfg.STEERING_PWM_FREQ
+          inverted: = cfg.STEERING_PWM_INVERTED
+      left_pulse: = cfg.STEERING_LEFT_PWM
+      right_pulse: = cfg.STEERING_RIGHT_PWM
+    inputs: [steering]
+    threaded: true
+  - type: actuator.PWMThrottle
+    name: throttle
+    enable: cfg.DRIVE_TRAIN_TYPE == 'PIGPIO_PWM'
+    arguments:
+      controller:
+        type: actuator.PiGPIO_PWM
+        arguments:
+          pin: = cfg.THROTTLE_PWM_PIN
+          freq: = cfg.THROTTLE_PWM_FREQ
+          inverted: = cfg.THROTTLE_PWM_INVERTED
+      max_pulse: = cfg.THROTTLE_FORWARD_PWM
+      zero_pulse: = cfg.THROTTLE_STOPPED_PWM
+      min_pulse: = cfg.THROTTLE_REVERSE_PWM
+    inputs: [throttle]
+    threaded: true
+
+  # VESC motor controller, steering and throttle
+  - type: actuator.VESC
+    name: drivetrain
+    enable: cfg.DRIVE_TRAIN_TYPE == 'VESC'
+    arguments:
+      serial_port: = cfg.VESC_SERIAL_PORT
+      percent: = cfg.VESC_MAX_SPEED_PERCENT
+      has_sensor: = cfg.VESC_HAS_SENSOR
+      start_heartbeat: = cfg.VESC_START_HEARTBEAT
+      baudrate: = cfg.VESC_BAUDRATE
+      timeout: = cfg.VESC_TIMEOUT
+      steering_scale: = cfg.VESC_STEERING_SCALE
+      steering_offset: = cfg.VESC_STEERING_OFFSET
+    inputs: [steering, throttle]

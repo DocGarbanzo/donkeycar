@@ -792,18 +792,29 @@ class StopVehicle:
     another's event gives a two-handed gesture that is easy to do on
     purpose and hard to do by accident -- above, double-click B while
     holding X.  Called with no input at all it simply stops.
+
+    Without a vehicle it returns True when it stops, for the output
+    'user/stop', which ends the drive loop after the pass.  This is how a
+    car built from a car yaml file uses it, since parts there never get
+    the vehicle:
+
+        - type: controls.StopVehicle
+          outputs: [user/stop]
+          run_condition: /behavior/stop_vehicle/pressed
     """
 
-    def __init__(self, vehicle: Any) -> None:
+    def __init__(self, vehicle: Any = None) -> None:
         self.vehicle = vehicle
 
-    def run(self, modifier_state: int | None = None) -> None:
+    def run(self, modifier_state: int | None = None) -> bool | None:
         if modifier_state is not None and not modifier_state:
-            return  # the gesture was not completed
+            return None  # the gesture was not completed
 
         logger.info('stopping the vehicle')
-        if self.vehicle is not None:
-            self.vehicle.on = False
+        if self.vehicle is None:
+            return True
+        self.vehicle.on = False
+        return None
 
 
 #: A PID gain cannot go below this.  A negative gain inverts the
@@ -972,3 +983,32 @@ class AxisChord:
         crossed = pressed and not self._pressed
         self._pressed = pressed
         return crossed
+
+
+class StopVehicleGesture:
+    """
+    Whether the stop vehicle gesture was made on this pass, for the run
+    condition of StopVehicle.
+
+    Bound to buttons, the gesture is the stop behavior while the modifier
+    is held, or the stop behavior alone when the modifier has no state.
+    Bound to axes, such as two triggers, it is an AxisChord over the stop
+    axis and, if the map binds one, the modifier axis: a released trigger
+    reads -1.0, which is true, so the button rule would stop the car on
+    the first pass.
+    """
+
+    def __init__(self, axes: bool = False, modifier: bool = True) -> None:
+        """
+        axes:     True if the behaviors are bound to axis states
+        modifier: True if the map binds the modifier; used for axes only
+        """
+        self.chord = AxisChord() if axes else None
+        self.modifier = modifier
+
+    def run(self, stop: Any = None, modifier: Any = None) -> bool:
+        if self.chord is None:
+            return bool(stop) and (modifier is None or bool(modifier))
+        if self.modifier:
+            return self.chord.run(stop, modifier)
+        return self.chord.run(stop)

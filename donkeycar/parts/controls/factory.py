@@ -20,6 +20,7 @@ from donkeycar.parts.controls.device import (
     MockInputController,
 )
 from donkeycar.parts.controls.events import (
+    AXIS_STATE,
     BUTTON_DOWN,
     BUTTON_UP,
     format_axis_event,
@@ -389,6 +390,21 @@ def get_behavior_map(cfg: Any) -> BehaviorMap:
         )
         return {}
     return behavior_map
+
+
+def is_bound_to_axis(behavior_map: BehaviorMap, behavior: str) -> bool:
+    """
+    True if the first control a behavior map binds to a behavior is an
+    axis state, like a trigger or a dpad reported as an axis.  An axis
+    state is a position rather than a press, so a part bound to it needs an
+    edge detector or a chord first.  False for an unbound behavior.
+    """
+    controls = behavior_map.get(behavior)
+    if controls is None:
+        return False
+    control = controls if isinstance(controls, str) \
+        else next(iter(controls), '')
+    return control.startswith(AXIS_STATE)
 
 
 #: RC receivers, by the name a configuration uses.  The templates build

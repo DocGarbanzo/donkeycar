@@ -1,0 +1,28 @@
+description: >
+  Test of the pulse-in function of the Pico of the donkey5 car: the RC
+  steering is output as pwm on PULSEIN_COMMAND_PWM_GPIO, which is wired to
+  a pulse-in pin of the Pico, and the odometer reads ODOMETER_GPIO.
+loop:
+  rate_hz: = cfg.DRIVE_LOOP_HZ
+  max_loop_count: = cfg.MAX_LOOPS
+parts:
+  - type: actuator.RCReceiver
+    name: rc_steering
+    arguments: {gpio: = cfg.STEERING_RC_GPIO, name: steering}
+    outputs: [user/angle, user/angle_on]
+  - type: actuator.PWMSteering
+    arguments:
+      controller:
+        type: actuator.PulseController
+        arguments:
+          pwm_pin: {type: pins.pwm_pin_by_id,
+                    arguments: {pin_id: = cfg.PULSEIN_COMMAND_PWM_GPIO}}
+      left_pulse: = cfg.STEERING_LEFT_PWM
+      right_pulse: = cfg.STEERING_RIGHT_PWM
+    inputs: [user/angle]
+    threaded: true
+  - type: pico.OdometerPico
+    arguments: {tick_per_meter: = cfg.TICK_PER_M, pin_id: = cfg.ODOMETER_GPIO,
+                weight: 0.5, use_pio: = cfg.ODOMETER_USE_PIO,
+                frequency: = cfg.ODOMETER_FREQUENCY}
+    outputs: [car/speed, car/inst_speed, car/distance]

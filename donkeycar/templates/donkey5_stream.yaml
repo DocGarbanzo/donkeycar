@@ -1,0 +1,10 @@
+description: >
+  Streams the camera of the donkey5 car to a web page at 20 Hz.
+loop:
+  rate_hz: 20
+  max_loop_count: = cfg.MAX_LOOPS
+parts:
+  - include: common/picamera.yaml
+  - type: web_controller.web.WebFpv
+    inputs: [cam/image_array]
+    threaded: true

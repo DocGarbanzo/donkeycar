@@ -502,6 +502,15 @@ def eprint(*args, **kwargs):
     print(*args, file=sys.stderr, **kwargs)
 
 
+def hide_cuda_devices() -> None:
+    """
+    Hide the CUDA devices from this process.  The simulator uses CUDA, and
+    a pilot that uses it as well usually runs out of resources.  Call it
+    before a pilot is made.
+    """
+    os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+
+
 def get_model_by_type(model_type: str, cfg: 'Config') \
         -> Union['KerasPilot', 'FastAiPilot']:
     """

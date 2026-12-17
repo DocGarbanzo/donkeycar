@@ -11,7 +11,14 @@ import cv2
 import numpy as np
 
 from donkeycar.parts.camera import PiCamera
-from donkeycar.templates.cfg_donkey5 import IMAGE_H, IMAGE_W, IMAGE_DEPTH
+from donkeycar.config import load_config
+
+# the settings of the car in ~/mycar: the central config with the
+# car's myconfig.py
+CAR_CFG = load_config(car_path='~/mycar')
+IMAGE_H = CAR_CFG.IMAGE_H
+IMAGE_W = CAR_CFG.IMAGE_W
+IMAGE_DEPTH = CAR_CFG.IMAGE_DEPTH
 
 DEFAULT_MODEL = "/home/dirk/mycar/models/pilot_25-08-31_9.tflite"
 LOOP_DT = 0.05   # 20 Hz control cycle

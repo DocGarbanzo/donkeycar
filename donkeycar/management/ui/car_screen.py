@@ -15,6 +15,13 @@ from donkeycar.management.ui.rc_file_handler import rc_handler
 logger = logging.getLogger(__name__)
 
 
+def pid_in(line):
+    """ The process id in a line 'PID: 12345' that donkey drive logs, or
+    None if the line has none. """
+    found = re.search(r'PID: (\d+)', line)
+    return int(found.group(1)) if found else None
+
+
 class CarScreen(AppScreen):
     """ Screen for interacting with the car. """
     config = ObjectProperty(force_dispatch=True, allownone=True)
@@ -190,28 +197,17 @@ class CarScreen(AppScreen):
                          f'--model {model_path}'
         cmd = ['ssh',
                f'{self.config.PI_USERNAME}@{self.config.PI_HOSTNAME}',
-               f'source env/bin/activate; cd {self.car_dir}; ./manage.py '
-               f'drive {model_args} 2>&1']
+               f'source env/bin/activate; cd {self.car_dir}; donkey drive '
+               f'--template car.yaml {model_args} 2>&1']
         logger.info(f'car connect: {cmd}')
         proc = Popen(cmd, shell=False, stdout=PIPE, text=True,
                      encoding='utf-8', universal_newlines=True)
-        while True:
-            stdout_data = proc.stdout.readline()
-            if stdout_data:
-                # find 'PID: 12345'
-                pattern = 'PID: .*'
-                res = re.search(pattern, stdout_data)
-                if res:
-                    try:
-                        self.pid = int(res.group(0).split('PID: ')[1])
-                        logger.info(f'car connect: manage.py drive PID: '
-                                    f'{self.pid}')
-                    except Exception as e:
-                        logger.error(f'car connect: {e}')
-                    return
-                logger.info(f'car connect: {stdout_data}')
-            else:
+        for line in iter(proc.stdout.readline, ''):
+            self.pid = pid_in(line)
+            if self.pid:
+                logger.info(f'car connect: donkey drive PID: {self.pid}')
                 return
+            logger.info(f'car connect: {line}')
 
     def stop(self):
         if self.pid:

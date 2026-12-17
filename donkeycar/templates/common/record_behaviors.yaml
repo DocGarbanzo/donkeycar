@@ -1,0 +1,12 @@
+description: >
+  The controller's record keeping: erasing the last ERASE_LAST_N_RECORDS
+  records on the erase_records behavior.  Expects the including car to
+  declare the tub writer as the resource tub_writer.  Showing the record
+  count is an input of drive_status.RecordTracker
+  (/behavior/show_record_count), for cars that have one.
+parts:
+  - type: controls.EraseLastNRecords
+    arguments:
+      tub: = res.tub_writer.tub
+      num_records: = cfg.ERASE_LAST_N_RECORDS
+    run_condition: /behavior/erase_records

@@ -1,0 +1,309 @@
+description: >
+  Records a path while the user drives and follows it with a pilot.  The
+  pose comes from wheel odometry (HAVE_ODOM), an Intel T265 (HAVE_T265),
+  GPS (HAVE_GPS) or the Mighty camera's pose (HAVE_MIGHTY).  Driving in
+  user mode with recording on records path points; the behaviors
+  save_path, load_path, erase_path and reset_origin manage the path, and a
+  saved path is loaded at start.  In pilot mode a PID controller on the
+  cross track error, or with PATH_USE_LOOKAHEAD a pure pursuit pilot,
+  steers along the path.  The web page shows the map of the path.  The
+  drive command of the path_follow template.
+options:
+  js: false         # --js: use the physical controller
+  camera: single    # --camera single|stereo
+values:
+  web_image: map/image
+  # the recorded GPS sentences are played back while the pilot drives; not
+  # with the Mighty pose, which the GPS must not replace
+  gps_playback: = bool(cfg.HAVE_GPS and cfg.GPS_NMEA_PATH and
+    not cfg.HAVE_MIGHTY)
+  fusion: = bool(cfg.HAVE_GPS and cfg.USE_FUSION)
+  # an MPU-class IMU has no quaternion, so the fusion gets the identity
+  quaternion: "= 'imu/quat' if cfg.IMU_SENSOR.lower() == 'bno08x'
+    else 'imu/quat_identity'"
+  pid_p_delta: = cfg.PID_P_DELTA
+  pid_d_delta: = cfg.PID_D_DELTA
+resources:
+  # refuses the retired GPS_SOURCE = 'mighty' before any hardware is made
+  - name: pose_settings
+    type: mighty.check_pose_settings
+    arguments: {cfg: = cfg}
+  - name: sombrero
+    type: sombrero.Sombrero
+    enable: cfg.HAVE_SOMBRERO
+  # records the GPS sentences, which are saved and loaded with the path
+  - name: nmea_writer
+    type: text_writer.CsvLogger
+    enable: &nmea cfg.HAVE_GPS and cfg.GPS_NMEA_PATH
+    arguments:
+      file_path: = cfg.GPS_NMEA_PATH
+      separator: "\t"
+      field_count: 2
+  - name: gps_player
+    type: gps.GpsPlayer
+    enable: val.gps_playback
+    arguments: {nmea_logger: = res.nmea_writer}
+  - name: origin_offset
+    type: path.OriginOffset
+    arguments: {debug: = cfg.PATH_DEBUG}
+  - name: path
+    type: path.CsvThrottlePath
+    arguments: {min_dist: = cfg.PATH_MIN_DIST}
+  - name: pid
+    type: transform.PIDController
+    arguments: {p: = cfg.PID_P, i: = cfg.PID_I, d: = cfg.PID_D}
+parts:
+  - include: common/simulator.yaml
+  - include: common/imu.yaml
+  - include: common/odometry.yaml
+  # without odometry the T265 reads a wheel speed of 0
+  - type: transform.Constant
+    name: no_odometry
+    enable: not cfg.HAVE_ODOM
+    arguments: {value: 0.0}
+    outputs: [enc/vel_m_s]
+
+  # the Intel T265 pose camera, its position turned into top-down x and y
+  - type: t265
+    name: t265
+    enable: cfg.HAVE_T265
+    arguments: {cfg: = cfg}
+    inputs: [enc/vel_m_s]
+    outputs: [rs/pos, rs/vel, rs/acc]
+    threaded: true
+  - type: transform.RealsensePosToXY
+    enable: cfg.HAVE_T265
+    inputs: [rs/pos]
+    outputs: [pos/x, pos/y]
+
+  # GPS: NMEA sentences from the serial port, or played back, turned into
+  # the latest UTM position; the pose with the Mighty is the Mighty's
+  - type: serial_port.SerialLineReader
+    name: nmea_reader
+    enable: &gps cfg.HAVE_GPS
+    arguments:
+      serial:
+        type: serial_port.SerialPort
+        arguments:
+          port: = cfg.GPS_SERIAL
+          baudrate: = cfg.GPS_SERIAL_BAUDRATE
+    outputs: [gps/nmea]
+    threaded: true
+  - resource: nmea_writer
+    enable: *nmea
+    inputs: [recording, gps/nmea]
+    outputs: [gps/recorded/nmea]
+  - resource: gps_player
+    enable: val.gps_playback
+    inputs: [run_pilot, gps/nmea]
+    outputs: [gps/playing, gps/nmea]
+  - type: gps.GpsNmeaPositions
+    enable: *gps
+    arguments: {debug: = cfg.GPS_DEBUG}
+    inputs: [gps/nmea]
+    outputs: [gps/positions]
+  - type: gps.GpsLatestPosition
+    enable: *gps
+    arguments: {debug: = cfg.GPS_DEBUG}
+    inputs: [gps/positions]
+    outputs: [gps/timestamp, gps/utm/longitude, gps/utm/latitude]
+  # GPS and IMU fused by a Kalman filter; gps/pos is (easting, northing)
+  - type: pipe.Pipe
+    name: gps_pos
+    enable: val.fusion
+    inputs: [gps/utm/longitude, gps/utm/latitude]
+    outputs: [gps/pos]
+  - type: transform.Constant
+    name: identity_quaternion
+    enable: val.fusion and val.quaternion == 'imu/quat_identity'
+    arguments: {value: [0.0, 0.0, 0.0, 1.0]}
+    inputs: [imu/accel]
+    outputs: [imu/quat_identity]
+  - type: gps_imu_fusion.EKFFusion
+    enable: val.fusion
+    arguments: {debug: = cfg.FUSION_DEBUG}
+    inputs: [gps/pos, imu/accel, imu/gyro, = val.quaternion]
+    outputs:
+      - {enable: not cfg.HAVE_MIGHTY, items: [pos/x, pos/y, pos/yaw]}
+      - enable: cfg.HAVE_MIGHTY
+        items: [gps/fused/x, gps/fused/y, gps/fused/yaw]
+  - type: pipe.Pipe
+    name: gps_pose
+    enable: cfg.HAVE_GPS and not val.fusion and not cfg.HAVE_MIGHTY
+    inputs: [gps/utm/longitude, gps/utm/latitude]
+    outputs: [pos/x, pos/y]
+
+  # the Mighty camera's pose; before the camera, which shares its link
+  - type: mighty.MightyPose
+    enable: &mighty cfg.HAVE_MIGHTY
+    arguments:
+      url: = cfg.MIGHTY_URL
+      start_vio: = cfg.MIGHTY_START_VIO
+      max_age: = cfg.MIGHTY_MAX_AGE
+      high_rate_pose: = cfg.MIGHTY_HIGH_RATE_POSE
+      log_directory: = cfg.MIGHTY_LOG_DIRECTORY
+      read_chunk_size: = cfg.MIGHTY_READ_CHUNK_BYTES
+    outputs: [mighty/pose, mighty/fresh, mighty/timing]
+    threaded: true
+  - type: mighty.MightyPoseTransform
+    enable: *mighty
+    arguments:
+      yaw: = cfg.MIGHTY_YAW_DEGREES
+      heading_offset: = cfg.MIGHTY_HEADING_OFFSET_DEGREES
+    inputs: [mighty/pose, mighty/fresh]
+    outputs: [pos/x, pos/y, pos/angle, mighty/valid]
+
+  - include: common/camera.yaml
+  # the controllers, and straight after them what they drive; the web page
+  # shows the map
+  - include: common/user_controller.yaml
+  - include: common/driving_behaviors.yaml
+  # the pose relative to the origin, which reset_origin moves to the car
+  - resource: origin_offset
+    inputs: [pos/x, pos/y, cte/closest_pt]
+    outputs: [pos/x, pos/y, cte/closest_pt]
+  - type: drive_mode.UserPilotCondition
+    inputs: [user/mode, cam/image_array, cam/image_array]
+    outputs: [run_user, run_pilot, ui/image_array]
+
+  # records a path point when recording and the car moved PATH_MIN_DIST;
+  # with the Mighty only while its pose is valid
+  - type: mighty.PoseRecordingGate
+    enable: *mighty
+    inputs: [recording, mighty/valid]
+    outputs: [path/recording]
+  - resource: path
+    inputs:
+      - "= 'path/recording' if cfg.HAVE_MIGHTY else 'recording'"
+      - pos/x
+      - pos/y
+      - user/throttle
+    outputs: [path, throttles]
+  - type: transform.Length
+    name: path_length
+    inputs: [path]
+    outputs: [tub/num_records]
+
+  # the map the web page shows
+  - type: path.PImage
+    arguments: {clear_each_frame: true}
+    outputs: [map/image]
+  - type: path.PathPlot
+    arguments: &map_scale {scale: = cfg.PATH_SCALE, offset: = cfg.PATH_OFFSET}
+    inputs: [map/image, path]
+    outputs: [map/image]
+
+  # the pilot: the cross track error and a PID controller, or with
+  # PATH_USE_LOOKAHEAD pure pursuit
+  - type: path.CTE
+    name: cte
+    enable: not cfg.PATH_USE_LOOKAHEAD and cfg.PATH_CLOSED
+    arguments: &cte_arguments
+      look_ahead: = cfg.PATH_LOOK_AHEAD
+      look_behind: = cfg.PATH_LOOK_BEHIND
+      num_pts: = cfg.PATH_SEARCH_LENGTH
+    inputs: &cte_inputs [path, pos/x, pos/y, cte/closest_pt]
+    outputs: &cte_outputs [cte/error, cte/closest_pt]
+    run_condition: run_pilot
+  - type: open_path.OpenPathCTE
+    name: cte
+    enable: not cfg.PATH_USE_LOOKAHEAD and not cfg.PATH_CLOSED
+    arguments: *cte_arguments
+    inputs: *cte_inputs
+    outputs: *cte_outputs
+    run_condition: run_pilot
+  - type: path.PID_Pilot
+    name: pilot
+    enable: not cfg.PATH_USE_LOOKAHEAD
+    arguments:
+      pid: = res.pid
+      throttle: = cfg.PID_THROTTLE
+      use_constant_throttle: = cfg.USE_CONSTANT_THROTTLE
+      min_throttle: = cfg.PID_THROTTLE
+    inputs: [cte/error, throttles, cte/closest_pt]
+    outputs: [pilot/steering, pilot/throttle]
+    run_condition: run_pilot
+  # runs in every mode: user mode rearms it
+  - type: open_path.LookAheadPilot
+    name: pilot
+    enable: &lookahead cfg.PATH_USE_LOOKAHEAD
+    arguments:
+      lookahead: = cfg.PATH_LOOKAHEAD_METERS
+      wheelbase: = cfg.PATH_WHEELBASE_METERS
+      max_angle: = cfg.PATH_MAX_STEERING_DEGREES
+      steering_sign: = cfg.PATH_STEERING_SIGN
+      steering_gain: = cfg.PATH_STEERING_GAIN
+      max_error: = cfg.PATH_MAX_ERROR_METERS
+      corner_min_factor: = cfg.PATH_CORNER_MIN_THROTTLE_FACTOR
+      require_heading: = cfg.HAVE_MIGHTY
+      throttle: = cfg.PID_THROTTLE
+      report_stopped: true
+    inputs:
+      - path
+      - pos/x
+      - pos/y
+      - user/mode
+      - cte/closest_pt
+      - {enable: cfg.HAVE_MIGHTY, items: [mighty/valid, pos/angle]}
+    outputs: [pilot/steering, pilot/throttle, cte/closest_pt, pilot/stopped]
+
+  - include: common/auto_record.yaml
+  # save, load and erase the path and reset the origin; the GPS sentences
+  # follow the path
+  - type: path.PathControls
+    arguments:
+      path: = res.path
+      origin: = res.origin_offset
+      filename: = cfg.PATH_FILENAME
+    inputs: [/behavior/save_path, /behavior/load_path, /behavior/erase_path,
+             /behavior/reset_origin]
+    outputs: &path_events [path/saved, path/loaded, path/erased,
+                           path/origin_reset]
+  - type: gps.GpsPlayerControl
+    enable: val.gps_playback and not val.fusion
+    arguments: {player: = res.gps_player}
+    inputs: *path_events
+  - include: common/pid_tuning.yaml
+
+  - type: drive_mode.DriveMode
+    arguments: {ai_throttle_mult: = cfg.AI_THROTTLE_MULT}
+    inputs: [user/mode, user/steering, user/throttle, pilot/steering,
+             pilot/throttle]
+    outputs: [steering, throttle]
+  # the pure pursuit pilot's stop holds also when the user throttles
+  - type: open_path.PilotStopGate
+    enable: *lookahead
+    inputs: [user/mode, pilot/stopped, steering, throttle]
+    outputs: [steering, throttle]
+  # an open path stops at its end
+  - type: open_path.OpenPathFinish
+    enable: not cfg.PATH_CLOSED
+    arguments: {radius: = cfg.PATH_FINISH_RADIUS}
+    inputs: [path, cte/closest_pt, pos/x, pos/y, user/mode, steering,
+             throttle]
+    outputs: [steering, throttle]
+  # the pilot stops without a valid Mighty pose
+  - type: mighty.PoseDriveGate
+    enable: *mighty
+    inputs: [user/mode, steering, throttle, mighty/valid]
+    outputs: [steering, throttle]
+  - type: mighty.DriveTelemetryLog
+    enable: *mighty
+    inputs: [user/mode, pos/x, pos/y, pos/angle, mighty/valid, steering,
+             throttle, mighty/timing]
+  - include: common/drivetrain.yaml
+  - include: common/oled.yaml
+
+  # the car on the map: blue while the pilot drives, green for the user
+  - type: path.PlotCircle
+    name: pilot_position
+    arguments: {<<: *map_scale, color: blue}
+    inputs: &position [map/image, pos/x, pos/y]
+    outputs: [map/image]
+    run_condition: run_pilot
+  - type: path.PlotCircle
+    name: user_position
+    arguments: {<<: *map_scale, color: green}
+    inputs: *position
+    outputs: [map/image]
+    run_condition: run_user

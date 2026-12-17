@@ -95,7 +95,13 @@ class RGB_LED:
             self.toggle(not self.on)
             self.blink_changed = time.time()
 
-    def run(self, blink_rate):
+    def run(self, blink_rate, rgb=None):
+        """
+        :param blink_rate: 0 for off, -1 for on, else the blink period
+        :param rgb:        (r, g, b) to show, or None to keep the color
+        """
+        if rgb is not None:
+            self.set_rgb(*rgb)
         if blink_rate == 0:
             self.toggle(False)
         elif blink_rate > 0:

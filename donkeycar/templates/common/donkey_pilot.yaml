@@ -1,0 +1,41 @@
+description: >
+  The pilot of the donkey3 and donkey5 cars and the parts that feed it: the
+  image transformations the model was trained with, the IMU input for a
+  model whose file name contains 'imu', otherwise the lap percentages of the
+  web controller sliders for a model that reads them, and the reloading of
+  the model when its file changes.  The including car declares the option
+  model, includes this file only with a model and sets the value
+  model_type with fn.pilot_type.
+parts:
+  - include: donkey_pilot_model.yaml
+  - include: donkey_image_transformations.yaml
+  - type: transform.ImuCombinerNormaliser
+    enable: &imu "'imu' in opt.model"
+    arguments: {cfg: = cfg}
+    inputs: [car/accel, car/gyro]
+    outputs: [car/imu]
+  - type: web_controller.web.LocalWebController
+    enable: &lap_pct >-
+      'imu' not in opt.model and fn.pilot_uses_lap_pct(cfg, val.model_type)
+    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
+              ctr/recording, ctr/buttons, ctr/sliders]
+    threaded: true
+  - type: transform.SliderSorter
+    enable: *lap_pct
+    arguments: {lap_pct: = cfg.LAP_PCT}
+    inputs: [ctr/sliders]
+    outputs: [lap_pct]
+  - resource: pilot
+    inputs: [cam/image_array, {enable: *imu, items: [car/imu]},
+             {enable: *lap_pct, items: [lap_pct]}]
+    outputs: [pilot/angle, pilot/throttle]
+  - type: file_watcher.FileWatcher
+    arguments: {filename: = opt.model}
+    outputs: [model/update]
+  - type: keras_2.ModelLoader
+    arguments: {keras_pilot: = res.pilot, model_path: = opt.model}
+    inputs: [model/update]
+    outputs: [model/loaded]
+    threaded: true

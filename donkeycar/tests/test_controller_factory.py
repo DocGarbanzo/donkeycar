@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+import os
 import unittest
 
 import pytest
 
+from donkeycar.config import CENTRAL_CONFIG
+from donkeycar.config_migration import load_file
 from donkeycar.memory import Memory
 from donkeycar.parts.controls.behaviors import AxisButton
 from donkeycar.parts.controls.device import MockInputController
@@ -29,6 +32,11 @@ from donkeycar.parts.controls.mapping import (
     TOGGLE_RECORDING,
     BehaviorEventMapper,
 )
+
+
+def central_config():
+    """ The configuration donkeycar ships: the central config. """
+    return load_file(CENTRAL_CONFIG, os.getcwd())
 
 
 class FakeConfig:
@@ -227,22 +235,19 @@ class TestAgainstTheShippedConfiguration(unittest.TestCase):
     ships, not only with a test double.
     """
 
-    def test_it_builds_a_controller_from_cfg_complete(self):
-        import donkeycar.templates.cfg_complete as cfg
-
+    def test_it_builds_a_controller_from_the_central_config(self):
+        cfg = central_config()
         controller = get_input_controller(cfg)
         assert isinstance(controller, XboxOneJoystick)
 
-    def test_it_finds_a_behavior_map_from_cfg_complete(self):
-        import donkeycar.templates.cfg_complete as cfg
-
+    def test_it_finds_a_behavior_map_from_the_central_config(self):
+        cfg = central_config()
         behavior_map = get_behavior_map(cfg)
         assert STEERING in behavior_map
         assert THROTTLE in behavior_map
 
     def test_the_shipped_config_names_a_controller_that_exists(self):
-        import donkeycar.templates.cfg_complete as cfg
-
+        cfg = central_config()
         assert cfg.CONTROLLER_TYPE in CONTROLLER_TYPES
         assert cfg.CONTROLLER_TYPE in DEFAULT_BEHAVIOR_MAPS
 
@@ -357,14 +362,12 @@ class TestControlScaling(unittest.TestCase):
 
 def _offered_controller_types() -> set[str]:
     """
-    The CONTROLLER_TYPE values cfg_complete.py's comment offers, as a user
-    choosing one would read them.
+    The CONTROLLER_TYPE values the central config's comment offers, as a
+    user choosing one would read them.
     """
     import re
 
-    import donkeycar.templates.cfg_complete as cfg
-
-    with open(cfg.__file__) as f:
+    with open(CENTRAL_CONFIG) as f:
         source = f.read()
     block = source[source.index('# Options:'):source.index('\nCONTROLLER_TYPE =')]
     options = block[:block.index("'custom'") + len("'custom'")]

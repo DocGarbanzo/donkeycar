@@ -37,8 +37,17 @@ class BehaviorPart(object):
         self.one_hot_state_array[self.active_state] = 1.0
         print("In State:", self.states[self.active_state])
 
-    def run(self):
-        return self.active_state, self.states[self.active_state], self.one_hot_state_array
+    def run(self, increment=None):
+        """
+        :param increment: true to go to the next state after this run, so
+                          the state changes on the next run
+        :return: tuple of (state index, state label, one hot state array)
+        """
+        state = (self.active_state, self.states[self.active_state],
+                 self.one_hot_state_array)
+        if increment:
+            self.increment_state()
+        return state
 
     def shutdown(self):
         pass

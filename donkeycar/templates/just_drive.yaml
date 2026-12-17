@@ -1,0 +1,13 @@
+description: >
+  Drives with a constant steering and throttle on a PCA9685 servo board, to
+  check the drive train. Set the values in JUST_DRIVE_STEERING and
+  JUST_DRIVE_THROTTLE.
+values:
+  servo_esc_threaded: false  # the servo and ESC run in the car loop
+parts:
+  - type: transform.Constant
+    name: constant_control
+    arguments:
+      value: [= cfg.JUST_DRIVE_STEERING, = cfg.JUST_DRIVE_THROTTLE]
+    outputs: [steering, throttle]
+  - include: common/pca9685_servo_esc.yaml

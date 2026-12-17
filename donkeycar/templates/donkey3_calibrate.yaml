@@ -1,0 +1,14 @@
+description: >
+  Calibration of the RC remote of the donkey3 car: prints the steering,
+  throttle and wiper channel values of the RC receiver ten times a second,
+  to center the RC pwm signals with the tuning pots of the remote.
+loop:
+  rate_hz: 10
+  max_loop_count: = cfg.MAX_LOOPS
+parts:
+  - include: common/donkey3_rc_receiver.yaml
+  - type: plotter
+    arguments:
+      names: [angle, steering_on, throttle, throttle_on, wiper, wiper_on]
+    inputs: [user/angle, user/angle_on, user/throttle, user/throttle_on,
+             user/wiper, user/wiper_on]

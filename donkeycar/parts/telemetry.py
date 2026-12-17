@@ -182,3 +182,39 @@ class MqttTelemetry(StreamHandler):
         self._on = False
         logger.debug('Stopping MQTT Telemetry')
         time.sleep(.2)
+
+
+class TubTelemetry(MqttTelemetry):
+    """
+    MqttTelemetry that publishes the fields a tub records, as far as they
+    are numbers or text, besides TELEMETRY_DEFAULT_INPUTS.
+
+    It is given the keys of its part inputs, so a car yaml file passes the
+    same anchored list as arguments and as inputs, and it picks the values
+    it publishes from them.
+    """
+
+    def __init__(self, cfg, input_keys, inputs, types):
+        """
+        :param cfg:        the car configuration
+        :param input_keys: the memory keys of the part's inputs, in order
+        :param inputs:     the memory keys the tub records
+        :param types:      the tub types of these keys
+        """
+        super().__init__(cfg)
+        self.input_keys = list(input_keys)
+        self.add_step_inputs(inputs, types)
+        missing = set(self._step_inputs) - set(self.input_keys)
+        if missing:
+            raise ValueError(f'TubTelemetry publishes {sorted(missing)}, '
+                             f'which are not among its inputs')
+
+    def _step_values(self, values):
+        by_key = dict(zip(self.input_keys, values))
+        return [by_key[key] for key in self._step_inputs]
+
+    def run(self, *values):
+        return super().run(*self._step_values(values))
+
+    def run_threaded(self, *values):
+        return super().run_threaded(*self._step_values(values))

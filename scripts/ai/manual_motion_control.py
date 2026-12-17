@@ -9,19 +9,22 @@ import time
 from donkeycar.parts.actuator import PWMThrottle, PWMSteering, PulseController
 from donkeycar.parts.pico import OdometerPico, get_pico, reset_pico
 from donkeycar.parts.pins import pwm_pin_by_id
-from donkeycar.templates.cfg_donkey5 import (
-    ODOMETER_FREQUENCY,
-    ODOMETER_GPIO,
-    ODOMETER_USE_PIO,
-    STEERING_CHANNEL,
-    STEERING_LEFT_PWM,
-    STEERING_RIGHT_PWM,
-    THROTTLE_CHANNEL,
-    THROTTLE_FORWARD_PWM,
-    THROTTLE_REVERSE_PWM,
-    THROTTLE_STOPPED_PWM,
-    TICK_PER_M,
-)
+from donkeycar.config import load_config
+
+# the settings of the car in ~/mycar: the central config with the
+# car's myconfig.py
+CAR_CFG = load_config(car_path='~/mycar')
+ODOMETER_FREQUENCY = CAR_CFG.ODOMETER_FREQUENCY
+ODOMETER_GPIO = CAR_CFG.ODOMETER_GPIO
+ODOMETER_USE_PIO = CAR_CFG.ODOMETER_USE_PIO
+STEERING_CHANNEL = CAR_CFG.STEERING_CHANNEL
+STEERING_LEFT_PWM = CAR_CFG.STEERING_LEFT_PWM
+STEERING_RIGHT_PWM = CAR_CFG.STEERING_RIGHT_PWM
+THROTTLE_CHANNEL = CAR_CFG.THROTTLE_CHANNEL
+THROTTLE_FORWARD_PWM = CAR_CFG.THROTTLE_FORWARD_PWM
+THROTTLE_REVERSE_PWM = CAR_CFG.THROTTLE_REVERSE_PWM
+THROTTLE_STOPPED_PWM = CAR_CFG.THROTTLE_STOPPED_PWM
+TICK_PER_M = CAR_CFG.TICK_PER_M
 
 LOOP_DT = 0.05
 MAX_THR = 0.35

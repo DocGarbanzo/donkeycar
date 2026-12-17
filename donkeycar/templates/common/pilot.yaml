@@ -1,0 +1,39 @@
+description: >
+  With the car option model: declares the resource pilot, the pilot of the
+  value model_type with that model file loaded, and adds the parts that
+  reload it.  A changed model file shows on the status LED at once
+  (modelfile/modified) and is reloaded only while the pilot drives
+  (run_pilot), so user driving is not disturbed.  The including car adds
+  the pilot to its loop with `resource: pilot`, with its inputs and
+  outputs.
+resources:
+  - name: pilot
+    type: pilot
+    enable: opt.model
+    arguments:
+      cfg: = cfg
+      model_type: = val.model_type
+      model_path: = opt.model
+parts:
+  - type: file_watcher.FileWatcher
+    name: model_file_watcher
+    enable: opt.model
+    arguments: {filename: = opt.model, verbose: true}
+    outputs: [modelfile/modified]
+  - type: file_watcher.FileWatcher
+    name: model_reload_watcher
+    enable: opt.model
+    arguments: {filename: = opt.model}
+    outputs: [modelfile/dirty]
+    run_condition: run_pilot
+  - type: transform.DelayedTrigger
+    enable: opt.model
+    arguments: {delay: 100}
+    inputs: [modelfile/dirty]
+    outputs: [modelfile/reload]
+    run_condition: run_pilot
+  - type: pilot_loader.PilotReloader
+    enable: opt.model
+    arguments: {pilot: = res.pilot, model_path: = opt.model}
+    inputs: [modelfile/reload]
+    run_condition: run_pilot
