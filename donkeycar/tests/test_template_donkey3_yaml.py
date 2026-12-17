@@ -285,6 +285,8 @@ def test_bench_crops_like_the_model_was_trained(cfg, signals,
 
 def test_gym_drives_the_simulator_from_the_web_controller(cfg, signals,
                                                           keep_log_level):
+    # a level set here, as the root level other tests leave behind varies
+    keep_log_level.setLevel(logging.WARNING)
     car = build(cfg, 'donkey3_gym.yaml')
     web = part(car, 'LocalWebController')
     web.angle, web.throttle = 0.3, 0.6
@@ -293,7 +295,7 @@ def test_gym_drives_the_simulator_from_the_web_controller(cfg, signals,
     part(car, 'tub_writer').shutdown()
     gym = part(car, 'donkey_gym')
     assert gym.received[1:] == [(0.3, 0.6), (0.3, 0.6)]
-    assert gym.kwargs['conf']['log_level'] == logging.INFO
+    assert gym.kwargs['conf']['log_level'] == logging.WARNING
     assert gym.kwargs['respawn_on_game_over'] is False
     assert len(records) == 3
     # the simulator moves 0.1 m per loop, counted from the first position
