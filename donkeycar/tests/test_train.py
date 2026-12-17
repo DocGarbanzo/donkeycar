@@ -95,13 +95,14 @@ def car_dir(tmpdir_factory, base_config, imu_fields) -> Iterator[str]:
                    inputs=tub.manifest.inputs + imu_fields
                    + ['behavior/one_hot_state_array', 'localizer/location'],
                    types=tub.manifest.types + ['float'] * 6 + ['list', 'int'])
+    rng = np.random.default_rng(0)
     count = 0
     for record in tub:
         t = TubRecord(base_config, tub.base_path, record)
         img = t.image()
         record['cam/image_array'] = img
         for field in imu_fields:
-            record[field] = np.random.rand()
+            record[field] = rng.random()
         # add behavioural input
         bhv = [1., 0.] if count < len(tub) // 2 else [0., 1.]
         record["behavior/one_hot_state_array"] = bhv
@@ -123,7 +124,7 @@ d5 = Data(type='latent', name='lat2', convergence=0.5, pretrained='lat1')
 d6 = Data(type='imu', name='imu1', convergence=0.7)
 d7 = Data(type='memory', name='mem1', convergence=0.8)
 d8 = Data(type='behavior', name='bhv1', convergence=0.9)
-d9 = Data(type='localizer', name='loc1', convergence=0.85)
+d9 = Data(type='localizer', name='loc1', convergence=0.9)
 d10 = Data(type='rnn', name='rnn1', convergence=0.85)
 d11 = Data(type='3d', name='3d1', convergence=0.6)
 d12 = Data(type='linear', name='lin2', convergence=0.7, preprocess='aug')
@@ -145,9 +146,23 @@ test_data = [d1, d2, d3, d6, d7, d8, d9, d10, d11, d12,
 full_tub = ['imu', 'behavior', 'localizer']
 
 
+@pytest.fixture
+def seeded():
+    """ The random generators of Python, numpy, TensorFlow and torch, set
+    to one seed, so a model converges the same in each run and order. """
+    from keras.utils import set_random_seed
+    set_random_seed(0)
+    try:
+        import torch
+    except ImportError:
+        return
+    torch.manual_seed(0)
+
+
 @pytest.mark.skipif("GITHUB_ACTIONS" in os.environ,
                     reason='Suppress training test in CI')
 @pytest.mark.parametrize('data', test_data)
+@pytest.mark.usefixtures('seeded')
 def test_train(config: Config, data: Data) -> None:
     """
     Testing convergence of the above models

@@ -7,89 +7,57 @@ correctly identifies laps based on segment cycle completions.
 
 import pytest
 import numpy as np
-from donkeycar.course_analysis import (
-    PathData,
-    YCrossingLapDetector,
-    MultiLapData,
-    MeanCourseBuilder,
-    CourseSegmenter,
-    HybridSegmentation,
-)
-from donkeycar.course_analysis.segment_assignment import SegmentAssigner
-from donkeycar.web.imupath_data import _find_segment_cycle_indices
+from donkeycar.course_analysis import PathData
+from donkeycar.web.imupath_data import (
+    IMUPathDataBuilder, _find_segment_cycle_indices)
+
+# seeds of the position noise: with seed 3 the first record of a three lap
+# course lies just before the start line, in the last segment, so lap 0 is
+# partial; with seed 0 it starts in segment 0
+SEEDS = [0, 3]
 
 
-def generate_multilap_course(num_laps=3, points_per_lap=100, radius=1.0):
-    """Generate a multi-lap circular course."""
+def generate_multilap_course(num_laps=3, points_per_lap=100, radius=1.0,
+                             seed=0):
+    """Generate a multi-lap circular course with seeded position noise."""
+    rng = np.random.default_rng(seed)
     total_points = num_laps * points_per_lap
     theta = np.linspace(0, num_laps * 2 * np.pi, total_points, endpoint=False)
-    x = radius * np.cos(theta) + np.random.normal(0, 0.01, total_points)
-    y = radius * np.sin(theta) + np.random.normal(0, 0.01, total_points)
+    x = radius * np.cos(theta) + rng.normal(0, 0.01, total_points)
+    y = radius * np.sin(theta) + rng.normal(0, 0.01, total_points)
     heading = theta + np.pi / 2
     velocity = np.ones(total_points) * 2.0
     timestamps = np.arange(total_points) * 0.1
     return PathData(timestamps, x, y, heading, velocity)
 
 
-class MockIMUPathDataBuilder:
-    """
-    Minimal stand-in for IMUPathDataBuilder that exposes only the
-    segment-cycle lap resolver methods under test.
-    """
+def segmented_course(num_laps, seed=0):
+    """ The web UI builder of a generated course, segmented by hybrid. """
+    path_data = generate_multilap_course(num_laps=num_laps, seed=seed)
+    builder = IMUPathDataBuilder(path_data, segment_method='hybrid')
+    assert builder.multilap_data.num_laps > 0, "no laps detected"
+    return builder
 
-    def __init__(self, path_data, segmentation, segment_ids):
-        self.path_data = path_data
-        self.segmentation = segmentation
-        self.segment_ids = segment_ids
 
-    def _count_segment_cycle_laps(self, use_lap_0):
-        """Count laps based on segment cycle completions."""
-        cycle_count = len(_find_segment_cycle_indices(
-            self.segment_ids, self.segmentation.num_segments))
-        if cycle_count <= 0:
-            return None
-        if use_lap_0:
-            return cycle_count
-        if cycle_count == 1:
-            return None
-        return cycle_count - 1
+def course_and_resolver(num_laps, seed=0):
+    """ The builder of a generated course and its resolver with lap 0. """
+    builder = segmented_course(num_laps, seed)
+    return builder, builder._build_segment_cycle_lap_resolver(use_lap_0=True)
 
-    def _build_segment_cycle_lap_resolver(self, use_lap_0):
-        """Build lap resolver based on segment cycles."""
-        cycle_indices = _find_segment_cycle_indices(
-            self.segment_ids, self.segmentation.num_segments)
-        if not cycle_indices:
-            return None
 
-        lap_starts = (
-            [0] + cycle_indices[:-1]
-            if len(cycle_indices) > 1 else [0]
-        )
-        last_complete_lap_end = cycle_indices[-1] - 1
+def cycles_of(builder):
+    return _find_segment_cycle_indices(builder.segment_ids,
+                                       builder.segmentation.num_segments)
 
-        state = {'lap_idx': 0}
 
-        def resolve(record_idx):
-            lap_idx = state['lap_idx']
-            while lap_idx < len(lap_starts):
-                lap_start = lap_starts[lap_idx]
-                lap_end = (
-                    lap_starts[lap_idx + 1] - 1
-                    if lap_idx + 1 < len(lap_starts)
-                    else last_complete_lap_end
-                )
-                if record_idx < lap_start:
-                    return None
-                if lap_start <= record_idx <= lap_end:
-                    state['lap_idx'] = lap_idx
-                    if not use_lap_0 and lap_idx == 0:
-                        return None
-                    return lap_idx
-                lap_idx += 1
-            state['lap_idx'] = lap_idx
-            return None
-
-        return resolve
+def segments_per_lap(builder, resolver):
+    lap_segments = {}
+    for idx, segment in enumerate(builder.segment_ids):
+        lap = resolver(idx)
+        if lap is None:
+            continue
+        lap_segments.setdefault(lap, set()).add(int(segment))
+    return lap_segments
 
 
 class TestSegmentCycleLapResolver:
@@ -97,258 +65,79 @@ class TestSegmentCycleLapResolver:
 
     def test_lap_count_matches_segment_cycles(self):
         """Test lap count equals number of complete segment cycles."""
-        path_data = generate_multilap_course(num_laps=10, points_per_lap=100)
-
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        # Count segment cycles
-        cycle_count = len(_find_segment_cycle_indices(
-            segment_ids, segmentation.num_segments))
-
-        # Test lap resolver
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-
-        lap_count_with_lap0 = mock_builder._count_segment_cycle_laps(
-            use_lap_0=True)
-        lap_count_without_lap0 = mock_builder._count_segment_cycle_laps(
-            use_lap_0=False)
-
-        assert lap_count_with_lap0 == cycle_count
-        if cycle_count > 1:
-            assert lap_count_without_lap0 == cycle_count - 1
-        else:
-            assert lap_count_without_lap0 is None
+        builder = segmented_course(num_laps=10)
+        cycle_count = len(cycles_of(builder))
+        assert cycle_count > 1
+        assert builder._count_segment_cycle_laps(use_lap_0=True) \
+            == cycle_count
+        assert builder._count_segment_cycle_laps(use_lap_0=False) \
+            == cycle_count - 1
 
     def test_lap_resolver_assigns_correct_laps(self):
         """Test lap resolver assigns correct lap numbers to records."""
-        path_data = generate_multilap_course(num_laps=5, points_per_lap=100)
-
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        # Build resolver
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-        resolver = mock_builder._build_segment_cycle_lap_resolver(
-            use_lap_0=True)
-
-        assert resolver is not None
-
-        # Find segment cycle boundaries
-        cycle_indices = _find_segment_cycle_indices(
-            segment_ids, segmentation.num_segments)
-
-        # Test lap assignments at key points
+        builder, resolver = course_and_resolver(5)
+        cycle_indices = cycles_of(builder)
         assert resolver(0) == 0, "First record should be lap 0"
-
-        # Test boundaries
         for lap_idx, cycle_idx in enumerate(cycle_indices[:-1]):
-            # Record just before cycle boundary
-            lap_before = resolver(cycle_idx - 1)
-            # Record at cycle boundary (start of next lap)
-            lap_at = resolver(cycle_idx)
-
-            assert lap_before == lap_idx, (
-                f"Record {cycle_idx-1} should be lap {lap_idx}, got {lap_before}")
-            assert lap_at == lap_idx + 1, (
-                f"Record {cycle_idx} should be lap {lap_idx+1}, got {lap_at}")
+            assert resolver(cycle_idx - 1) == lap_idx
+            assert resolver(cycle_idx) == lap_idx + 1
 
     def test_trailing_partial_lap_excluded(self):
         """Test that trailing partial lap is excluded from resolver."""
-        path_data = generate_multilap_course(num_laps=5, points_per_lap=100)
-
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        # Find last cycle boundary
-        cycle_indices = _find_segment_cycle_indices(
-            segment_ids, segmentation.num_segments)
-
-        if not cycle_indices:
-            pytest.skip("No complete cycles detected")
-
-        last_cycle_idx = cycle_indices[-1]
-
-        # Build resolver
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-        resolver = mock_builder._build_segment_cycle_lap_resolver(
-            use_lap_0=True)
-
-        # Records before last cycle should have lap assignment
-        if last_cycle_idx > 10:
-            for idx in range(max(0, last_cycle_idx - 50), last_cycle_idx):
-                lap = resolver(idx)
-                assert lap is not None, (
-                    f"Record {idx} before last cycle should have lap assignment")
-
-        # Records at and after last cycle should return None (partial lap)
-        for idx in range(last_cycle_idx, min(last_cycle_idx + 50,
-                                             len(segment_ids))):
-            lap = resolver(idx)
-            # These are in the partial lap, should return None
-            if idx >= last_cycle_idx:
-                # Only check if there's significant data after last cycle
-                if len(segment_ids) - last_cycle_idx > 50:
-                    assert lap is None, (
-                        f"Record {idx} (after last complete lap) should return None")
+        builder, resolver = course_and_resolver(5)
+        last_cycle_idx = cycles_of(builder)[-1]
+        assert len(builder.segment_ids) - last_cycle_idx > 50, \
+            "the course has no trailing partial lap to exclude"
+        laps = [resolver(idx) for idx in range(len(builder.segment_ids))]
+        assert None not in laps[:last_cycle_idx]
+        assert set(laps[last_cycle_idx:]) == {None}
 
     def test_use_lap_0_parameter(self):
         """Test use_lap_0 parameter correctly filters lap 0."""
-        path_data = generate_multilap_course(num_laps=5, points_per_lap=100)
-
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-
-        # With lap 0
-        resolver_with_lap0 = mock_builder._build_segment_cycle_lap_resolver(
-            use_lap_0=True)
-
-        # Without lap 0
-        resolver_without_lap0 = mock_builder._build_segment_cycle_lap_resolver(
+        builder = segmented_course(num_laps=5)
+        with_lap0 = builder._build_segment_cycle_lap_resolver(use_lap_0=True)
+        without_lap0 = builder._build_segment_cycle_lap_resolver(
             use_lap_0=False)
+        first_lap_1 = cycles_of(builder)[0]
+        for idx in range(first_lap_1 + 10):
+            lap = with_lap0(idx)
+            expected = None if lap == 0 else lap
+            assert without_lap0(idx) == expected, f"record {idx}"
+        assert with_lap0(first_lap_1) == 1
 
-        # Test first 10 records
-        for idx in range(10):
-            lap_with = resolver_with_lap0(idx)
-            lap_without = resolver_without_lap0(idx)
-
-            if lap_with == 0:
-                assert lap_without is None, (
-                    f"Record {idx}: lap 0 should be filtered when use_lap_0=False")
-            else:
-                assert lap_with == lap_without, (
-                    f"Record {idx}: lap numbers should match for non-lap-0")
-
+    @pytest.mark.parametrize("seed", SEEDS)
     @pytest.mark.parametrize("num_laps", [3, 5, 10, 20])
-    def test_all_complete_laps_have_all_segments(self, num_laps):
-        """Test that resolver-assigned laps have all segments."""
-        path_data = generate_multilap_course(num_laps=num_laps,
-                                            points_per_lap=100)
-
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        if multilap.num_laps == 0:
-            pytest.skip("No laps detected")
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-        resolver = mock_builder._build_segment_cycle_lap_resolver(
-            use_lap_0=True)
-
-        # Collect segments per lap
-        lap_segments = {}
-        for idx in range(len(segment_ids)):
-            lap = resolver(idx)
-            if lap is not None:
-                if lap not in lap_segments:
-                    lap_segments[lap] = set()
-                lap_segments[lap].add(segment_ids[idx])
-
-        # Verify each lap has all segments
-        expected_segments = set(range(segmentation.num_segments))
+    def test_all_complete_laps_have_all_segments(self, num_laps, seed):
+        """
+        Test that each lap after lap 0 has all segments. Lap 0 starts at
+        the first record, in any segment, so it has the segments from
+        there to the last one.
+        """
+        builder, resolver = course_and_resolver(num_laps, seed=seed)
+        lap_segments = segments_per_lap(builder, resolver)
+        num_segments = builder.segmentation.num_segments
+        first_segment = int(builder.segment_ids[0])
+        assert lap_segments.pop(0) == set(range(first_segment, num_segments))
+        assert len(lap_segments) == len(cycles_of(builder)) - 1
         for lap, segments in lap_segments.items():
-            assert segments == expected_segments, (
-                f"Lap {lap} has segments {sorted(segments)}, "
-                f"expected {sorted(expected_segments)}")
+            assert segments == set(range(num_segments)), (
+                f"Lap {lap} has segments {sorted(segments)}")
 
-    def test_resolver_state_management(self):
-        """Test resolver state is properly managed across calls."""
-        path_data = generate_multilap_course(num_laps=5, points_per_lap=100)
+    def test_seeds_cover_a_partial_and_a_complete_lap_0(self):
+        """ The seeds give a course starting in segment 0 and another
+        starting in the last segment, so both kinds of lap 0 are tested. """
+        full, partial = [segmented_course(3, seed) for seed in SEEDS]
+        assert full.segment_ids[0] == 0
+        assert partial.segment_ids[0] == partial.segmentation.num_segments - 1
 
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-        resolver = mock_builder._build_segment_cycle_lap_resolver(
-            use_lap_0=True)
-
-        # Call resolver in order
-        laps_ordered = [resolver(i) for i in range(min(100, len(segment_ids)))]
-
-        # Call resolver out of order (random access)
-        test_indices = [0, 50, 25, 75, 10, 90]
-        for idx in test_indices:
-            if idx < len(segment_ids):
-                lap_random = resolver(idx)
-                lap_ordered = laps_ordered[idx]
-
-                # Note: State management means random access may give wrong
-                # results This tests that the resolver maintains state correctly
-                # In practice, the resolver is called sequentially
-
-        # Sequential calls should be consistent
-        laps_second_pass = [resolver(i) for i in range(
-            min(100, len(segment_ids)))]
-        assert laps_ordered == laps_second_pass, (
-            "Resolver should give consistent results on sequential calls")
+    def test_resolver_moves_forward_only(self):
+        """ The resolver keeps the lap it reached: once it is past the
+        start of lap 1, a record of lap 0 gives no lap. """
+        builder, resolver = course_and_resolver(5)
+        first_lap_1 = cycles_of(builder)[0]
+        assert resolver(0) == 0
+        assert resolver(first_lap_1) == 1
+        assert resolver(0) is None
 
 
 class TestIntegrationWithTubStatistics:
@@ -356,45 +145,14 @@ class TestIntegrationWithTubStatistics:
 
     def test_segment_statistics_use_correct_lap_boundaries(self):
         """
-        Test that segment statistics computed with segment-cycle lap resolver
-        produce correct results.
+        Test that the laps of the segment-cycle lap resolver increment at
+        each cycle boundary.
         """
-        # This test would require a full integration test with TubStatistics
-        # For now, verify the lap resolver produces expected lap assignments
-
-        path_data = generate_multilap_course(num_laps=10, points_per_lap=100)
-
-        detector = YCrossingLapDetector()
-        lap_boundaries = detector.detect_laps(path_data)
-        multilap = MultiLapData(path_data, lap_boundaries)
-
-        if multilap.num_laps == 0:
-            pytest.skip("No laps detected")
-
-        builder = MeanCourseBuilder()
-        mean_course = builder.build(multilap)
-
-        segmenter = CourseSegmenter(HybridSegmentation())
-        segmentation = segmenter.segment(mean_course)
-
-        assigner = SegmentAssigner(segmentation)
-        segment_ids = assigner.assign(path_data.x, path_data.y)
-
-        mock_builder = MockIMUPathDataBuilder(path_data, segmentation,
-                                             segment_ids)
-        resolver = mock_builder._build_segment_cycle_lap_resolver(
-            use_lap_0=True)
-
-        # Find segment cycles
-        cycle_indices = _find_segment_cycle_indices(
-            segment_ids, segmentation.num_segments)
-
-        # Verify lap assignments align with cycle boundaries
-        for cycle_idx in cycle_indices[:-1]:
+        builder, resolver = course_and_resolver(10)
+        # the resolver moves forward only, so it is called in record order
+        for cycle_idx in cycles_of(builder)[:-1]:
             lap_before = resolver(cycle_idx - 1)
-            lap_after = resolver(cycle_idx)
-
-            assert lap_after == lap_before + 1, (
+            assert resolver(cycle_idx) == lap_before + 1, (
                 f"Lap should increment at cycle boundary {cycle_idx}")
 
 
