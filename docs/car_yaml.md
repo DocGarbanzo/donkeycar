@@ -253,4 +253,12 @@ hardware. For every key a part reads it finds the part that wrote the value:
 - else nobody: the input is reported as not written.
 
 Outputs that no part reads are reported as well. The PDF shows the parts in
-loop order with an arrow per link, labelled with the keys.
+loop order, one box per part with the keys it reads and writes, and keys no
+part writes or reads in red at the left. One arrow joins a writer to each of
+its readers: it leaves the writer's box by a straight line to a lane beside
+the widest box, bends along the lane and enters the reader's box by a
+straight line, so it crosses no box. Links read in the same loop are blue
+and run on the right, links read in the next loop are green and run on the
+left, and keys written or read directly in memory are purple, on the right.
+A part that reads its own output has a small loop on its box. Dashed orange
+lines join each resource to the right lane beside each part that uses it.
