@@ -230,7 +230,9 @@ class ColorRGB:
     RED = (1, 0, 0)
     GREEN = (0, 1, 0)
     BLUE = (0, 0, 1)
-    YELLOW = (1, 1, 0)
+    # less green than red: the green of the car's RGB LED outshines its red, so
+    # equal parts look green rather than yellow
+    YELLOW = (1, 0.4, 0)
     ORANGE = (1, 0.1, 0.)
     PURPLE = (0.75, 0, 1)
     WHITE = (1, 1, 1)

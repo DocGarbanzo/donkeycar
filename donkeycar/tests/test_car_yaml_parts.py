@@ -3,7 +3,10 @@ Parts and creators that took over what the Python templates did with
 lambdas, closures and part objects passed to other parts, so a car yaml
 file can wire them through memory.
 """
+import importlib
 import os
+import sys
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest import mock
 
@@ -215,20 +218,37 @@ def test_tub_telemetry_publishes_numbers_and_texts_of_the_record():
                          'user/mode': 'user'}]
 
 
-def test_rgb_led_shows_the_color_it_is_given():
-    import importlib
-    import sys
+@contextmanager
+def led_status_module():
+    """ The led_status module, imported with mocks of the Pi's GPIO
+    modules, which it imports at the top. """
     gpio = mock.MagicMock()
-    rpi = mock.MagicMock(GPIO=gpio)
-    with mock.patch.dict(sys.modules, {'RPi': rpi, 'RPi.GPIO': gpio}):
+    modules = {'RPi': mock.MagicMock(GPIO=gpio), 'RPi.GPIO': gpio,
+               'gpiozero': mock.MagicMock()}
+    with mock.patch.dict(sys.modules, modules):
         sys.modules.pop('donkeycar.parts.led_status', None)
-        led_status = importlib.import_module('donkeycar.parts.led_status')
+        yield importlib.import_module('donkeycar.parts.led_status')
+
+
+def test_rgb_led_shows_the_color_it_is_given():
+    with led_status_module() as led_status:
         led = led_status.RGB_LED(1, 2, 3)
         led.run(-1, (5, 6, 7))
         assert led.rgb == (5, 6, 7)
         assert led.on is True
         led.run(0, None)
         assert led.rgb == (5, 6, 7) and led.on is False
+
+
+@pytest.mark.parametrize('mode, color', [(0, (0, 1, 0)), (1, (1, 0.4, 0))])
+def test_status_led_blinks_the_color_of_the_mode(mode, color):
+    # mode 1 is the yellow of ColorRGB, with less green, as the green of the
+    # car's LED outshines its red
+    with led_status_module() as led_status:
+        part = led_status.LEDStatusPi()
+    part.run_threaded(mode=mode)
+    part.led.blink.assert_called_with(on_color=color, on_time=0.3,
+                                      off_time=0.3, background=True)
 
 
 def test_tub_telemetry_refuses_to_publish_a_key_it_does_not_read():
