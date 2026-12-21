@@ -112,13 +112,13 @@
 
 ## Steps
 
-### 1. [ ] Record the baseline
+### 1. [x] Record the baseline
 
 Goal: a stored record of what every shipped car builds today, to compare
 after each step.
 
 - Files: none in the repository; write into this session's scratchpad.
-- [ ] Write a small script (scratchpad) that, for every
+- [x] Write a small script (scratchpad) that, for every
   `donkeycar/templates/*.yaml`, plans the car for these option sets: the
   defaults; each boolean option flipped alone; all flipped; and each of
   these again with `model='models/pilot_1.tflite'` when the file has a
@@ -126,12 +126,12 @@ after each step.
   `threaded`, `run_condition` and `uses` in loop order, and the
   `CarLoopAnalyzer(plan).report()` text. Use a temporary car folder with an
   empty `myconfig.py` (`dk.load_config(car_path=tmp)`).
-- [ ] Store the result as `plans_before.json`; it should hold 71 plans and
+- [x] Store the result as `plans_before.json`; it should hold 71 plans and
   0 errors (the count of the last run in the earlier session).
 - Verify: the script runs without errors.
 - Runs in: main agent (short).
 
-### 2. [ ] Dotted paths to class methods; part classes of factories
+### 2. [x] Dotted paths to class methods; part classes of factories
 
 Goal: a yaml `type` can name `module.Class.method` (a class method that
 makes the part), so creators can become class methods of their classes.
@@ -139,11 +139,11 @@ makes the part), so creators can become class methods of their classes.
 - Files: `donkeycar/assembly/factory.py`, tests in
   `donkeycar/tests/test_car_builder_gaps.py` or a new
   `donkeycar/tests/test_factory.py`.
-- [ ] Tests first: `resolve_type('controls.behaviors.UserSteering.from_config')`
+- [x] Tests first: `resolve_type('controls.behaviors.UserSteering.from_config')`
   gives the class method; `part_class` of it is `UserSteering` (from the
   bound method's `__self__`); an unknown attribute names the missing
   attribute in its error.
-- [ ] Resolve a dotted path by importing the longest module prefix (first
+- [x] Resolve a dotted path by importing the longest module prefix (first
   under `donkeycar.parts`, then top level) and getting the remaining
   attributes in turn.
 - Verify: new tests pass; the full suite (without `test_train.py`)

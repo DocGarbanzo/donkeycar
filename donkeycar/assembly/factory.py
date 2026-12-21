@@ -3,9 +3,11 @@ The part factory: turns the `type` of a car yaml entry into a callable that
 makes the object.
 
 A type is either the name of a creator registered with `@creator`, or the
-dotted path of a class or function.  A dotted path is looked up in
-donkeycar.parts first, so `camera.PiCamera` and
-`donkeycar.parts.camera.PiCamera` name the same class.
+dotted path of a class, a function or a class method that makes the part,
+like `tub_v2.Tub.images`.  The longest prefix of
+a dotted path that is a module is looked up in donkeycar.parts first, so
+`camera.PiCamera` and `donkeycar.parts.camera.PiCamera` name the same
+class.
 
 Creators are for objects whose construction needs more than keyword
 arguments, for example a pilot that loads its model file.  Every other part
@@ -85,26 +87,52 @@ def resolve_type(type_name: str) -> Callable[..., Any]:
     import donkeycar.assembly.creators  # noqa: F401
     if type_name in CREATORS:
         return CREATORS[type_name]
-    module_name, _, attribute = type_name.rpartition('.')
-    if not module_name:
+    if '.' not in type_name:
         raise ValueError(f"Unknown part type '{type_name}': not a registered "
                          f"creator and not a dotted path")
-    module = _import_module(module_name)
-    if not hasattr(module, attribute):
-        raise ValueError(f"Unknown part type '{type_name}': module "
-                         f"{module.__name__} has no '{attribute}'")
-    return getattr(module, attribute)
+    names = type_name.split('.')
+    module, depth = _import_longest_prefix(names)
+    return _get_attributes(module, names, depth, type_name)
 
 
-def _import_module(module_name: str) -> ModuleType:
-    """ Import a module from donkeycar.parts, or by its full name. """
-    candidates = [f'{PARTS_PACKAGE}.{module_name}', module_name]
-    for candidate in candidates:
+def _get_attributes(module: ModuleType, names: list[str], depth: int,
+                    type_name: str) -> Any:
+    """ Get the names of a dotted path after its module in turn; an error
+    names the path before the missing name. """
+    found: Any = module
+    for i in range(depth, len(names)):
+        if not hasattr(found, names[i]):
+            raise ValueError(f"Unknown part type '{type_name}': "
+                             f"{'.'.join(names[:i])} has no '{names[i]}'")
+        found = getattr(found, names[i])
+    return found
+
+
+def _import_longest_prefix(names: list[str]) -> tuple[ModuleType, int]:
+    """
+    Import the module of the longest prefix of a dotted path that is one,
+    in donkeycar.parts or by its full name, so that the rest of the path
+    names a class, a function or a class method in it.
+
+    :param names: the dotted path split at its dots
+    :return:      the module and the number of names its name takes
+    """
+    for depth in range(len(names) - 1, 0, -1):
+        module = _import_module('.'.join(names[:depth]))
+        if module:
+            return module, depth
+    raise ValueError(f"No module '{names[0]}' in {PARTS_PACKAGE} or as a "
+                     f"top level module")
+
+
+def _import_module(module_name: str) -> ModuleType | None:
+    """ Import a module from donkeycar.parts, or by its full name; None if
+    neither exists. """
+    for candidate in (f'{PARTS_PACKAGE}.{module_name}', module_name):
         module = _try_import(candidate)
         if module:
             return module
-    raise ValueError(f"No module '{module_name}' in {PARTS_PACKAGE} or as a "
-                     f"top level module")
+    return None
 
 
 def _try_import(candidate: str) -> ModuleType | None:
@@ -156,8 +184,10 @@ def make(type_name: str, arguments: dict[str, Any]) -> Any:
 def part_class(type_name: str) -> type | None:
     """
     The class of the objects a type makes, if it can be known without
-    making one; None otherwise.  Used to read class attributes for the loop
-    analyzer, so a type that cannot be imported here gives None.
+    making one: the class itself, or the class of a class method that makes
+    the part, which must return an object of its class; None otherwise.
+    Used to read class attributes for the loop analyzer, so a type that
+    cannot be imported here gives None.
     """
     try:
         made_by = resolve_type(type_name)
@@ -166,4 +196,7 @@ def part_class(type_name: str) -> type | None:
         return None
     if isinstance(made_by, type):
         return made_by
+    maker_of = getattr(made_by, '__self__', None)
+    if isinstance(maker_of, type):
+        return maker_of
     return getattr(made_by, 'makes', None)
