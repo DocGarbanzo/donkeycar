@@ -221,7 +221,17 @@ class PImage(object):
 class OriginOffset(object):
     '''
     Use this to set the car back to the origin without restarting it.
+
+    Every pose of the path_follow car goes through it, so its class method
+    check refuses the retired pose setting GPS_SOURCE = 'mighty' before the
+    car makes any part.
     '''
+    @classmethod
+    def check(cls, cfg):
+        """ Refuse GPS_SOURCE = 'mighty', see
+        mighty.check_pose_settings. """
+        from donkeycar.parts.mighty import check_pose_settings
+        check_pose_settings(cfg)
 
     def __init__(self, debug=False):
         self.debug = debug

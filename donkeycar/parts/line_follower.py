@@ -1,12 +1,12 @@
+import importlib
+import logging
+from typing import Any
+
 import cv2
 import numpy as np
 from simple_pid import PID
-import logging
 
 logger = logging.getLogger(__name__)
-
-#: the default cv controller of the cv_control car
-LINE_FOLLOWER = ("donkeycar.parts.line_follower", "LineFollower")
 
 
 def colour_camera_error(cfg):
@@ -15,12 +15,10 @@ def colour_camera_error(cfg):
 
     LineFollower finds the line by HSV colour (COLOR_THRESHOLD_LOW/HIGH)
     and cannot run on greyscale images, so it needs a colour camera with
-    IMAGE_DEPTH = 3.  A custom CV_CONTROLLER_* may work on greyscale, so it
-    is not checked, nor is the simulator, which gives colour images.
+    IMAGE_DEPTH = 3.  The simulator gives colour images, so it is not
+    checked.
     """
-    controller = (getattr(cfg, "CV_CONTROLLER_MODULE", LINE_FOLLOWER[0]),
-                  getattr(cfg, "CV_CONTROLLER_CLASS", LINE_FOLLOWER[1]))
-    if controller != LINE_FOLLOWER or getattr(cfg, "DONKEY_GYM", False):
+    if getattr(cfg, "DONKEY_GYM", False):
         return None
     reason = ("its autopilot, donkeycar.parts.line_follower.LineFollower, "
               "finds the line by colour (COLOR_THRESHOLD_LOW/HIGH)")
@@ -39,10 +37,34 @@ def colour_camera_error(cfg):
 
 
 def check_colour_camera(cfg):
-    """ Raise ValueError if the cv controller cannot use the camera. """
+    """ Raise ValueError if the line follower cannot use the camera. """
     error = colour_camera_error(cfg)
     if error:
         raise ValueError(error)
+
+
+def cv_controller(cfg: Any, pid: Any, module: str, class_name: str) -> Any:
+    """
+    A computer vision controller that the configuration names, like a
+    custom CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS of the cv_control
+    car: the class `class_name` of module `module`, made as
+    class_name(pid, cfg), the way custom controllers expect it.  The
+    controller must keep the PID controller as its attribute pid, which
+    the PID tuning parts adjust.
+
+    :param cfg:        the car configuration
+    :param pid:        the steering PID controller
+    :param module:     the dotted module name, like CV_CONTROLLER_MODULE
+    :param class_name: the class name, like CV_CONTROLLER_CLASS
+    :return:           the controller
+    """
+    controller_class = getattr(importlib.import_module(module), class_name)
+    controller = controller_class(pid, cfg)
+    if getattr(controller, 'pid', None) is not pid:
+        raise ValueError(f'{module}.{class_name} must keep its PID '
+                         f'controller as the attribute pid, which the PID '
+                         f'tuning behaviors adjust')
+    return controller
 
 
 class LineFollower:
@@ -53,7 +75,16 @@ class LineFollower:
     It does a histogram to find the pixel of maximum yellow. Then is uses that iPxel
     to guid a PID controller which seeks to maintain the max yellow at the same point
     in the image.
+
+    It needs a colour camera: its class method check refuses a monochrome one
+    before the car makes any part.
     '''
+    @classmethod
+    def check(cls, cfg):
+        """ Refuse a camera without colour images, see
+        colour_camera_error. """
+        check_colour_camera(cfg)
+
     def __init__(self, pid, cfg):
         self.overlay_image = cfg.OVERLAY_IMAGE
         self.scan_y = cfg.SCAN_Y   # num pixels from the top to start horiz scan

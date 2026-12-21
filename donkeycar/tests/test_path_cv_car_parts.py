@@ -13,7 +13,7 @@ from simple_pid import PID
 from donkeycar.assembly import factory
 from donkeycar.parts.gps import GpsPlayerControl
 from donkeycar.parts.line_follower import (
-    LineFollower, check_colour_camera, colour_camera_error)
+    LineFollower, check_colour_camera, colour_camera_error, cv_controller)
 from donkeycar.parts.mighty import DriveTelemetryLog, check_pose_settings
 from donkeycar.parts.open_path import LookAheadPilot, PilotStopGate
 from donkeycar.parts.path import (
@@ -177,8 +177,7 @@ def line_follower_config(**settings):
         TARGET_PIXEL=None, TARGET_THRESHOLD=10, CONFIDENCE_THRESHOLD=0.0,
         THROTTLE_INITIAL=0.15, THROTTLE_MAX=0.3, THROTTLE_MIN=0.15,
         THROTTLE_STEP=0.01, CAMERA_TYPE='PICAM', IMAGE_DEPTH=3,
-        CV_CONTROLLER_MODULE='donkeycar.parts.line_follower',
-        CV_CONTROLLER_CLASS='LineFollower', DONKEY_GYM=False)
+        DONKEY_GYM=False)
     values.update(settings)
     return SimpleNamespace(**values)
 
@@ -203,16 +202,26 @@ def test_a_monochrome_camera_is_refused_for_the_line_follower():
     assert colour_camera_error(line_follower_config()) is None
     assert colour_camera_error(line_follower_config(
         IMAGE_DEPTH=1, DONKEY_GYM=True)) is None
-    assert colour_camera_error(line_follower_config(
-        IMAGE_DEPTH=1, CV_CONTROLLER_CLASS='Other')) is None
 
 
-def test_the_cv_controller_creator_makes_the_named_class():
+def test_the_line_follower_class_check_refuses_a_monochrome_camera():
+    LineFollower.check(line_follower_config())
+    with pytest.raises(ValueError, match='"MIGHTY" is a monochrome camera'):
+        LineFollower.check(line_follower_config(CAMERA_TYPE='MIGHTY'))
+
+
+def test_the_origin_offset_class_check_refuses_the_mighty_gps_source():
+    OriginOffset.check(SimpleNamespace(GPS_SOURCE='serial'))
+    with pytest.raises(ValueError, match='HAVE_MIGHTY'):
+        OriginOffset.check(SimpleNamespace(GPS_SOURCE='mighty'))
+
+
+def test_the_cv_controller_makes_the_named_class():
     pid = PID()
     cfg = line_follower_config()
-    made = factory.make('cv_controller', {
-        'cfg': cfg, 'pid': pid, 'module': 'donkeycar.parts.line_follower',
-        'class_name': 'LineFollower'})
+    made = cv_controller(cfg=cfg, pid=pid,
+                         module='donkeycar.parts.line_follower',
+                         class_name='LineFollower')
     assert isinstance(made, LineFollower)
     assert made.pid is pid
 
@@ -223,12 +232,11 @@ class NoPidController:
         pass
 
 
-def test_the_cv_controller_creator_needs_the_pid_kept():
+def test_the_cv_controller_needs_the_pid_kept():
     with pytest.raises(ValueError, match='NoPidController must keep its PID '
                                          'controller as the attribute pid'):
-        factory.make('cv_controller', {
-            'cfg': line_follower_config(), 'pid': PID(),
-            'module': __name__, 'class_name': 'NoPidController'})
+        cv_controller(cfg=line_follower_config(), pid=PID(),
+                      module=__name__, class_name='NoPidController')
 
 
 def test_the_t265_creator_needs_the_odometry_calibration(tmp_path):

@@ -167,9 +167,16 @@ def test_a_failed_camera_start_closes_the_shared_stream(cfg, sdk, built):
 
 def test_the_retired_gps_source_fails_before_any_hardware(cfg, sdk):
     cfg.GPS_SOURCE = 'mighty'
-    with pytest.raises(ValueError, match='HAVE_MIGHTY'):
+    with mock.patch('donkeycar.assembly.builder.Vehicle') as vehicle, \
+            pytest.raises(ValueError) as caught:
         CarBuilder(cfg, PATH_FOLLOW_YAML).build()
+    assert str(caught.value) == (
+        f"{PATH_FOLLOW_YAML}: part origin_offset: "
+        "Mighty now uses HAVE_MIGHTY=True with MIGHTY_URL, "
+        "MIGHTY_START_VIO, MIGHTY_MAX_AGE and MIGHTY_YAW_DEGREES; "
+        "remove GPS_SOURCE='mighty'. HAVE_GPS is only for serial GPS.")
     sdk.MightyClient.assert_not_called()
+    assert not vehicle.return_value.add.called
 
 
 def plan_with_gps(cfg, tmp_path, **settings):

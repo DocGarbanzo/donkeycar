@@ -5,7 +5,6 @@ Each is registered with @creator under the type name the car yaml uses.
 Plan functions, registered with @plan_function, are called by car yaml
 expressions as `fn.<name>` while the plan is made, before any part exists.
 """
-import importlib
 import logging
 import os
 import socket
@@ -195,50 +194,10 @@ def is_listening(host: str, port: int) -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
-@creator('cv_controller')
-def cv_controller(cfg: Any, pid: Any, module: str, class_name: str) -> Any:
-    """
-    The computer vision controller of the cv_control car: the class
-    `class_name` of module `module`, made as class_name(pid, cfg), the way
-    custom controllers expect it.  A controller keeps the PID controller
-    as its attribute pid, which the PID tuning parts adjust.
-
-    :param cfg:        the car configuration
-    :param pid:        the steering PID controller
-    :param module:     the dotted module name, like CV_CONTROLLER_MODULE
-    :param class_name: the class name, like CV_CONTROLLER_CLASS
-    """
-    controller_class = getattr(importlib.import_module(module), class_name)
-    controller = controller_class(pid, cfg)
-    if getattr(controller, 'pid', None) is not pid:
-        raise ValueError(f'{module}.{class_name} must keep its PID '
-                         f'controller as the attribute pid, which the PID '
-                         f'tuning behaviors adjust')
-    return controller
-
-
 @plan_function('donkeycar_log_level')
 def donkeycar_log_level() -> int:
     """ The level of the donkeycar logger, which --verbose sets to DEBUG. """
     return logging.getLogger('donkeycar').getEffectiveLevel()
-
-
-@plan_function('check_colour_camera')
-def check_colour_camera(cfg: Any) -> bool:
-    """ Refuse a camera the cv controller cannot use, before any hardware
-    is made; true otherwise. """
-    from donkeycar.parts.line_follower import check_colour_camera as check
-    check(cfg)
-    return True
-
-
-@plan_function('check_pose_settings')
-def check_pose_settings(cfg: Any) -> bool:
-    """ Refuse the retired GPS_SOURCE = 'mighty' before any hardware is
-    made; true otherwise. """
-    from donkeycar.parts.mighty import check_pose_settings as check
-    check(cfg)
-    return True
 
 
 @creator('t265')

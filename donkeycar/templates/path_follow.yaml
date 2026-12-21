@@ -23,9 +23,6 @@ values:
     else 'imu/quat_identity'"
   pid_p_delta: cfg.PID_P_DELTA
   pid_d_delta: cfg.PID_D_DELTA
-  # refuses the retired GPS_SOURCE = 'mighty' before any hardware is made;
-  # the value itself is not read
-  pose_settings: = fn.check_pose_settings(cfg)
 parts:
   # the Sombrero hat enables its pwm outputs when it is made
   - type: sombrero.Sombrero
@@ -143,7 +140,8 @@ parts:
   # shows the map
   - include: common/user_controller.yaml
   - include: common/driving_behaviors.yaml
-  # the pose relative to the origin, which reset_origin moves to the car
+  # the pose relative to the origin, which reset_origin moves to the car;
+  # its class method check refuses the retired GPS_SOURCE = 'mighty'
   - type: path.OriginOffset
     name: origin_offset
     arguments: {debug: cfg.PATH_DEBUG}

@@ -150,7 +150,7 @@ makes the part), so creators can become class methods of their classes.
   passes.
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
-### 3. [ ] Class checks before any part is made
+### 3. [x] Class checks before any part is made
 
 Goal: replace `fn.check_colour_camera` and `fn.check_pose_settings` by a
 class method `check(cfg)` that the builder calls during `plan()`.
@@ -159,23 +159,23 @@ class method `check(cfg)` that the builder calls during `plan()`.
   type, already `part_class`), `parts/line_follower.py`, `parts/mighty.py`
   or the part class that owns the pose check, `templates/cv_control.yaml`,
   `templates/path_follow.yaml`, tests.
-- [ ] Tests first: a part class with `check(cfg)` that raises makes
+- [x] Tests first: a part class with `check(cfg)` that raises makes
   `plan()` raise with the car file and part name in the message, before
   any part is made; a disabled part's check is not called; the existing
   tests `test_template_cv_control_yaml.py::test_the_mighty_is_refused_before_connecting`
   and `test_path_follow_mighty_yaml.py::test_the_retired_gps_source_fails_before_any_hardware`
   keep passing (adapt only their expected message prefix).
-- [ ] The colour check becomes `LineFollower.check(cfg)` (it only concerns
+- [x] The colour check becomes `LineFollower.check(cfg)` (it only concerns
   the LineFollower class; `colour_camera_error` already looks at
   `CV_CONTROLLER_CLASS`). The cv controller of cv_control is made by
   `line_follower`-module code (step 4), so the check runs for the class
   the config names.
-- [ ] The pose check: put it on a class that is enabled in every
+- [x] The pose check: put it on a class that is enabled in every
   configuration where the old `values` entry ran (it ran always in
   path_follow). Decision rule: if no single part class is enabled in every
   path_follow configuration, put it on `path.CsvThrottlePath` (the path
   part, always enabled) and say so in its docstring.
-- [ ] Remove the `colour_camera` and `pose_settings` values.
+- [x] Remove the `colour_camera` and `pose_settings` values.
 - Verify: tests pass; the plans equal the baseline (step 1).
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 

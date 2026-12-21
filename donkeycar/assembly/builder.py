@@ -55,6 +55,10 @@ Lookups and expressions see these names:
             known before any part is made
     fn      the plan functions registered with factory.plan_function
 
+Before any part is made, the builder calls the class method check(cfg) of
+every enabled part whose class has one; it raises to refuse the
+configuration, for example a monochrome camera for a colour line follower.
+
 A dictionary value with a `type` key is made by the part factory and passed
 as an object, for example a pin inside an actuator.
 
@@ -67,6 +71,7 @@ The items may also be an expression that gives a list:
 
     inputs: [{enable: true, items: "= cfg.KEYS.split(',')"}, cam/image_array]
 """
+import inspect
 import logging
 import os
 import re
@@ -266,6 +271,8 @@ class CarBuilder:
         for entry in entries:
             parts.append(self._plan_part(entry, parts))
         check_uses(parts, self.car_file)
+        for part in parts:
+            self._check_class(part)
         plan = CarPlan(self.car_file, parts,
                        dict(self.spec.get('memory') or {}))
         plan.build_order()
@@ -284,6 +291,19 @@ class CarBuilder:
             threaded=bool(self.resolve(entry.get('threaded', False))),
             run_condition=self.resolve(entry.get('run_condition')),
             uses=parts_used(entry))
+
+    def _check_class(self, part: PartPlan) -> None:
+        """ Call the class method check(cfg) of a part's class, if it has
+        one, so a wrong configuration stops the car before any part is
+        made. """
+        check = class_check(part.entry['type'])
+        if not check:
+            return
+        try:
+            check(self.cfg)
+        except Exception as e:
+            raise ValueError(f'{self.car_file}: part {part.name}: {e}') \
+                from e
 
     def build(self) -> CarAssembly:
         """ Make all parts, each after the parts it uses, and add them to
@@ -348,6 +368,16 @@ def check_uses(parts: list[PartPlan], car_file: str) -> None:
             raise ValueError(f'{car_file}: part {part.name} uses parts that '
                              f'are not in the car, not enabled or not named '
                              f'uniquely: {sorted(unknown)}')
+
+
+def class_check(type_name: str) -> Callable[[Any], None] | None:
+    """ The class method check(cfg) of the class a type makes, or None;
+    an instance method of that name is not called. """
+    made = factory.part_class(type_name)
+    check = getattr(made, 'check', None)
+    if not inspect.ismethod(check) or check.__self__ is not made:
+        return None
+    return check
 
 
 def with_name(part: PartPlan, arguments: dict[str, Any]) -> dict[str, Any]:

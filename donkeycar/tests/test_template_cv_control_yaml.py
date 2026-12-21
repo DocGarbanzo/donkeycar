@@ -65,6 +65,26 @@ def test_the_controller_keys_come_from_the_config(car_dir):
                               'cv/image_array'], 'run_user')
 
 
+PILOT_TYPES = [
+    ({}, 'line_follower.LineFollower'),
+    ({'CV_CONTROLLER_MODULE': 'donkeycar.parts.line_follower',
+      'CV_CONTROLLER_CLASS': 'LineFollower'}, 'line_follower.LineFollower'),
+    ({'CV_CONTROLLER_MODULE': 'donkeycar.parts.line_follower'},
+     'line_follower.LineFollower'),
+    ({'CV_CONTROLLER_MODULE': 'donkeycar.tests.test_mighty_templates',
+      'CV_CONTROLLER_CLASS': 'GreyController'},
+     'line_follower.cv_controller'),
+    ({'CV_CONTROLLER_CLASS': 'Other'}, 'line_follower.cv_controller'),
+]
+
+
+@pytest.mark.parametrize('settings, pilot_type', PILOT_TYPES)
+def test_exactly_one_pilot_is_planned(car_dir, settings, pilot_type):
+    plan = plan_of(car_dir, **settings)
+    pilots = [p.entry['type'] for p in plan.parts if p.name == 'pilot']
+    assert pilots == [pilot_type]
+
+
 def test_the_pid_tuning_steps_are_the_cv_settings(car_dir):
     plan = plan_of(car_dir, CV_PID_P_DELTA=0.0)
     names = [p.name for p in plan.parts]
@@ -169,8 +189,7 @@ def test_the_mighty_is_refused_before_connecting(mighty_car, sdk):
             pytest.raises(ValueError) as caught:
         CarBuilder(mighty_car, CV_CONTROL_YAML).build()
     assert str(caught.value) == (
-        f"{CV_CONTROL_YAML}: cannot evaluate "
-        "'fn.check_colour_camera(cfg)': "
+        f"{CV_CONTROL_YAML}: part pilot: "
         'cv_control cannot start: its autopilot, donkeycar.parts.'
         'line_follower.LineFollower, finds the line by colour '
         '(COLOR_THRESHOLD_LOW/HIGH), but CAMERA_TYPE = "MIGHTY" is a '
