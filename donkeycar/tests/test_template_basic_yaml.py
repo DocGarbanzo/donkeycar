@@ -112,15 +112,16 @@ def test_the_events_get_the_rc_receiver_whatever_the_controller_type(
 @pytest.mark.parametrize('settings, transformed', [
     ({}, False), ({'TRANSFORMATIONS': ['CROP']}, True),
     ({'POST_TRANSFORMATIONS': ['CROP']}, True)])
-def test_the_pilot_sees_the_transformed_image(car_dir, settings,
-                                              transformed):
+def test_the_pilot_transforms_the_camera_image_itself(car_dir, settings,
+                                                      transformed):
+    """ The pilot applies the transformations itself (see test_pilot.py),
+    so the car has no transformation part, whatever the settings. """
     plan = CarBuilder(config(car_dir, **settings), CAR_FILE,
                       {'model': 'pilot.h5'}).plan()
     pilot = next(p for p in plan.parts if p.name == 'pilot')
-    image = 'cam/image_array_trans' if transformed else 'cam/image_array'
-    assert pilot.inputs == [image]
-    assert ('ImageTransformations' in [p.name for p in plan.parts]) \
-        == transformed
+    assert pilot.inputs == ['cam/image_array']
+    assert pilot.entry['type'] == 'pilot_loader.Pilot'
+    assert 'ImageTransformations' not in [p.name for p in plan.parts]
 
 
 def test_the_drivetrain_of_drive_train_type(car_dir):

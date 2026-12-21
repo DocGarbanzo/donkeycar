@@ -9,9 +9,9 @@ options:
   respawn: false        # respawn the car at game over; always with a pilot
   random: false         # random lap percentages instead of the sliders
 values:
-  # the model type also takes the training settings of the model into cfg
-  model_type: = fn.pilot_type(cfg, opt.model, opt.type)
-  lap_pct: = bool(opt.model) and fn.pilot_uses_lap_pct(cfg, val.model_type)
+  # lap percentages for a pilot whose model file name does not contain
+  # 'imu'; the pilot passes them on only if its model reads them
+  lap_pct: "= bool(opt.model) and 'imu' not in opt.model"
 loop:
   rate_hz: cfg.DRIVE_LOOP_HZ
   max_loop_count: cfg.MAX_LOOPS
@@ -51,14 +51,8 @@ parts:
     outputs: [user/angle, user/throttle, user/mode, recording, buttons,
               sliders]
     threaded: true
-  # the pilot and what feeds it: the image transformations the model was
-  # trained with, the IMU for a model whose file name contains 'imu' and
-  # the lap percentages for a model that reads them
-  - type: image_transformations.ImageTransformations
-    enable: opt.model and bool(cfg.TRANSFORMATIONS)
-    arguments: {config: = cfg, transformation: TRANSFORMATIONS}
-    inputs: [cam/image_array]
-    outputs: [cam/image_array_aug]
+  # the pilot and what feeds it: the IMU for a model whose file name
+  # contains 'imu', otherwise the lap percentages
   - type: transform.ImuCombinerNormaliser
     enable: &imu opt.model and 'imu' in opt.model
     arguments: {cfg: = cfg}
@@ -78,21 +72,22 @@ parts:
   # resets the pilot when the simulator reports game over
   - type: keras_2.ModelResetter
     enable: opt.model
-    arguments: {pilot: part.pilot}
+    arguments: {pilot: part.pilot.model}
     inputs: [game_over]
-  # with --model, the model file loaded into a pilot of type model_type
-  - type: pilot
+  # with --model, the pilot of the model file: its type and training
+  # settings from the pilot database, else of type --type
+  - type: pilot_loader.Pilot
     name: pilot
     arguments:
       cfg: = cfg
       model_path: opt.model
-      model_type: val.model_type
+      model_type: opt.type
+      inputs: &pilot_inputs
+        - cam/image_array
+        - {enable: *imu, items: [car/imu]}
+        - {enable: val.lap_pct, items: [lap_pct]}
     enable: opt.model
-    inputs:
-      - "= 'cam/image_array_aug' if cfg.TRANSFORMATIONS
-        else 'cam/image_array'"
-      - {enable: *imu, items: [car/imu]}
-      - {enable: val.lap_pct, items: [lap_pct]}
+    inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
   - type: drive_mode.DriveMode
     inputs: [user/mode, user/angle, user/throttle, pilot/angle,

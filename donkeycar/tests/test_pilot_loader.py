@@ -5,7 +5,6 @@ from unittest import mock
 
 import pytest
 
-from donkeycar.assembly import factory
 from donkeycar.parts.pilot_loader import (
     PilotReloader, check_model_path, load_pilot, reload_pilot)
 
@@ -60,29 +59,3 @@ def test_the_reloader_reloads_only_when_triggered():
     assert pilot.loaded == []
     reloader.run(True)
     assert pilot.loaded == ['pilot.tflite']
-
-
-def test_the_pilot_creator_makes_and_loads_the_pilot():
-    pilot = FakePilot()
-    with mock.patch('donkeycar.utils.get_model_by_type',
-                    return_value=pilot) as get:
-        made = factory.make('pilot', {'cfg': 'cfg', 'model_type': 'linear',
-                                      'model_path': 'p.h5'})
-    get.assert_called_once_with('linear', 'cfg')
-    assert made is pilot and pilot.loaded == ['p.h5']
-
-
-def test_the_pilot_creator_refuses_an_unknown_file_before_making():
-    with mock.patch('donkeycar.utils.get_model_by_type') as get, \
-            pytest.raises(ValueError):
-        factory.make('pilot', {'cfg': None, 'model_type': 'linear',
-                               'model_path': 'p.onnx'})
-    get.assert_not_called()
-
-
-def test_the_pilot_creator_without_a_file_makes_an_untrained_pilot():
-    with mock.patch('donkeycar.utils.get_model_by_type') as get:
-        made = factory.make('pilot', {'cfg': 'cfg', 'model_type': 'linear'})
-    get.assert_called_once_with('linear', 'cfg')
-    assert made is get.return_value
-    made.load.assert_not_called()

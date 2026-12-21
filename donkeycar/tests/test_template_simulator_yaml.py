@@ -183,6 +183,9 @@ class FakePilot:
     def run(self, image):
         return 0.3, 0.4
 
+    def shutdown(self):
+        pass
+
 
 def test_the_pilot_drives_from_the_web_page(car_dir):
     cfg = config(car_dir, USE_JOYSTICK_AS_DEFAULT=False, AI_THROTTLE_MULT=2)
@@ -198,5 +201,8 @@ def test_the_pilot_drives_from_the_web_page(car_dir):
             .build().vehicle
     run_passes(vehicle, [lambda: None] * 2, on_start=autopilot)
     tub_of(vehicle).close()
+    parts = {e['name']: e['part'] for e in vehicle.parts}
+    # the reloader of common/pilot.yaml reloads the model of the pilot
+    assert parts['PilotReloader'].pilot is parts['pilot'].model
     assert gym_of(vehicle).received == [(None, None), (0.3, 0.8)]
     assert vehicle.mem['run_pilot'] is True

@@ -15,8 +15,6 @@ options:
   type: linear          # the model type if the pilot database has none
   record_path: false    # record the IMU path to a CSV file
 values:
-  # the model type also takes the training settings of the model into cfg
-  model_type: = fn.pilot_type(cfg, opt.model, opt.type)
   loop_hz: cfg.DRIVE_LOOP_HZ
   # the camera is on and recording is not switched off
   can_record: = not (opt.no_cam or opt.no_tub)
@@ -76,28 +74,17 @@ parts:
     enable: opt.web
     inputs: [cam/image_array]
     threaded: true
-  # with --model, the pilot and the parts that feed it: the image
-  # transformations the model was trained with, the IMU input for a model
-  # whose file name contains 'imu', otherwise the lap percentages of the web
-  # controller sliders for a model that reads them, and the reloading of the
-  # model when its file changes
-  - type: image_transformations.ImageTransformations
-    enable: opt.model and bool(cfg.TRANSFORMATIONS or cfg.POST_TRANSFORMATIONS)
-    arguments:
-      config: = cfg
-      transformation: TRANSFORMATIONS
-      post_transformation: POST_TRANSFORMATIONS
-    inputs: [cam/image_array]
-    outputs: [cam/image_array]
+  # with --model, the pilot and the parts that feed it: the IMU input for
+  # a model whose file name contains 'imu', otherwise the lap percentages
+  # of the web controller sliders, and the reloading of the model when its
+  # file changes; the pilot passes on only the inputs its model reads
   - type: transform.ImuCombinerNormaliser
     enable: &imu "opt.model and 'imu' in opt.model"
     arguments: {cfg: = cfg}
     inputs: [car/accel, car/gyro]
     outputs: [car/imu]
   - type: web_controller.web.LocalWebController
-    enable: &lap_pct >-
-      opt.model and 'imu' not in opt.model
-      and fn.pilot_uses_lap_pct(cfg, val.model_type)
+    enable: &lap_pct "opt.model and 'imu' not in opt.model"
     arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
     inputs: [cam/image_array, tub/num_records]
     outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
@@ -108,16 +95,19 @@ parts:
     arguments: {lap_pct: cfg.LAP_PCT}
     inputs: [ctr/sliders]
     outputs: [lap_pct]
-  # with --model, the model file loaded into a pilot of type model_type
-  - type: pilot
+  # with --model, the pilot of the model file: its type and training
+  # settings from the pilot database, else of type --type
+  - type: pilot_loader.Pilot
     name: pilot
     arguments:
       cfg: = cfg
       model_path: opt.model
-      model_type: val.model_type
+      model_type: opt.type
+      inputs: &pilot_inputs
+        [cam/image_array, {enable: *imu, items: [car/imu]},
+         {enable: *lap_pct, items: [lap_pct]}]
     enable: opt.model
-    inputs: [cam/image_array, {enable: *imu, items: [car/imu]},
-             {enable: *lap_pct, items: [lap_pct]}]
+    inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
   - type: file_watcher.FileWatcher
     enable: opt.model
@@ -125,7 +115,7 @@ parts:
     outputs: [model/update]
   - type: keras_2.ModelLoader
     enable: opt.model
-    arguments: {keras_pilot: part.pilot, model_path: opt.model}
+    arguments: {keras_pilot: part.pilot.model, model_path: opt.model}
     inputs: [model/update]
     outputs: [model/loaded]
     threaded: true

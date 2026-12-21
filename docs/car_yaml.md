@@ -227,17 +227,17 @@ car yaml file.
 ## Parts talk through memory only
 
 Parts exchange data only through vehicle memory: what a part reads is in its
-`inputs` and `run_condition`, what it writes is in its `outputs`. A part
-can also get another part, or a member of one, as an argument: the plain
-lookup `part.NAME` names the part with that `name`. So a tub wiper gets the
-tub of the tub writer, `part.tub_writer.tub`, and a part that reloads the
-pilot gets the pilot, `part.pilot`. An object that is not a loop part lives
-inside the part that owns it, as a nested object of its arguments, and
-other parts reach it through that part, like the PID controller the PID
-tuning behaviors adjust, `part.pilot.pid`. The loop report and the PDF list
-which parts get which part, so every link that does not go through memory
-is visible. Parts are made in loop order, except that a part is made after
-the parts it gets; they run in loop order.
+`inputs` and `run_condition`, what it writes is in its `outputs`. A part can
+also get another part, or a member of one, as an argument: the plain lookup
+`part.NAME` names the part with that `name`. So a tub wiper gets the tub of the
+tub writer, `part.tub_writer.tub`, and a part that reloads the pilot gets the
+model of the pilot, `part.pilot.model`. An object that is not a loop part lives
+inside the part that owns it, as a nested object of its arguments, and other
+parts reach it through that part, like the PID controller the PID tuning
+behaviors adjust, `part.pilot.pid`. The loop report and the PDF list which
+parts get which part, so every link that does not go through memory is visible.
+Parts are made in loop order, except that a part is made after the parts it
+gets; they run in loop order.
 
 A few parts write into memory directly rather than through outputs, like the
 input controller events. Such a part class declares the key prefixes in its

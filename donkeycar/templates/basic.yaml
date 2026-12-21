@@ -9,15 +9,11 @@ options:
   model: null       # --model PATH: drive with the pilot of this model file
   type: null        # --type TYPE: the model type, default DEFAULT_MODEL_TYPE
 values:
-  model_type: = opt.type or cfg.DEFAULT_MODEL_TYPE
   # USE_RC reads an RC receiver whatever CONTROLLER_TYPE says
   controller_type: "= 'pigpio_rc' if cfg.USE_RC else None"
   rc: cfg.USE_RC
   # USE_RC wins over USE_JOYSTICK_AS_DEFAULT
   physical_controller: = not cfg.USE_RC and cfg.USE_JOYSTICK_AS_DEFAULT
-  # the pilot sees the image crop, mask and the like give, as in training
-  transform: "= bool(opt.model and
-    (cfg.TRANSFORMATIONS or cfg.POST_TRANSFORMATIONS))"
 parts:
   - include: common/simulator.yaml
   - include: common/camera.yaml
@@ -77,25 +73,18 @@ parts:
   - type: drive_mode.PilotCondition
     inputs: [user/mode]
     outputs: [run_pilot]
-  # crop, mask and the like, applied at inference time as in training
-  - type: image_transformations.ImageTransformations
-    enable: val.transform
-    arguments:
-      config: = cfg
-      transformation: TRANSFORMATIONS
-      post_transformation: POST_TRANSFORMATIONS
-    inputs: [cam/image_array]
-    outputs: [cam/image_array_trans]
-  - type: pilot
+  # the pilot of the model file: its type and training settings from the
+  # pilot database, else of type --type or DEFAULT_MODEL_TYPE; it applies
+  # crop, mask and the like of the training itself
+  - type: pilot_loader.Pilot
     name: pilot
     enable: opt.model
     arguments:
       cfg: = cfg
-      model_type: val.model_type
+      model_type: opt.type
       model_path: opt.model
-    inputs:
-      - {enable: val.transform, items: [cam/image_array_trans]}
-      - {enable: not val.transform, items: [cam/image_array]}
+      inputs: &pilot_inputs [cam/image_array]
+    inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
     run_condition: run_pilot
   - type: drive_mode.DriveMode

@@ -5,12 +5,11 @@ driving its loop, from the RC signals to the pwm pulses and the tub.
 """
 import pytest
 
-from donkeycar.assembly import creators, factory  # noqa: F401 registers
 from donkeycar.assembly.builder import load_car_file
 from donkeycar.assembly.drive import parse_options
 from donkeycar.tests.yaml_car_fakes import (  # noqa: F401 keep_log_level
     GYRO, HZ, IMAGE_VALUE, PILOT_ANGLE, PILOT_THROTTLE, POS, RC_CENTER, RC_MAX,
-    RC_MIN, SPEED, VOLTAGE, FakePilot, RcSignals, add_model, build,
+    RC_MIN, SPEED, VOLTAGE, RcSignals, add_model, fake_models, build,
     car_config, fake_hardware, keep_log_level, part, plan, run_loops,
     shut_down, template, unwritten)
 
@@ -19,7 +18,7 @@ from donkeycar.tests.yaml_car_fakes import (  # noqa: F401 keep_log_level
 def signals(monkeypatch):
     rc = RcSignals()
     fake_hardware(monkeypatch, rc)
-    monkeypatch.setitem(factory.CREATORS, 'pilot', FakePilot)
+    fake_models(monkeypatch)
     return rc
 
 
@@ -120,7 +119,7 @@ def test_pilot_of_the_database_steers_with_its_transformations(cfg,
     car = build(cfg, 'donkey5.yaml', model=model)
     run_loops(car, 3)
     pilot = part(car, 'pilot')
-    image, lap_pct = pilot.received[-1]
+    image, lap_pct = pilot.model.received[-1]
     assert pilot.model_type == 'tflite_sq_mem_lap'
     # the crop of the training settings blacks out the top rows
     assert image[:20].max() == 0 and image[20:].min() == IMAGE_VALUE
@@ -147,7 +146,7 @@ def test_rc_channel_3_toggles_pilot_throttle_and_estop(cfg, signals):
     run_loops(car, 1)
     assert mem['user/mode'] == 0
     assert mem['final_throttle'] == -0.75
-    assert part(car, 'pilot').received[-1] == (None,)
+    assert part(car, 'pilot').model.received[-1] == (None,)
 
 
 def test_recording_with_the_pilot_wipes_two_seconds(cfg, signals):
@@ -251,3 +250,41 @@ def test_pulsein_outputs_the_rc_steering(cfg, signals):
     run_loops(car, 1)
     assert part(car, 'PWMSteering').pulse == cfg.STEERING_LEFT_PWM
     assert car.vehicle.mem['car/speed'] == SPEED
+
+
+def test_the_model_loader_reloads_the_model_of_the_pilot(cfg, signals):
+    car = build(cfg, 'donkey5.yaml', model=add_model(cfg))
+    pilot = part(car, 'pilot')
+    shut_down(car)
+    assert part(car, 'ModelLoader').remote_model is pilot.model
+
+
+def test_building_a_car_leaves_the_transformations_of_cfg(cfg, signals):
+    model = add_model(cfg, 'sq_mem_lap', TRANSFORMATIONS=['CROP'],
+                      ROI_CROP_TOP=20)
+    before = (list(cfg.TRANSFORMATIONS), cfg.ROI_CROP_TOP,
+              list(cfg.POST_TRANSFORMATIONS))
+    car = build(cfg, 'donkey5.yaml', model=model)
+    run_loops(car, 1)
+    assert (cfg.TRANSFORMATIONS, cfg.ROI_CROP_TOP,
+            cfg.POST_TRANSFORMATIONS) == before
+    assert before[0] != ['CROP']
+    assert part(car, 'pilot').cfg.TRANSFORMATIONS == ['CROP']
+
+
+@pytest.mark.parametrize('model_type, name, others', [
+    ('linear', 'pilot_1', 0), ('sq_mem_lap', 'pilot_1', 1),
+    ('sq_imu', 'pilot_imu_1', 1)])
+def test_each_pilot_gets_the_inputs_of_its_model(cfg, signals, model_type,
+                                                 name, others):
+    model = add_model(cfg, model_type, name=name)
+    car = build(cfg, 'donkey5.yaml', model=model)
+    run_loops(car, 3)
+    pilot = part(car, 'pilot')
+    received = pilot.model.received[-1]
+    assert len(received) == 1 + others
+    if model_type == 'sq_imu':
+        assert received[1] == car.vehicle.mem['car/imu']
+    if model_type == 'sq_mem_lap':
+        assert received[1] == car.vehicle.mem['lap_pct']
+

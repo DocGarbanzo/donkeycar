@@ -80,16 +80,20 @@ parts:
 
   # the pilot and what reloads it when its model file changes
   - include: common/pilot.yaml
-  - type: pilot
+  # the pilot of the model file: its type and training settings from the
+  # pilot database, else of type model_type
+  - type: pilot_loader.Pilot
     name: pilot
     enable: opt.model
     arguments:
       cfg: = cfg
       model_type: val.model_type
       model_path: opt.model
-    inputs:
-      - cam/image_array
-      - {enable: cfg.TRAIN_BEHAVIORS, items: [behavior/one_hot_state_array]}
+      inputs: &pilot_inputs
+        - cam/image_array
+        - enable: cfg.TRAIN_BEHAVIORS
+          items: [behavior/one_hot_state_array]
+    inputs: *pilot_inputs
     outputs:
       - pilot/angle
       - pilot/throttle

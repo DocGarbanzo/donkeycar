@@ -11,12 +11,12 @@ from unittest import mock
 
 import pytest
 
-from donkeycar.assembly import creators, factory
+from donkeycar.assembly import factory
 from donkeycar.assembly.builder import load_car_file
 from donkeycar.assembly.drive import parse_options
 from donkeycar.tests.yaml_car_fakes import (  # noqa: F401 keep_log_level
     ACCEL, HZ, IMAGE_VALUE, PILOT_ANGLE, PILOT_THROTTLE, RC_CENTER, RC_MAX,
-    RC_MIN, SPEED, FakeOutput, FakePart, FakePilot, RcSignals, add_model,
+    RC_MIN, SPEED, FakeOutput, FakePart, RcSignals, add_model, fake_models,
     build, car_config, fake_hardware, keep_log_level, part, plan, run_loops,
     shut_down, template, unwritten)
 
@@ -51,7 +51,7 @@ def signals(cfg, monkeypatch):
     # the wiper channel is off at its lowest duty cycle, not at the center
     rc = RcSignals({cfg.DATA_WIPER_RC_GPIO: RC_MIN})
     fake_hardware(monkeypatch, rc, {GYM_TYPE: FakeGym})
-    monkeypatch.setitem(factory.CREATORS, 'pilot', FakePilot)
+    fake_models(monkeypatch)
     return rc
 
 
@@ -187,19 +187,15 @@ def test_servo_and_esc_read_the_keys_of_the_car_values(
 @pytest.mark.parametrize('car_file, options', [
     ('donkey3.yaml', {}), ('donkey3_gym.yaml', {}),
     ('donkey3_bench.yaml', {})])
-def test_the_model_type_is_computed_once(cfg, signals, monkeypatch,
-                                         car_file, options):
-    calls = []
-    real = factory.PLAN_FUNCTIONS['pilot_type']
-
-    def counting(*arguments):
-        calls.append(arguments[1:])
-        return real(*arguments)
-    monkeypatch.setitem(factory.PLAN_FUNCTIONS, 'pilot_type', counting)
-    model = add_model(cfg, model_type='sq_mem_lap')
-    build(cfg, car_file, model=model, **options)
-    assert calls == [(model, None if car_file != 'donkey3_gym.yaml'
-                      else 'tflite_linear')]
+def test_the_pilot_takes_its_model_from_the_database(cfg, signals,
+                                                    car_file, options):
+    model = add_model(cfg, model_type='sq_mem_lap', TRANSFORMATIONS=['CROP'])
+    car = build(cfg, car_file, model=model, **options)
+    pilot = part(car, 'pilot')
+    assert pilot.model_type == 'tflite_sq_mem_lap'
+    assert pilot.model.cfg.TRANSFORMATIONS == ['CROP']
+    # the car configuration keeps its own settings
+    assert cfg.TRANSFORMATIONS == []
 
 
 def test_bench_takes_the_model_type_from_the_option(cfg, signals):
@@ -207,8 +203,8 @@ def test_bench_takes_the_model_type_from_the_option(cfg, signals):
     model = os.path.join(cfg.MODELS_PATH, 'other.tflite')
     os.makedirs(cfg.MODELS_PATH, exist_ok=True)
     open(model, 'w').close()
-    car = build(cfg, 'donkey3_bench.yaml', model=model, type='sq_imu')
-    assert part(car, 'pilot').model_type == 'sq_imu'
+    car = build(cfg, 'donkey3_bench.yaml', model=model, type='sq')
+    assert part(car, 'pilot').model_type == 'sq'
 
 
 def test_pilot_drives_by_speed(cfg, signals):
@@ -217,7 +213,7 @@ def test_pilot_drives_by_speed(cfg, signals):
     car = build(cfg, 'donkey3.yaml', model=model)
     run_loops(car, 2)
     mem = car.vehicle.mem
-    assert part(car, 'pilot').received[-1][0][0, 0, 0] == IMAGE_VALUE
+    assert part(car, 'pilot').model.received[-1][0][0, 0, 0] == IMAGE_VALUE
     assert mem['pilot/angle'] == PILOT_ANGLE * cfg.AI_ANGLE_MULT
     # mode 0: the user throttle is a speed that the PID drives to; the car
     # is slower than full speed, so the PID gives throttle
@@ -285,7 +281,7 @@ def test_bench_runs_the_lap_pilot(cfg, signals, keep_log_level):
     run_loops(car, 1)
     pilot = part(car, 'pilot')
     assert pilot.model_type == 'tflite_sq_mem_lap'
-    assert pilot.received[-1][1] == [1.0, 1.0, 1.0]
+    assert pilot.model.received[-1][1] == [1.0, 1.0, 1.0]
     # without --verbose the level stays, so a logging.conf still applies
     assert keep_log_level.level == level
 
@@ -295,7 +291,7 @@ def test_bench_crops_like_the_model_was_trained(cfg, signals,
     model = add_model(cfg, TRANSFORMATIONS=['CROP'], ROI_CROP_TOP=20)
     car = build(cfg, 'donkey3_bench.yaml', model=model)
     run_loops(car, 1)
-    image, = part(car, 'pilot').received[-1]
+    image, = part(car, 'pilot').model.received[-1]
     assert image[:20].max() == 0 and image[20:].min() == IMAGE_VALUE
 
 
@@ -327,10 +323,11 @@ def test_gym_pilot_is_reset_at_game_over(cfg, signals, keep_log_level):
     pilot = part(car, 'pilot')
     gym = part(car, 'donkey_gym')
     assert pilot.model_type == 'tflite_sq_mem_lap'
-    assert pilot.resets == 1
+    assert pilot.model.resets == 1
+    assert part(car, 'ModelResetter').pilot is pilot.model
     assert gym.received[-1] == (PILOT_ANGLE, PILOT_THROTTLE)
     assert gym.kwargs['respawn_on_game_over'] is True
-    lap_pct = pilot.received[-1][1]
+    lap_pct = pilot.model.received[-1][1]
     assert lap_pct[0] == -1 and len(lap_pct) == 3
 
 
@@ -397,31 +394,6 @@ def test_donkey_gym_without_a_loop_rate_skips_the_rate_check(
     monkeypatch.setattr(dgym, 'is_listening', lambda host, port: True)
     dgym.DonkeyGymEnv.at_host(sim_path='remote', host='h', **arguments)
     assert [(m['host'], m['new_sim']) for m in made] == [('h', False)]
-
-
-def test_pilot_creator_loads_the_model(monkeypatch):
-    loaded = []
-
-    class Model:
-        def load(self, path):
-            loaded.append(path)
-    monkeypatch.setattr('donkeycar.utils.get_model_by_type',
-                        lambda model_type, cfg: Model())
-    made = creators.pilot(None, model_type='linear', model_path='m.tflite')
-    assert isinstance(made, Model)
-    assert loaded == ['m.tflite']
-
-
-def test_plan_functions_use_the_pilot_database(cfg):
-    add_model(cfg, model_type='sq_imu', TRANSFORMATIONS=['CROP'])
-    path = os.path.join(cfg.MODELS_PATH, 'pilot_1.tflite')
-    assert cfg.TRANSFORMATIONS != ['CROP']
-    assert creators.pilot_type(cfg, path, 'linear') == 'tflite_sq_imu'
-    # the type lookup takes the training settings of the model into cfg
-    assert cfg.TRANSFORMATIONS == ['CROP']
-    assert creators.pilot_type(cfg, 'other.tflite', 'linear') == 'linear'
-    assert creators.pilot_uses_lap_pct(cfg, 'tflite_sq_mem_lap') is True
-    assert creators.pilot_uses_lap_pct(cfg, 'tflite_linear') is False
 
 
 def test_digital_output_follows_the_sign_of_its_input(monkeypatch):

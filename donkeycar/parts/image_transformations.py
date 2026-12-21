@@ -19,7 +19,8 @@ class ImageTransformations:
         Part that constructs a list of image transformers
         and run them in sequence to produce a transformed image
         """
-        transformations = getattr(config, transformation, [])
+        # a new list: the lists of the config must not change
+        transformations = list(getattr(config, transformation, []))
         if post_transformation:
             transformations += getattr(config, post_transformation, [])
         self.transformations = [image_transformer(name, config) for name in

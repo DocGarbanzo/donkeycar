@@ -93,8 +93,10 @@ parts:
     enable: &imu_pilot opt.model and not cfg.TRAIN_BEHAVIORS and
       not cfg.USE_LIDAR and not cfg.HAVE_ODOM and val.model_type == 'imu'
     inputs: [imu/accel, imu/gyro]
-    outputs: [imu_array]
-  # crop, mask and the like, applied at inference time
+    outputs: [car/imu]
+  # crop, mask and the like of the car config, for the web page's pilot
+  # image (SHOW_PILOT_IMAGE); the pilot applies those of its training
+  # itself
   - type: image_transformations.ImageTransformations
     enable: opt.model
     arguments:
@@ -103,21 +105,26 @@ parts:
       post_transformation: POST_TRANSFORMATIONS
     inputs: [cam/image_array]
     outputs: [cam/image_array_trans]
-  - type: pilot
+  # the pilot of the model file: its type and training settings from the
+  # pilot database, else of type model_type
+  - type: pilot_loader.Pilot
     name: pilot
     enable: opt.model
     arguments:
       cfg: = cfg
       model_type: val.model_type
       model_path: opt.model
-    inputs:
-      - cam/image_array_trans
-      - {enable: cfg.TRAIN_BEHAVIORS, items: [behavior/one_hot_state_array]}
-      - enable: not cfg.TRAIN_BEHAVIORS and cfg.USE_LIDAR
-        items: [lidar/dist_array]
-      - enable: not cfg.TRAIN_BEHAVIORS and not cfg.USE_LIDAR and cfg.HAVE_ODOM
-        items: [enc/speed]
-      - {enable: *imu_pilot, items: [imu_array]}
+      inputs: &pilot_inputs
+        - cam/image_array
+        - enable: cfg.TRAIN_BEHAVIORS
+          items: [behavior/one_hot_state_array]
+        - enable: not cfg.TRAIN_BEHAVIORS and cfg.USE_LIDAR
+          items: [lidar/dist_array]
+        - enable: >-
+            not cfg.TRAIN_BEHAVIORS and not cfg.USE_LIDAR and cfg.HAVE_ODOM
+          items: [enc/speed]
+        - {enable: *imu_pilot, items: [car/imu]}
+    inputs: *pilot_inputs
     outputs:
       - pilot/angle
       - pilot/throttle

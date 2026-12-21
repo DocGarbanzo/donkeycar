@@ -212,20 +212,20 @@ Goal: no registered creator names; every `type` is a dotted path.
   changed `type` strings; full suite passes.
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
-### 5. [ ] The pilot part knows its model and takes the inputs it needs
+### 5. [x] The pilot part knows its model and takes the inputs it needs
 
 Goal: remove `fn.pilot_type` and `fn.pilot_uses_lap_pct`; `cfg` is never
 changed by the pilot database.
 
 - Files: a pilot part class in `donkeycar/parts` (e.g. new
-  `parts/pilot.py` with class `Pilot`), `pipeline/database.py`,
+  `parts/pilot_loader.py` with class `Pilot`), `pipeline/database.py`,
   `parts/pilot_loader.py`, templates donkey3, donkey3_bench, donkey3_gym,
   donkey5, basic, complete, simulator, square, includes `common/pilot.yaml`,
   tests (`test_template_donkey3_yaml.py`, `test_template_donkey5_yaml.py`,
   `test_template_complete_yaml.py`, `test_template_basic_yaml.py`,
   `test_template_simulator_yaml.py`, `test_pilot_loader.py`,
   `test_database.py`).
-- [ ] Tests first, with a real pilot database entry made by the test
+- [x] Tests first, with a real pilot database entry made by the test
   (`donkeycar/tests/yaml_car_fakes.py` has `add_model`):
   - the pilot's model type comes from the database entry, else from the
     `model_type` argument (`linear` default in donkey5);
@@ -237,20 +237,20 @@ changed by the pilot database.
     input list;
   - the model reloaders (`keras_2.ModelLoader`, `PilotReloader`) still
     reload the model of the pilot part (`part.pilot`).
-- [ ] The pilot part takes `cfg`, `model_path`, `model_type` and `inputs`
+- [x] The pilot part takes `cfg`, `model_path`, `model_type` and `inputs`
   (the same list as its loop inputs, given with a yaml anchor like the tub
   writer's) and passes to the model the image and the inputs its model
   reads. It builds the model from a copy of `cfg` with the training
   settings of the database entry; it applies the training transformations
   to its image itself.
-- [ ] Decision rule for the parts that produce `lap_pct` (LocalWebController
+- [x] Decision rule for the parts that produce `lap_pct` (LocalWebController
   and SliderSorter in donkey3, donkey3_bench, donkey5; the `lap_pct`
   value in donkey3_gym): the yaml cannot know the model's inputs before
   the pilot is made, so with a model whose file name does not contain
   `imu` these parts are always enabled. Adopt this; record in the step's
   commit message that donkey5/donkey3 now start the web controller with
   every non-imu pilot.
-- [ ] Decision rule for the image transformations that feed a pilot in the
+- [x] Decision rule for the image transformations that feed a pilot in the
   yaml (the `image_transformations.ImageTransformations` parts of donkey3,
   donkey3_bench and donkey5; in complete the part that writes
   `cam/image_array_trans`): remove
@@ -258,7 +258,7 @@ changed by the pilot database.
   output for a fixed image and model is the same as through the old
   part; if the outputs differ, keep the yaml part, give the pilot the
   transformed image, and write why into the pilot's docstring.
-- [ ] Remove `fn.pilot_type`, `fn.pilot_uses_lap_pct`,
+- [x] Remove `fn.pilot_type`, `fn.pilot_uses_lap_pct`,
   `update_config_from_database` writing into `cfg` (keep a function that
   returns the entry's type and settings without changing `cfg`), and the
   `model_type` values in the templates where nothing else reads them.

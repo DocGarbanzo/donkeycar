@@ -27,13 +27,14 @@ parts:
   - type: drive_mode.PilotCondition
     inputs: [user/mode]
     outputs: [run_pilot]
-  - type: pilot
+  - type: pilot_loader.Pilot
     name: pilot
     arguments:
       model_type: cfg.DEFAULT_MODEL_TYPE
       cfg: = cfg
       model_path: opt.model
-    inputs: [cam/image_array]
+      inputs: &pilot_inputs [cam/image_array]
+    inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
     run_condition: run_pilot
   - type: drive_mode.DriveMode

@@ -23,6 +23,6 @@ parts:
     run_condition: run_pilot
   - type: pilot_loader.PilotReloader
     enable: opt.model
-    arguments: {pilot: part.pilot, model_path: opt.model}
+    arguments: {pilot: part.pilot.model, model_path: opt.model}
     inputs: [modelfile/reload]
     run_condition: run_pilot

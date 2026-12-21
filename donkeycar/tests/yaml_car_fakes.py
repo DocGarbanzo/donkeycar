@@ -33,13 +33,29 @@ HZ = 20
 PILOT_ANGLE, PILOT_THROTTLE = -0.5, 0.4
 
 
-class FakePilot:
-    """ Stands in for the pilot: fixed outputs, keeps what it read. """
-    def __init__(self, cfg: Any, model_path: str,
-                 model_type: str | None = None) -> None:
-        self.model_type = model_type
+class FakeModel:
+    """
+    Stands in for the model of a pilot: fixed outputs, keeps what it read
+    and the configuration it was made with, and reads the inputs that the
+    real model of its type reads.
+    """
+    def __init__(self, real: Any, cfg: Any) -> None:
+        """
+        :param real: the real model of the type, for use_lap_pct() and
+                     use_imu()
+        :param cfg:  the configuration the model was made with
+        """
+        self.lap_pct, self.imu = real.use_lap_pct(), real.use_imu()
+        self.cfg = cfg
         self.received: list[tuple] = []
+        self.loaded: list[str] = []
         self.resets = 0
+
+    def use_lap_pct(self) -> bool:
+        return self.lap_pct
+
+    def use_imu(self) -> bool:
+        return self.imu
 
     def run(self, *inputs: Any) -> tuple[float, float]:
         self.received.append(inputs)
@@ -52,7 +68,18 @@ class FakePilot:
         pass
 
     def load(self, model_path: str) -> None:
+        self.loaded.append(model_path)
+
+    def shutdown(self) -> None:
         pass
+
+
+def fake_models(monkeypatch: Any) -> None:
+    """ Make pilots get a FakeModel instead of the model of their type. """
+    from donkeycar import utils
+    real = utils.get_model_by_type
+    monkeypatch.setattr(utils, 'get_model_by_type', lambda model_type, cfg:
+                        FakeModel(real(model_type, cfg), cfg))
 
 
 def add_model(cfg: Any, model_type: str = 'linear', name: str = 'pilot_1',
