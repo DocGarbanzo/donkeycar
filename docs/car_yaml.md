@@ -137,7 +137,13 @@ parts:                    # the loop, in the order it runs
   is not changed. Its argument `inputs` is the same list as its loop
   inputs (a yaml anchor), with every input it could use; it passes
   `car/imu` to the model only if `model.use_imu()` and `lap_pct` only if
-  `model.use_lap_pct()`.
+  `model.use_lap_pct()`. A car yaml file cannot know the model's inputs
+  before the pilot is made, so donkey3, donkey3_bench, donkey5 and
+  donkey3_gym make `lap_pct` (web controller sliders) with every model
+  whose file name does not contain `imu`, and `car/imu` for those whose
+  name does. The pilot gives its model the same image as the former yaml
+  `ImageTransformations` part, so the cars have no such part in front of
+  the pilot; complete keeps one only for the web page's pilot image.
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
   `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: cfg.PIN}}`.

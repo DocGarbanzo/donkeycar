@@ -315,13 +315,13 @@ docstring.
 - Verify: `test_rc_template_wiring.py`, `test_basic_rc.py` pass.
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
-### 9. [ ] Final verification and docs
+### 9. [x] Final verification and docs
 
-- [ ] `docs/car_yaml.md`: no `fn.`, no creators; describe `type` as a
+- [x] `docs/car_yaml.md`: no `fn.`, no creators; describe `type` as a
   dotted path to a class, class method or function in `donkeycar.parts`,
   the `check(cfg)` hook, the pilot part, `donkey parts`.
-- [ ] Full suite including `test_train.py` passes.
-- [ ] Write the PDFs of donkey5 (`car.yaml`) and complete on the Mac
+- [x] Full suite including `test_train.py` passes.
+- [x] Write the PDFs of donkey5 (`car.yaml`) and complete on the Mac
   (`donkey createcar --path <tmp> --template donkey5`, then `donkey drive
   --template car.yaml --analyze car.pdf` in it) and look at them: boxes,
   arrows and the dashed used-by links as before.
