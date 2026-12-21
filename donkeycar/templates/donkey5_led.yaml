@@ -7,8 +7,13 @@ options:
 loop:
   rate_hz: 40
   max_loop_count: 4000
+resources:
+  # the logger of the donkeycar package: DEBUG with --verbose, else the
+  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
+  - name: donkeycar_logger
+    type: logger.donkeycar_logger
+    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
 parts:
-  - include: common/donkeycar_logger.yaml
   - type: transform.OnOff
     outputs: [mode, lap, wipe]
   - type: led_status.LEDStatusPi

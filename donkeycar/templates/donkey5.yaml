@@ -19,6 +19,12 @@ values:
   # the model type also takes the training settings of the model into cfg
   model_type: = fn.pilot_type(cfg, opt.model, opt.type)
   loop_hz: = cfg.DRIVE_LOOP_HZ
+  # the camera is on and recording is not switched off
+  can_record: = not (opt.no_cam or opt.no_tub)
+  # the tub records, a pilot drive only with RECORD_DURING_AI
+  record: = val.can_record and (not opt.model or cfg.RECORD_DURING_AI)
+  # wipe the last two seconds when the user takes over from a recording pilot
+  pilot_wipe: = val.can_record and opt.model and cfg.RECORD_DURING_AI
 memory:
   # the status LED blinks for user mode until a pilot switches modes
   user/mode: 0
@@ -28,9 +34,7 @@ loop:
 resources:
   - name: tub_writer
     type: tub_v2.TubWriter
-    enable: &record >-
-      not opt.no_cam and (not opt.model or cfg.RECORD_DURING_AI)
-      and not opt.no_tub
+    enable: val.record
     arguments:
       base_path: = cfg.DATA_PATH
       inputs: &tub_inputs
@@ -41,17 +45,54 @@ resources:
       types: [image_array, float, float, float, float, bool, int, float,
               float, float, float, int, vector, vector, vector, vector, float]
       lap_timer: = res.lap_timer
+  # the logger of the donkeycar package: DEBUG with --verbose, else the
+  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
+  - name: donkeycar_logger
+    type: logger.donkeycar_logger
+    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
+  # the lap timer on LAP_TIMER_GPIO; the tub writer stores its lap times
+  - name: lap_timer
+    type: sensor.LapTimer
+    arguments: {gpio: = cfg.LAP_TIMER_GPIO}
+  # with --model, the model file loaded into a pilot of type model_type
+  - name: pilot
+    type: pilot
+    enable: opt.model
+    arguments:
+      cfg: = cfg
+      model_path: = opt.model
+      model_type: = val.model_type
 parts:
-  - include: common/donkeycar_logger.yaml
-  - include: common/picamera.yaml
+  - type: camera.PiCamera
     enable: not opt.no_cam
-  - include: common/donkey5_rc_receiver.yaml
+    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H,
+                image_d: = cfg.IMAGE_DEPTH}
+    outputs: [cam/image_array]
+    threaded: true
+  # the three channels of the RC receiver on the Pico: steering, throttle
+  # and channel 3, each with its value and whether it is on
+  - type: actuator.RCReceiver
+    name: rc_steering
+    arguments: {gpio: = cfg.STEERING_RC_GPIO, name: steering}
+    outputs: [user/angle, user/angle_on]
+  - type: actuator.RCReceiver
+    name: rc_throttle
+    arguments: {gpio: = cfg.THROTTLE_RC_GPIO, name: throttle}
+    outputs: [user/throttle, user/throttle_on]
+  - type: actuator.RCReceiver
+    name: rc_ch3
+    arguments: {min_out: 0, no_action: 0, gpio: = cfg.CH3_RC_GPIO,
+                name: ch3}
+    outputs: [user/wiper, user/wiper_on]
   - type: pico.OdometerPico
     arguments: {tick_per_meter: = cfg.TICK_PER_M, pin_id: = cfg.ODOMETER_GPIO,
                 weight: 0.5, use_pio: = cfg.ODOMETER_USE_PIO,
                 frequency: = cfg.ODOMETER_FREQUENCY}
     outputs: [car/speed, car/inst_speed, car/distance]
-  - include: common/lap_timer.yaml
+  # counts laps and the distance in the lap from car/distance
+  - resource: lap_timer
+    inputs: [car/distance]
+    outputs: [car/lap, car/m_in_lap, car/lap_updated]
   - type: imu.BNO055Ada
     arguments: {record_path: = opt.record_path,
                 correction: = cfg.IMU_PATH_CORRECTION}
@@ -65,22 +106,90 @@ parts:
     enable: opt.web
     inputs: [cam/image_array]
     threaded: true
-  - include: common/donkey_pilot.yaml
+  # with --model, the pilot and the parts that feed it: the image
+  # transformations the model was trained with, the IMU input for a model
+  # whose file name contains 'imu', otherwise the lap percentages of the web
+  # controller sliders for a model that reads them, and the reloading of the
+  # model when its file changes
+  - type: image_transformations.ImageTransformations
+    enable: opt.model and bool(cfg.TRANSFORMATIONS or cfg.POST_TRANSFORMATIONS)
+    arguments:
+      config: = cfg
+      transformation: TRANSFORMATIONS
+      post_transformation: POST_TRANSFORMATIONS
+    inputs: [cam/image_array]
+    outputs: [cam/image_array]
+  - type: transform.ImuCombinerNormaliser
+    enable: &imu "opt.model and 'imu' in opt.model"
+    arguments: {cfg: = cfg}
+    inputs: [car/accel, car/gyro]
+    outputs: [car/imu]
+  - type: web_controller.web.LocalWebController
+    enable: &lap_pct >-
+      opt.model and 'imu' not in opt.model
+      and fn.pilot_uses_lap_pct(cfg, val.model_type)
+    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
+              ctr/recording, ctr/buttons, ctr/sliders]
+    threaded: true
+  - type: transform.SliderSorter
+    enable: *lap_pct
+    arguments: {lap_pct: = cfg.LAP_PCT}
+    inputs: [ctr/sliders]
+    outputs: [lap_pct]
+  - resource: pilot
     enable: opt.model
+    inputs: [cam/image_array, {enable: *imu, items: [car/imu]},
+             {enable: *lap_pct, items: [lap_pct]}]
+    outputs: [pilot/angle, pilot/throttle]
+  - type: file_watcher.FileWatcher
+    enable: opt.model
+    arguments: {filename: = opt.model}
+    outputs: [model/update]
+  - type: keras_2.ModelLoader
+    enable: opt.model
+    arguments: {keras_pilot: = res.pilot, model_path: = opt.model}
+    inputs: [model/update]
+    outputs: [model/loaded]
+    threaded: true
   # RC channel 3 changes: with a pilot a latching switch toggles the mode
   # between pilot steering with user throttle (0) and pilot driving (1);
   # without one, while recording, it wipes the last second
   - type: transform.ChangeDetector
-    enable: opt.model or not (opt.no_cam or opt.no_tub)
+    enable: opt.model or val.can_record
     inputs: [user/wiper_on]
     outputs: [user/wiper_changed]
   - type: transform.LatchedModeToggle
     enable: opt.model
     inputs: [user/wiper_changed]
     outputs: [user/mode]
-  - include: common/donkey_control_switch.yaml
-  - include: common/donkey_speed_pid.yaml
+  # who gives the throttle, which the speed control or the estop read: with
+  # a pilot the ControlSwitch chooses by user/mode between user and pilot
+  # throttle and scales the pilot steering; without one the user throttle
+  - type: transform.ControlSwitch
+    enable: opt.model
+    arguments: {cfg: = cfg}
+    inputs: [user/mode, user/throttle, pilot/throttle, pilot/angle]
+    outputs: [pilot/angle, throttle]
+  - type: pipe.Pipe
+    enable: not opt.model
+    inputs: [user/throttle]
+    outputs: [throttle]
+  # with --pid, speed control: the throttle is rescaled to a speed and a PID
+  # controller turns it into the throttle that reaches that speed, measured
+  # by the odometer
+  - type: transform.SpeedRescaler
     enable: opt.pid
+    arguments: {cfg: = cfg}
+    inputs: [throttle]
+    outputs: [speed]
+  - type: transform.SimplePidController
+    enable: opt.pid
+    arguments: {p: = cfg.SPEED_PID_P, i: = cfg.SPEED_PID_I,
+                d: = cfg.SPEED_PID_D}
+    inputs: [speed, car/inst_speed, user/estop]
+    outputs: [pid/throttle]
   - type: actuator.PWMSteering
     arguments:
       controller:
@@ -110,17 +219,28 @@ parts:
     inputs: [final_throttle]
     threaded: true
   - resource: tub_writer
-    enable: *record
+    enable: val.record
     inputs: *tub_inputs
     outputs: [tub/num_records]
   # without a pilot, a change of RC channel 3 wipes the last second
   - type: tub_v2.TubWiper
-    enable: not opt.no_cam and not opt.model and not opt.no_tub
+    enable: val.can_record and not opt.model
     arguments: {tub: = res.tub_writer.tub, min_loops: 1,
                 num_records: = val.loop_hz}
     inputs: [user/wiper_changed]
     outputs: [user/wiper_triggered]
-  - include: common/donkey_pilot_wipe.yaml
+  # recording while the pilot drives (RECORD_DURING_AI): switching back to
+  # user mode by RC channel 3 wipes the last two seconds, where the pilot
+  # made a mistake
+  - type: transform.Combiner
+    enable: val.pilot_wipe
+    inputs: [user/wiper_on, user/mode]
+    outputs: [user/clean]
+  - type: tub_v2.TubWiper
+    enable: val.pilot_wipe
+    arguments: {tub: = res.tub_writer.tub, num_records: = 2 * val.loop_hz}
+    inputs: [user/clean]
+    outputs: [user/wiper_triggered]
   # full brake for one second stops the car
   - type: actuator.ThrottleOffSwitch
     arguments: {min_loops: = val.loop_hz}

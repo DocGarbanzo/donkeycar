@@ -140,9 +140,11 @@ the model type (default `localizer` with `TRAIN_LOCALIZER`, `behavior` with
 controller, `--camera single|stereo`, and `--meta 'key:value,key:value'`
 adds comma separated tub metadata to `METADATA`.
 
-Groups of parts that several car yaml files use are in
-`donkeycar/templates/common`. Each file's `description` says what it adds,
-which resources it declares or expects and which car options it reads:
+Groups of parts that several generic car yaml files (`basic`,
+`complete`, `simulator`, `cv_control`, `path_follow`, `calibrate`,
+`just_drive`) use are in `donkeycar/templates/common`. Each file's
+`description` says what it adds, which resources it declares or expects
+and which car options it reads:
 
 | Include | What it adds |
 |---|---|
@@ -158,7 +160,6 @@ which resources it declares or expects and which car options it reads:
 | `driving_behaviors.yaml` | the parts the controller's behaviors drive, including `stop_vehicle.yaml` |
 | `drivetrain.yaml` | the drivetrain of `DRIVE_TRAIN_TYPE` (`drivetrain_types.yaml`) |
 | `pwm_servo_esc.yaml`, `pca9685_servo_esc.yaml` | a steering servo and an ESC on PWM pins (`PWM_STEERING_THROTTLE`, and the servo of `SERVO_HBRIDGE_*`) or on a PCA9685 board (`I2C_SERVO`), as the resources `steering` and `throttle`, so the calibration can set their pulses; they read the keys of the car values `steering_key` and `throttle_key` (default `steering`, `throttle`) and run threaded unless the car value `servo_esc_threaded` is false |
-| `donkeycar_logger.yaml` | the resource `donkeycar_logger`, set to DEBUG with the car option `verbose`, else left at its level |
 | `status_led.yaml` | the status LED, with `HAVE_RGB_LED`; expects the value `model_type` |
 | `pilot.yaml` | with option `model`, the resource `pilot` and the parts that reload it when its file changes; expects the value `model_type` |
 | `publish_camera.yaml` | the camera image as JPEG over TCP, with `PUB_CAMERA_IMAGES` |
@@ -204,17 +205,9 @@ calibrates with `donkey drive --template calibrate.yaml`.
 - donkey3: `donkey3.yaml`, `donkey3_calibrate.yaml`, `donkey3_stream.yaml`,
   `donkey3_led.yaml`, `donkey3_gym.yaml`, `donkey3_bench.yaml`
 
-The donkey3 and donkey5 cars share these includes of `common`:
-`donkey_pilot.yaml` (the pilot, its inputs and its reloading), which
-includes `donkey_pilot_model.yaml` (the resource `pilot` of the car value
-`model_type`) and `donkey_image_transformations.yaml` (the trained
-transformations, in place); `donkey_speed_pid.yaml` (driving by speed),
-`donkey_control_switch.yaml` (user or pilot throttle),
-`donkey_pilot_wipe.yaml` (wiping when the user takes over from a
-recording pilot; reads the car value `loop_hz`), `picamera.yaml`,
-`lap_timer.yaml`, `donkey3_odometer.yaml`, `donkey3_rc_receiver.yaml`,
-`donkey5_rc_receiver.yaml` and `donkeycar_logger.yaml`. Their option
-`--verbose` sets the donkeycar logger to DEBUG.
+The donkey3 and donkey5 files use no includes: each file holds the full
+car, so it can be read on its own. Those with the option `--verbose` set
+the donkeycar logger to DEBUG with it.
 
 The template `arduino_drive` was removed: the Arduino classes it drove are
 no longer in `actuator.py`. The Python car templates (`<name>.py` with

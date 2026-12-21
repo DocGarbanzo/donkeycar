@@ -36,9 +36,20 @@ resources:
               {enable: cfg.SIM_RECORD_VELOCITY, items: [vector]},
               {enable: cfg.SIM_RECORD_LIDAR, items: [nparray]}]
       lap_timer: = res.lap_timer
+  # the logger of the donkeycar package: DEBUG with --verbose, else the
+  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
+  - name: donkeycar_logger
+    type: logger.donkeycar_logger
+    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
+  # with --model, the model file loaded into a pilot of type model_type
+  - name: pilot
+    type: pilot
+    enable: opt.model
+    arguments:
+      cfg: = cfg
+      model_path: = opt.model
+      model_type: = val.model_type
 parts:
-  - include: common/donkeycar_logger.yaml
-  - include: common/donkey_pilot_model.yaml
   - type: donkey_gym
     arguments:
       loop_hz: = cfg.DRIVE_LOOP_HZ

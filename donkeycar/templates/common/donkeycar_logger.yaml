@@ -1,8 +1,0 @@
-description: >
-  The resource donkeycar_logger, the logger of the donkeycar package: set
-  to DEBUG with the car option verbose, else left at its level, which the
-  DONKEY_LOG_LEVEL environment variable or the car's logging.conf sets.
-resources:
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if getattr(opt, 'verbose', False) else None"}

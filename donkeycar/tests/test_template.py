@@ -7,6 +7,8 @@ import glob
 import os
 import re
 
+import yaml
+
 import donkeycar as dk
 from donkeycar.assembly.drive import drive
 from donkeycar.config import CENTRAL_CONFIG, TEMPLATES_PATH
@@ -109,6 +111,20 @@ def test_central_config_has_every_setting_a_yaml_reads(tmp_path):
             used = set(re.findall(r'\bcfg\.([A-Z][A-Z0-9_]*)', f.read()))
         missing = sorted(used - set(central))
         assert not missing, f'{os.path.basename(path)} reads {missing}'
+
+
+def includes_of(path):
+    """ The include entries of the parts of a car yaml file. """
+    with open(path) as f:
+        return [e for e in yaml.safe_load(f)['parts'] if 'include' in e]
+
+
+def test_donkey3_and_donkey5_files_hold_the_full_car():
+    # each donkey3 and donkey5 file is read on its own, without includes
+    paths = glob.glob(os.path.join(TEMPLATES_PATH, 'donkey[35]*.yaml'))
+    assert len(paths) == 12
+    found = {os.path.basename(p): includes_of(p) for p in paths}
+    assert not any(found.values()), found
 
 
 def test_the_check_finds_the_yaml_files():
