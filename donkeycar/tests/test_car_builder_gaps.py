@@ -89,32 +89,34 @@ def test_analyzer_report_text(cfg, car_dir):
     plan = plan_of(cfg, car_dir, f"""
         memory:
           start: 1
-        resources:
-          - name: shared
-            type: {THIS}.Adder
         parts:
           - type: {THIS}.Adder
             name: first
             inputs: [start, late]
             outputs: [early]
-          - resource: shared
+          - type: {THIS}.Adder
+            name: shared
             inputs: [early, missing]
             outputs: [late, unused]
+          - type: {THIS}.Holder
+            name: user
+            arguments: {{item: = part.shared}}
         """)
     expected = '\n'.join([
-        f'Car loop of {plan.car_file}: 2 parts',
+        f'Car loop of {plan.car_file}: 3 parts',
         '  0 first',
         '      <- start from initial memory (initial memory)',
         '      <- late from shared (previous loop)',
         '  1 shared',
         '      <- early from first (same loop)',
         '      <- missing from not written (not written)',
+        '  2 user',
         'Inputs that no part writes:',
         '    shared: missing',
         'Outputs that no part reads:',
         '    shared: unused',
-        'Resources and the parts that use them:',
-        '    shared: shared'])
+        'Parts that other parts get as an argument:',
+        '    shared: user'])
     assert CarLoopAnalyzer(plan).report() == expected
 
 
@@ -132,7 +134,7 @@ def test_analyzer_report_of_a_clean_car_says_none(cfg, car_dir):
     assert lines[-6:] == ['Inputs that no part writes:', '    none',
                           'Outputs that no part reads:',
                           '    second: x',
-                          'Resources and the parts that use them:',
+                          'Parts that other parts get as an argument:',
                           '    none']
 
 
@@ -173,52 +175,78 @@ def test_parts_of_the_same_type_get_unique_names(cfg, car_dir):
     assert [p.name for p in plan.parts] == ['Adder', 'Adder#1', 'Adder#2']
 
 
-def test_resource_errors(cfg, car_dir):
-    undeclared = error_of(cfg, car_dir, f"""
-        parts:
-          - resource: nope
-        """)
-    assert 'not declared or not enabled' in undeclared
-    assert "['nope']" in undeclared
-    in_arguments = error_of(cfg, car_dir, f"""
+USES_ERROR = 'uses parts that are not in the car, not enabled or not named'
+
+
+def test_a_part_using_an_unknown_part_is_an_error(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
         parts:
           - type: {THIS}.Holder
-            arguments: {{item: = res.nope}}
+            name: user
+            arguments: {{item: = part.nope}}
         """)
-    assert "['nope']" in in_arguments
-    disabled = error_of(cfg, car_dir, f"""
-        resources:
-          - name: pid
-            type: {THIS}.Adder
+    assert f"part user {USES_ERROR} uniquely: ['nope']" in message
+
+
+def test_a_part_using_a_disabled_part_is_an_error(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: pid
             enable: false
-        parts:
-          - resource: pid
+          - type: {THIS}.Holder
+            name: user
+            arguments: {{item: = part.pid}}
         """)
-    assert "['pid']" in disabled
-    twice = error_of(cfg, car_dir, f"""
-        resources:
-          - name: pid
-            type: {THIS}.Adder
-          - name: pid
-            type: {THIS}.Adder
-        """)
-    assert 'resources declared twice' in twice and "['pid']" in twice
-    both = error_of(cfg, car_dir, f"""
-        resources:
-          - name: pid
-            type: {THIS}.Adder
-        parts:
-          - resource: pid
-            arguments: {{offset: 1}}
-        """)
-    assert "part from resource 'pid' takes no arguments" in both
+    assert f"part user {USES_ERROR} uniquely: ['pid']" in message
 
 
-@pytest.mark.parametrize('entry', ['name: x', 'type: a.B\n    resource: r'])
-def test_a_part_needs_exactly_one_of_type_and_resource(cfg, car_dir, entry):
-    message = error_of(cfg, car_dir, f'resources:\n  - {{name: r, type: a.B}}'
-                                     f'\nparts:\n  - {entry}\n')
-    assert "needs exactly one of 'type' or 'resource'" in message
+def test_a_part_using_a_part_name_given_twice_is_an_error(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: pid
+          - type: {THIS}.Adder
+            name: pid
+          - type: {THIS}.Holder
+            name: user
+            arguments: {{item: = part.pid}}
+        """)
+    assert f"part user {USES_ERROR} uniquely: ['pid']" in message
+
+
+def test_a_part_using_a_name_an_unnamed_part_took_first_is_an_error(
+        cfg, car_dir):
+    # the unnamed Adder is called pid in the loop, the named one pid#1, so
+    # part.pid would get the wrong part
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.pid
+          - type: {THIS}.Adder
+            name: pid
+          - type: {THIS}.Holder
+            name: user
+            arguments: {{item: part.pid}}
+        """)
+    assert f"part user {USES_ERROR} uniquely: ['pid']" in message
+
+
+@pytest.mark.parametrize('entry, expected', [
+    ('name: x', "a part needs a 'type'"),
+    ('resource: r', "unknown keys ['resource']")])
+def test_a_part_needs_a_type_and_has_no_resource(cfg, car_dir, entry,
+                                                 expected):
+    message = error_of(cfg, car_dir, f'parts:\n  - {entry}\n')
+    assert expected in message
+
+
+def test_a_car_file_has_no_resources_block(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        resources:
+          - name: r
+            type: {THIS}.Adder
+        """)
+    assert "unknown keys ['resources']" in message
 
 
 @pytest.mark.parametrize('item', ['{enable: true}', '{items: [a]}',
@@ -345,27 +373,86 @@ def test_unknown_loop_keys_are_errors(cfg, car_dir):
         CarBuilder(cfg, car).loop_settings()
 
 
-def test_resource_made_once_for_all_users(cfg, car_dir):
+def test_a_part_is_made_once_for_all_users(cfg, car_dir):
     car = write(car_dir / 'car.yaml', f"""
-        resources:
-          - name: shared
-            type: {THIS}.Adder
-            arguments: {{offset: 4}}
         parts:
+          - type: {THIS}.Adder
+            name: shared
+            arguments: {{offset: 4}}
+            inputs: [x, y]
+            outputs: [sum]
           - type: {THIS}.Holder
             name: a
-            arguments: {{item: = res.shared}}
+            arguments: {{item: = part.shared}}
             outputs: [one]
           - type: {THIS}.Holder
             name: b
-            arguments: {{item: = res.shared}}
+            arguments: {{item: = part.shared}}
             outputs: [two]
         """)
     assembly = CarBuilder(cfg, car).build()
     assembly.vehicle.update_parts()
     mem = assembly.vehicle.mem
-    assert mem['one'] is mem['two']
-    assert assembly.plan.resource_users() == {'shared': ['a', 'b']}
+    shared = assembly.vehicle.parts[0]['part']
+    assert mem['one'] is shared
+    assert mem['two'] is shared
+    assert shared.offset == 4
+    assert assembly.plan.part_users() == {'shared': ['a', 'b']}
+
+
+def test_a_member_of_a_part_is_a_plain_lookup(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Holder
+            name: user
+            arguments: {{item: part.shared.offset}}
+            outputs: [seen]
+          - type: {THIS}.Adder
+            name: shared
+            arguments: {{offset: 4}}
+            inputs: [x, y]
+            outputs: [sum]
+        """)
+    assembly = CarBuilder(cfg, car).build()
+    assembly.vehicle.update_parts()
+    assert assembly.vehicle.mem['seen'] == 4
+    assert assembly.plan.part_users() == {'shared': ['user']}
+
+
+def test_plain_lookups_resolve_and_other_text_stays_text(cfg, car_dir):
+    car = write(car_dir / 'car.yaml', f"""
+        options:
+          size: 5
+        parts:
+          - type: {THIS}.Holder
+            name: cfg_lookup
+            arguments: {{item: cfg.DRIVE_LOOP_HZ}}
+            outputs: [from_cfg]
+          - type: {THIS}.Holder
+            name: opt_lookup
+            arguments: {{item: opt.size}}
+            outputs: [from_opt]
+          - type: {THIS}.Holder
+            name: memory_lookup
+            arguments: {{item: memory.d}}
+            outputs: [from_memory]
+          - type: {THIS}.Holder
+            name: text
+            arguments: {{item: cfg is a word}}
+            outputs: [plain_text]
+          - type: {THIS}.Holder
+            name: dotted_text
+            arguments: {{item: config.py}}
+            outputs: [dotted]
+        """)
+    assembly = CarBuilder(cfg, car).build()
+    assembly.vehicle.update_parts()
+    mem = assembly.vehicle.mem
+    assert mem['from_cfg'] == 50
+    assert mem['from_opt'] == 5
+    assert mem['from_memory'] is mem.d
+    assert mem['plain_text'] == 'cfg is a word'
+    assert mem['dotted'] == 'config.py'
 
 
 @pytest.mark.parametrize('text, expected', [
@@ -407,12 +494,12 @@ def test_options_with_other_defaults_take_values(car_dir):
         """)
     assert parse_options(car, []) == {
         'model': None, 'rate': 1.5, 'count': 2, 'name': 'abc',
-        'enabled': True}
+        'enabled': True, 'verbose': False}
     args = ['--model', 'm.tflite', '--rate', '2.25', '--count', '9',
             '--name', 'x', '--enabled', 'off']
     assert parse_options(car, args) == {'model': 'm.tflite', 'rate': 2.25,
                                         'count': 9, 'name': 'x',
-                                        'enabled': False}
+                                        'enabled': False, 'verbose': False}
     with pytest.raises(SystemExit):
         parse_options(car, ['--count', 'many'])
 

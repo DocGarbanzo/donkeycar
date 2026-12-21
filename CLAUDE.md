@@ -191,7 +191,8 @@ def test_segment_assignment_with_2_lap_mean_course():
 - `donkey drive --template car.yaml [car options]` - Run the car of a car
   yaml file in its folder (e.g. `--model <model_path>`); `--help` lists the
   car options, `--analyze [file.pdf]` prints the car loop analysis and
-  writes the loop graph instead of driving, `--myconfig FILE` reads another
+  writes the loop graph instead of driving, `--verbose` sets the donkeycar
+  logger to DEBUG, `--myconfig FILE` reads another
   personal config
 - `donkey drive --template calibrate.yaml` - Run another command of the car
 - `donkey update [--template <name>]` - In a car folder: move the settings of
@@ -294,7 +295,7 @@ car.add(part, inputs=['input'], outputs=['output'], threaded=True)
   templates, `cfg_*.py` files or `manage.py` any more
 - The central config `donkeycar/templates/config.py` holds the defaults of
   all settings of all templates; a car folder has only `myconfig.py` with
-  the settings that differ. Car yaml files read settings as `= cfg.NAME`; a
+  the settings that differ. Car yaml files read settings as `cfg.NAME`; a
   new setting is added to the central config, never as a literal in yaml
 - A test checks that every `cfg.NAME` a yaml file reads is in the central
   config

@@ -3,9 +3,11 @@ Build a donkey car from a car yaml file.
 
 A car yaml file lists the parts of the vehicle loop in the order they run.
 Parts exchange data only through vehicle memory, by their `inputs`,
-`outputs` and `run_condition` keys.  Objects that are not parts but that
-several parts use, such as a PID controller or a tub, are `resources`: the
-yaml declares them once by name and parts receive them as arguments.
+`outputs` and `run_condition` keys.  A part can also get another part, or a
+member of one, as an argument: `part.NAME` names the part with that
+`name`, for example the tub writer whose tub a tub wiper cleans.  Parts are
+made in an order where every part comes after the parts its arguments
+name; they run in the order of the yaml.
 
     description: what this car does
     options:                  # command line options of `donkey drive`
@@ -16,36 +18,39 @@ yaml declares them once by name and parts receive them as arguments.
     memory:                   # values in memory before the first loop
       user/mode: user
     loop:                     # arguments of Vehicle.start()
-      rate_hz: = cfg.DRIVE_LOOP_HZ
-      max_loop_count: = cfg.MAX_LOOPS
-    resources:
-      - name: pid
-        type: transform.PIDController
-        arguments: {p: = cfg.PID_P}
+      rate_hz: cfg.DRIVE_LOOP_HZ
+      max_loop_count: cfg.MAX_LOOPS
     parts:
       - include: common/web_controller.yaml
         enable: not opt.js
       - type: camera.PiCamera
         name: camera
         enable: cfg.CAMERA_TYPE == 'PICAM'
-        arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H}
+        arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H}
         outputs: [cam/image_array]
         threaded: true
-      - resource: pid         # adds the resource itself to the loop
-        inputs: [cte]
-        outputs: [pilot/angle]
+      - type: tub_v2.TubWriter
+        name: tub_writer
+        arguments: {base_path: cfg.DATA_PATH, inputs: [cam/image_array],
+                    types: [image_array]}
+        inputs: [cam/image_array]
+      - type: tub_v2.TubWiper
+        arguments: {tub: part.tub_writer.tub}
+        inputs: [user/wipe]
 
-A string value that starts with '=' is a Python expression.  `enable` is
-always an expression.  Expressions see these names:
+A string value that is a plain lookup, a name and attributes joined by dots
+like `cfg.IMAGE_W`, `opt.model` or `part.tub_writer.tub`, is the value it
+names.  A string value that starts with '=' is a Python expression, for
+calculations like `= 2 * val.loop_hz`.  `enable` is always an expression.
+Lookups and expressions see these names:
 
     cfg     the car configuration
     opt     the options of this run
     val     the values of the `values` block, derived once from cfg and
             opt, for example `val.model_type`
     memory  the vehicle memory
-    res     the resources made so far (not in `enable`, `inputs`,
-            `outputs`, `threaded` and `run_condition`, which are known
-            before anything is made)
+    part    the parts by name, in `arguments` only, as the other keys are
+            known before any part is made
     fn      the plan functions registered with factory.plan_function
 
 A dictionary value with a `type` key is made by the part factory and passed
@@ -77,17 +82,16 @@ from donkeycar.vehicle import Vehicle
 logger = logging.getLogger(__name__)
 
 EXPRESSION_PREFIX = '='
-TOP_KEYS = {'description', 'options', 'values', 'memory', 'loop',
-            'resources', 'parts'}
-INCLUDED_KEYS = {'description', 'resources', 'parts'}
-PART_KEYS = {'name', 'type', 'resource', 'arguments', 'inputs', 'outputs',
-             'threaded', 'run_condition', 'enable'}
-RESOURCE_KEYS = {'name', 'type', 'arguments', 'enable'}
+TOP_KEYS = {'description', 'options', 'values', 'memory', 'loop', 'parts'}
+INCLUDED_KEYS = {'description', 'parts'}
+PART_KEYS = {'name', 'type', 'arguments', 'inputs', 'outputs', 'threaded',
+             'run_condition', 'enable'}
 INCLUDE_KEYS = {'include', 'enable'}
 NESTED_KEYS = {'type', 'arguments'}
 LOOP_KEYS = {'rate_hz', 'max_loop_count'}
 CONDITIONAL_KEYS = {'enable', 'items'}
-RESOURCE_NAME = re.compile(r'\bres\.([A-Za-z_]\w*)')
+LOOKUP = re.compile(r'(cfg|opt|val|part|memory)(\.[A-Za-z_]\w*)+')
+PART_NAME = re.compile(r'\bpart\.([A-Za-z_]\w*)')
 SAFE_BUILTINS = {f.__name__: f for f in (
     abs, all, any, bool, dict, float, getattr, hasattr, int, isinstance,
     len, list, max, min, round, set, sorted, str, tuple)}
@@ -102,35 +106,41 @@ class PartPlan:
     outputs: list[str]
     threaded: bool
     run_condition: str | None
-    resources: list[str]
+    uses: list[str]       # the parts its arguments name as part.NAME
 
 
 @dataclass
 class CarPlan:
     """
-    The parts and resources of a car yaml file for one set of options, in
-    loop order, before any object is made.
+    The parts of a car yaml file for one set of options, in loop order,
+    before any object is made.
     """
     car_file: str
-    resources: list[dict[str, Any]]
     parts: list[PartPlan]
     initial_memory: dict[str, Any]
 
-    def resource_users(self) -> dict[str, list[str]]:
-        """ The parts that use each resource. """
-        users: dict[str, list[str]] = {r['name']: [] for r in self.resources}
-        uses = [(name, part.name) for part in self.parts
-                for name in part.resources]
-        for resource, user in uses:
-            users[resource].append(user)
+    def part_users(self) -> dict[str, list[str]]:
+        """ The parts that other parts use, each with its users. """
+        users: dict[str, list[str]] = {}
+        uses = [(name, part.name) for part in self.parts for name in part.uses]
+        for name, user in uses:
+            users.setdefault(name, []).append(user)
         return users
 
-    def type_of(self, part: PartPlan) -> str:
-        """ The yaml type of a part, or of the resource it is. """
-        if 'type' in part.entry:
-            return part.entry['type']
-        by_name = {r['name']: r for r in self.resources}
-        return by_name[part.entry['resource']]['type']
+    def build_order(self) -> list[PartPlan]:
+        """ The parts in the order they are made: in loop order, except
+        that a part comes after the parts it uses. """
+        pending = list(self.parts)
+        ordered: list[PartPlan] = []
+        while pending:
+            made = {part.name for part in ordered}
+            ready = [p for p in pending if set(p.uses) <= made]
+            if not ready:
+                raise ValueError(f'{self.car_file}: parts that use each '
+                                 f'other: {sorted(p.name for p in pending)}')
+            ordered.append(ready[0])
+            pending.remove(ready[0])
+        return ordered
 
 
 @dataclass
@@ -163,11 +173,11 @@ class CarBuilder:
         self.options = merge_options(self.spec.get('options') or {},
                                      options or {})
         self.memory = Memory()
-        self.res = SimpleNamespace()
+        self.parts = SimpleNamespace()
         self.val = SimpleNamespace()
         self.names = {'cfg': cfg, 'opt': SimpleNamespace(**self.options),
                       'val': self.val, 'memory': self.memory,
-                      'res': self.res,
+                      'part': self.parts,
                       'fn': SimpleNamespace(**factory.plan_functions())}
         self._evaluate_values()
 
@@ -177,7 +187,7 @@ class CarBuilder:
             setattr(self.val, name, self.resolve(value))
 
     def evaluate(self, expression: str) -> Any:
-        """ Evaluate a Python expression over cfg, opt, val, memory, res
+        """ Evaluate a Python expression over cfg, opt, val, memory, part
         and fn. """
         try:
             return eval(expression, {'__builtins__': SAFE_BUILTINS},
@@ -229,6 +239,8 @@ class CarBuilder:
         return list(items)
 
     def _resolve_string(self, value: str) -> Any:
+        if LOOKUP.fullmatch(value):
+            return self.evaluate(value)
         if not value.startswith(EXPRESSION_PREFIX):
             return value
         return self.evaluate(expression_text(value))
@@ -246,56 +258,48 @@ class CarBuilder:
         return bool(self.evaluate(expression_text(str(enable))))
 
     def plan(self) -> CarPlan:
-        """ The enabled parts and resources, without making any object. """
-        resources, entries = expand_includes(self.spec, self.car_file,
-                                             self.is_enabled)
-        check_resources(resources, self.car_file)
-        resources = resource_order(resources, self.car_file)
-        declared = {r['name'] for r in resources}
+        """ The enabled parts, without making any object. """
+        entries = expand_includes(self.spec, self.car_file, self.is_enabled)
         parts: list[PartPlan] = []
         for entry in entries:
-            parts.append(self._plan_part(entry, parts, declared))
-        return CarPlan(self.car_file, resources, parts,
+            parts.append(self._plan_part(entry, parts))
+        check_uses(parts, self.car_file)
+        plan = CarPlan(self.car_file, parts,
                        dict(self.spec.get('memory') or {}))
+        plan.build_order()
+        return plan
 
-    def _plan_part(self, entry: dict[str, Any], planned: list[PartPlan],
-                   declared: set[str]) -> PartPlan:
-        check_part(entry, self.car_file)
-        used = [entry['resource']] if 'resource' in entry else []
-        used += resources_used(entry)
-        check_declared(f'part {part_name(entry)}', used, declared,
-                       self.car_file)
+    def _plan_part(self, entry: dict[str, Any],
+                   planned: list[PartPlan]) -> PartPlan:
+        check_keys(entry, PART_KEYS, self.car_file)
+        if 'type' not in entry:
+            raise ValueError(f"{self.car_file}: a part needs a 'type': "
+                             f"{entry}")
         return PartPlan(
             name=unique_name(planned, part_name(entry)), entry=entry,
             inputs=self.resolve(entry.get('inputs') or []),
             outputs=self.resolve(entry.get('outputs') or []),
             threaded=bool(self.resolve(entry.get('threaded', False))),
             run_condition=self.resolve(entry.get('run_condition')),
-            resources=list(dict.fromkeys(used)))
+            uses=parts_used(entry))
 
     def build(self) -> CarAssembly:
-        """ Make all resources and parts and add the parts to a vehicle. """
+        """ Make all parts, each after the parts it uses, and add them to
+        a vehicle in loop order. """
         plan = self.plan()
         self.memory.update(plan.initial_memory)
+        for part in plan.build_order():
+            setattr(self.parts, part.name, self._make_part(part.entry))
         vehicle = Vehicle(mem=self.memory)
-        for entry in plan.resources:
-            self._make_resource(entry)
         for part in plan.parts:
-            vehicle.add(self._make_part(part.entry), inputs=part.inputs,
+            vehicle.add(getattr(self.parts, part.name), inputs=part.inputs,
                         outputs=part.outputs, threaded=part.threaded,
                         run_condition=part.run_condition, name=part.name)
         logger.info(f'Built car from {self.car_file} with '
                     f'{len(vehicle.parts)} parts')
         return CarAssembly(vehicle, plan, self.loop_settings())
 
-    def _make_resource(self, entry: dict[str, Any]) -> None:
-        arguments = self.resolve(entry.get('arguments') or {})
-        setattr(self.res, entry['name'],
-                factory.make(entry['type'], arguments))
-
     def _make_part(self, entry: dict[str, Any]) -> Any:
-        if 'resource' in entry:
-            return self.evaluate(f"res.{entry['resource']}")
         arguments = self.resolve(entry.get('arguments') or {})
         return factory.make(entry['type'], arguments)
 
@@ -329,68 +333,25 @@ def is_conditional(value: Any, car_file: str) -> bool:
     return True
 
 
-def check_part(entry: dict[str, Any], car_file: str) -> None:
-    """ Check the keys of a part entry and that it names one source. """
-    check_keys(entry, PART_KEYS, car_file)
-    if ('type' in entry) == ('resource' in entry):
-        raise ValueError(f"{car_file}: a part needs exactly one of 'type' "
-                         f"or 'resource': {entry}")
-    if 'resource' in entry and 'arguments' in entry:
-        raise ValueError(f"{car_file}: part from resource "
-                         f"'{entry['resource']}' takes no arguments")
+def check_uses(parts: list[PartPlan], car_file: str) -> None:
+    """ Raise if a part uses a part that is not in the car, not enabled or
+    not given its name, once, by a `name` key that it also keeps in the
+    loop (a part without a name may have taken it first). """
+    names = [part.entry.get('name') for part in parts]
+    kept = {part.name for part in parts if part.entry.get('name') == part.name}
+    for part in parts:
+        unknown = [n for n in part.uses
+                   if names.count(n) != 1 or n not in kept]
+        if unknown:
+            raise ValueError(f'{car_file}: part {part.name} uses parts that '
+                             f'are not in the car, not enabled or not named '
+                             f'uniquely: {sorted(unknown)}')
 
 
-def check_resources(resources: list[dict[str, Any]], car_file: str) -> None:
-    """ Check the keys of resource entries and that names are unique. """
-    for entry in resources:
-        check_keys(entry, RESOURCE_KEYS, car_file)
-    names = [r['name'] for r in resources]
-    duplicates = {n for n in names if names.count(n) > 1}
-    if duplicates:
-        raise ValueError(f'{car_file}: resources declared twice: '
-                         f'{sorted(duplicates)}')
-
-
-def resource_order(resources: list[dict[str, Any]],
-                   car_file: str) -> list[dict[str, Any]]:
-    """
-    The resources in the order they are made: as declared, except that a
-    resource comes after the resources its arguments name.  So a car file
-    can pass a resource of a file it includes, whose resources are listed
-    after its own.
-    """
-    names = {r['name'] for r in resources}
-    for entry in resources:
-        check_declared(f"resource {entry['name']}", resources_used(entry),
-                       names, car_file)
-    pending = list(resources)
-    ordered: list[dict[str, Any]] = []
-    while pending:
-        made = {r['name'] for r in ordered}
-        ready = [r for r in pending
-                 if set(resources_used(r)) <= made]
-        if not ready:
-            raise ValueError(f'{car_file}: resources that need each other: '
-                             f'{sorted(r["name"] for r in pending)}')
-        ordered.append(ready[0])
-        pending.remove(ready[0])
-    return ordered
-
-
-def check_declared(user: str, used: list[str], declared: set[str],
-                   car_file: str) -> None:
-    """ Raise if a part or resource uses a resource that is not declared
-    or not enabled. """
-    undeclared = set(used) - declared
-    if undeclared:
-        raise ValueError(f'{car_file}: {user} uses resources that are not '
-                         f'declared or not enabled: {sorted(undeclared)}')
-
-
-def resources_used(entry: dict[str, Any]) -> list[str]:
-    """ The resources the arguments of an entry name as res.NAME, in the
-    order they first appear. """
-    names = RESOURCE_NAME.findall(str(entry.get('arguments', '')))
+def parts_used(entry: dict[str, Any]) -> list[str]:
+    """ The parts the arguments of an entry name as part.NAME, in the order
+    they first appear. """
+    names = PART_NAME.findall(str(entry.get('arguments', '')))
     return list(dict.fromkeys(names))
 
 
@@ -445,15 +406,13 @@ def find_include(include: str, car_file: str) -> str:
 
 def expand_includes(spec: dict[str, Any], car_file: str,
                     is_enabled: Callable[[dict[str, Any]], bool],
-                    seen: tuple[str, ...] = ()) -> tuple[list, list]:
+                    seen: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     """
-    Flatten the resources and parts of a car file and of the files it
-    includes, keeping their order and leaving out disabled entries.  The
-    resources of the car file come before those of the files it includes.
+    Flatten the parts of a car file and of the files it includes, keeping
+    their order and leaving out disabled entries.
 
-    :return: tuple of (resource entries, part entries)
+    :return: the part entries
     """
-    resources = [r for r in spec.get('resources') or [] if is_enabled(r)]
     parts: list[dict[str, Any]] = []
     for entry in spec.get('parts') or []:
         if not is_enabled(entry):
@@ -467,19 +426,14 @@ def expand_includes(spec: dict[str, Any], car_file: str,
             raise ValueError(f'{car_file}: include cycle through {path}')
         sub_spec = load_car_file(path)
         check_keys(sub_spec, INCLUDED_KEYS, path)
-        sub_resources, sub_parts = expand_includes(sub_spec, path,
-                                                   is_enabled, seen + (path,))
-        resources += sub_resources
-        parts += sub_parts
-    return resources, parts
+        parts += expand_includes(sub_spec, path, is_enabled, seen + (path,))
+    return parts
 
 
 def part_name(entry: dict[str, Any]) -> str:
-    """ The name of a part entry: given, or from its type or resource. """
+    """ The name of a part entry: given, or from its type. """
     if 'name' in entry:
         return entry['name']
-    if 'resource' in entry:
-        return entry['resource']
     return entry['type'].rpartition('.')[2]
 
 

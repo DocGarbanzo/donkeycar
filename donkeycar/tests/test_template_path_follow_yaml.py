@@ -71,10 +71,10 @@ def names(plan):
 
 def test_the_pid_pilot_or_the_lookahead_pilot(car_dir):
     pid = plan_of(car_dir)
-    assert [pid.type_of(p) for p in pid.parts
+    assert [p.entry['type'] for p in pid.parts
             if p.name in ('cte', 'pilot')] == ['path.CTE', 'path.PID_Pilot']
     open_pid = plan_of(car_dir, PATH_CLOSED=False)
-    assert [open_pid.type_of(p) for p in open_pid.parts
+    assert [p.entry['type'] for p in open_pid.parts
             if p.name in ('cte', 'pilot')] \
         == ['open_path.OpenPathCTE', 'path.PID_Pilot']
     lookahead = plan_of(car_dir, PATH_USE_LOOKAHEAD=True)

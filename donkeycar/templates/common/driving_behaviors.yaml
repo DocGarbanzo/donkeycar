@@ -46,8 +46,8 @@ parts:
   - type: controls.AdjustMaxThrottle
     name: increase_max_throttle
     arguments:
-      step: = cfg.THROTTLE_STEP
-      default_scale: = cfg.JOYSTICK_MAX_THROTTLE
+      step: cfg.THROTTLE_STEP
+      default_scale: cfg.JOYSTICK_MAX_THROTTLE
     inputs: [user/throttle_scale]
     outputs: [user/throttle_scale]
     run_condition: /behavior/increase_max_throttle/pressed
@@ -63,7 +63,7 @@ parts:
     name: decrease_max_throttle
     arguments:
       step: = -cfg.THROTTLE_STEP
-      default_scale: = cfg.JOYSTICK_MAX_THROTTLE
+      default_scale: cfg.JOYSTICK_MAX_THROTTLE
     inputs: [user/throttle_scale]
     outputs: [user/throttle_scale]
     run_condition: /behavior/decrease_max_throttle/pressed
@@ -72,7 +72,7 @@ parts:
     outputs: [user/constant_throttle]
     run_condition: /behavior/toggle_constant_throttle
   - type: controls.ConstantThrottle
-    arguments: {default_scale: = cfg.JOYSTICK_MAX_THROTTLE}
+    arguments: {default_scale: cfg.JOYSTICK_MAX_THROTTLE}
     inputs: [user/constant_throttle, user/throttle_scale, user/throttle]
     outputs: [user/throttle]
   # knock the car off its line, to see whether the pilot recovers
@@ -83,13 +83,13 @@ parts:
     outputs: [user/steering]
   - type: controls.ChaosMonkey
     name: chaos_monkey_right
-    arguments: {steering: = cfg.CHAOS_MONKEY_STEERING}
+    arguments: {steering: cfg.CHAOS_MONKEY_STEERING}
     inputs: [/behavior/chaos_monkey_right, user/steering]
     outputs: [user/steering]
   # stopping spans many passes, so the behavior is an input, not a run
   # condition; it brakes as hard as the drivetrain was driven, from throttle
   - type: controls.EmergencyStop
-    arguments: {coast_time: = cfg.ESTOP_COAST_TIME}
+    arguments: {coast_time: cfg.ESTOP_COAST_TIME}
     inputs: [/behavior/emergency_stop, user/throttle, user/mode, recording,
              throttle]
     outputs: [user/throttle, user/mode, recording, user/estop]

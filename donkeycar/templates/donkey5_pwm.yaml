@@ -2,12 +2,12 @@ description: >
   Test of a Pico output pin of the donkey5 car: the pin
   PWM_COMMAND_OUTPUT_GPIO is high while the RC throttle is above 0.
 loop:
-  rate_hz: = cfg.DRIVE_LOOP_HZ
-  max_loop_count: = cfg.MAX_LOOPS
+  rate_hz: cfg.DRIVE_LOOP_HZ
+  max_loop_count: cfg.MAX_LOOPS
 parts:
   - type: actuator.RCReceiver
-    arguments: {gpio: = cfg.THROTTLE_RC_GPIO}
+    arguments: {gpio: cfg.THROTTLE_RC_GPIO}
     outputs: [user/throttle, user/throttle_on]
   - type: actuator.DigitalOutput
-    arguments: {gpio: = cfg.PWM_COMMAND_OUTPUT_GPIO}
+    arguments: {gpio: cfg.PWM_COMMAND_OUTPUT_GPIO}
     inputs: [user/throttle]

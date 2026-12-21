@@ -72,7 +72,7 @@ class LineFollower:
         self.throttle_max = cfg.THROTTLE_MAX
         self.throttle_min = cfg.THROTTLE_MIN
 
-        self.pid_st = pid
+        self.pid = pid
 
 
     def get_i_color(self, cam_img):
@@ -120,14 +120,14 @@ class LineFollower:
             self.target_pixel = max_yellow
             logger.info(f"Automatically chosen line position = {self.target_pixel}")
 
-        if self.pid_st.setpoint != self.target_pixel:
+        if self.pid.setpoint != self.target_pixel:
             # this is the target of our steering PID controller
-            self.pid_st.setpoint = self.target_pixel
+            self.pid.setpoint = self.target_pixel
 
         if confidence >= self.confidence_threshold:
             # invoke the controller with the current yellow line position
             # get the new steering value as it chases the ideal
-            self.steering = self.pid_st(max_yellow)
+            self.steering = self.pid(max_yellow)
 
             # slow down linearly when away from ideal, and speed up when close
             if abs(max_yellow - self.target_pixel) > self.target_threshold:

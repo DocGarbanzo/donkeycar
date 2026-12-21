@@ -8,6 +8,6 @@ parts:
   - type: transform.Constant
     name: constant_control
     arguments:
-      value: [= cfg.JUST_DRIVE_STEERING, = cfg.JUST_DRIVE_THROTTLE]
+      value: [cfg.JUST_DRIVE_STEERING, cfg.JUST_DRIVE_THROTTLE]
     outputs: [steering, throttle]
   - include: common/pca9685_servo_esc.yaml

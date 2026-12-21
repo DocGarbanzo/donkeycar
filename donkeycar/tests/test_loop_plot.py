@@ -13,7 +13,7 @@ import pytest
 from matplotlib.path import Path
 
 from donkeycar.assembly.analyzer import (
-    DIRECT, PREVIOUS_LOOP, VEHICLE, CarLoopAnalyzer)
+    DIRECT, PREVIOUS_LOOP, USED_BY, VEHICLE, CarLoopAnalyzer)
 from donkeycar.assembly.builder import CarBuilder
 from donkeycar.assembly.loop_plot import LEGEND, ROW, plot_loop, side
 from donkeycar.tests.test_car_builder import THIS, write
@@ -85,9 +85,9 @@ def extents(figure: Any, renderer: Any, kind: str) -> dict[str, Any]:
 
 
 def all_extents(figure: Any, renderer: Any) -> dict[str, Any]:
-    """ The extents of the boxes, notes, resources and the legend. """
+    """ The extents of the boxes, notes and the legend. """
     found = {f'{kind} {name}': extent
-             for kind in ('part', 'note', 'resource')
+             for kind in ('part', 'note')
              for name, extent in extents(figure, renderer, kind).items()}
     legend = figure.axes[0].get_legend()
     assert legend.get_gid() == LEGEND
@@ -175,7 +175,7 @@ def crossed(arrow: Any, boxes: dict[str, Any]) -> set[str]:
 def test_no_arrow_crosses_a_box_or_a_note(drawn):
     _, figure, renderer = drawn
     boxes = all_extents(figure, renderer)
-    kinds = ('stub', 'link', 'head', 'self', 'use', 'usehead')
+    kinds = ('stub', 'link', 'head', 'self')
     crossings = {(kind, names, name) for kind in kinds
                  for names, arrow in arrows(figure, kind)
                  for name in crossed(arrow, boxes)}
@@ -224,15 +224,40 @@ def test_longer_arcs_bulge_further(drawn, on):
     assert [(b1, b2) for b1, b2 in pairs if b2 <= b1] == []
 
 
-def test_resource_arrows_join_the_resource_and_its_users(drawn):
+def test_used_by_arrows_join_the_used_part_and_its_users(drawn):
     analyzer, figure, renderer = drawn
     boxes = extents(figure, renderer, 'part')
-    resources = extents(figure, renderer, 'resource')
-    heads = dict(arrows(figure, 'usehead'))
-    uses = arrows(figure, 'use')
-    expected = {(name, part) for name, parts in
-                analyzer.plan.resource_users().items() for part in parts}
-    assert {names for names, _ in uses} == expected == set(heads)
-    for (name, part), arrow in uses:
-        assert near_edge(points(arrow)[0], resources[name], left=True)
-        assert ends_at(heads[(name, part)], boxes[part], left=False)
+    heads = dict(arrows(figure, 'head'))
+    stubs = dict(arrows(figure, 'stub'))
+    expected = {(used, user, USED_BY) for used, users in
+                analyzer.plan.part_users().items() for user in users}
+    drawn_used_by = {names for names in stubs if names[2] == USED_BY}
+    assert drawn_used_by == expected
+    assert {names for names in heads if names[2] == USED_BY} == expected
+    for (used, user, kind) in expected:
+        assert near_edge(points(stubs[(used, user, kind)])[0], boxes[used],
+                         left=False)
+        assert ends_at(heads[(used, user, kind)], boxes[user], left=False)
+
+
+def test_a_part_given_to_a_part_has_a_dashed_link(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    car = write(tmp_path / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Adder
+            name: shared
+            inputs: [x, y]
+          - type: {THIS}.Holder
+            name: user
+            arguments: {{item: = part.shared}}
+        """)
+    analyzer = CarLoopAnalyzer(CarBuilder(car_config(tmp_path), car).plan())
+    figure = plot_loop(analyzer)
+    try:
+        gids = {names: patch for names, patch in arrows(figure, 'link')}
+        assert set(gids) == {('shared', 'user', USED_BY)}
+        assert gids[('shared', 'user', USED_BY)].get_linestyle() == 'dashed'
+        assert figure.axes[0].get_legend().get_texts()[-1].get_text() == \
+            'part given to a part as an argument'
+    finally:
+        plt.close(figure)

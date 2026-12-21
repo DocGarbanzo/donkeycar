@@ -8,62 +8,27 @@ options:
   no_tub: false         # do not record
   respawn: false        # respawn the car at game over; always with a pilot
   random: false         # random lap percentages instead of the sliders
-  verbose: false        # set the donkeycar logger to DEBUG
 values:
   # the model type also takes the training settings of the model into cfg
   model_type: = fn.pilot_type(cfg, opt.model, opt.type)
   lap_pct: = bool(opt.model) and fn.pilot_uses_lap_pct(cfg, val.model_type)
 loop:
-  rate_hz: = cfg.DRIVE_LOOP_HZ
-  max_loop_count: = cfg.MAX_LOOPS
-resources:
-  - name: lap_timer
-    type: dgym.GymLapTimer
-  - name: tub_writer
-    type: tub_v2.TubWriter
-    enable: &record (not opt.model or cfg.RECORD_DURING_AI) and not opt.no_tub
-    arguments:
-      base_path: = cfg.DATA_PATH
-      inputs: &tub_inputs
-        [cam/image_array, user/angle, user/throttle, user/mode, car/lap,
-         car/distance, pos/pos, car/speed, pos/cte, user/state,
-         {enable: cfg.SIM_RECORD_GYROACCEL, items: [car/gyro, car/accel]},
-         {enable: cfg.SIM_RECORD_VELOCITY, items: [car/vel]},
-         {enable: cfg.SIM_RECORD_LIDAR, items: [lidar/dist_array]}]
-      types: [image_array, float, float, str, int, float, vector, float,
-              float, vector,
-              {enable: cfg.SIM_RECORD_GYROACCEL, items: [vector, vector]},
-              {enable: cfg.SIM_RECORD_VELOCITY, items: [vector]},
-              {enable: cfg.SIM_RECORD_LIDAR, items: [nparray]}]
-      lap_timer: = res.lap_timer
-  # the logger of the donkeycar package: DEBUG with --verbose, else the
-  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
-  # with --model, the model file loaded into a pilot of type model_type
-  - name: pilot
-    type: pilot
-    enable: opt.model
-    arguments:
-      cfg: = cfg
-      model_path: = opt.model
-      model_type: = val.model_type
+  rate_hz: cfg.DRIVE_LOOP_HZ
+  max_loop_count: cfg.MAX_LOOPS
 parts:
   - type: donkey_gym
     arguments:
-      loop_hz: = cfg.DRIVE_LOOP_HZ
-      sim_path: = cfg.DONKEY_SIM_PATH
-      host: = cfg.SIM_HOST
-      env_name: = cfg.DONKEY_GYM_ENV_NAME
-      conf: "= dict(cfg.GYM_CONF,
-        log_level=res.donkeycar_logger.getEffectiveLevel())"
+      loop_hz: cfg.DRIVE_LOOP_HZ
+      sim_path: cfg.DONKEY_SIM_PATH
+      host: cfg.SIM_HOST
+      env_name: cfg.DONKEY_GYM_ENV_NAME
+      conf: "= dict(cfg.GYM_CONF, log_level=fn.donkeycar_log_level())"
       record_location: true
-      record_gyroaccel: = cfg.SIM_RECORD_GYROACCEL
-      record_velocity: = cfg.SIM_RECORD_VELOCITY
-      record_lidar: = cfg.SIM_RECORD_LIDAR
+      record_gyroaccel: cfg.SIM_RECORD_GYROACCEL
+      record_velocity: cfg.SIM_RECORD_VELOCITY
+      record_lidar: cfg.SIM_RECORD_LIDAR
       record_laps: true       # the lap timer needs the lap data
-      delay: = cfg.SIM_ARTIFICIAL_LATENCY
+      delay: cfg.SIM_ARTIFICIAL_LATENCY
       respawn_on_game_over: = opt.respawn or opt.model is not None
     inputs: [angle, throttle]
     outputs: [cam/image_array, pos/pos, car/speed, pos/cte,
@@ -75,11 +40,12 @@ parts:
   - type: dgym.GymOdometer
     inputs: [pos/pos]
     outputs: [car/distance]
-  - resource: lap_timer
+  - type: dgym.GymLapTimer
+    name: lap_timer
     inputs: [lap_count, last_lap_time, car/distance]
     outputs: [car/lap]
   - type: web_controller.web.LocalWebController
-    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
     inputs: [cam/image_array, tub/num_records]
     outputs: [user/angle, user/throttle, user/mode, recording, buttons,
               sliders]
@@ -100,20 +66,26 @@ parts:
   # random lap percentages or those of the web controller sliders
   - type: transform.LapPct
     enable: opt.random and val.lap_pct
-    arguments: {lap_pct: = cfg.LAP_PCT}
+    arguments: {lap_pct: cfg.LAP_PCT}
     inputs: [car/lap, game_over]
     outputs: [lap_pct]
   - type: transform.SliderSorter
     enable: not opt.random and val.lap_pct
-    arguments: {lap_pct: = cfg.LAP_PCT}
+    arguments: {lap_pct: cfg.LAP_PCT}
     inputs: [sliders]
     outputs: [lap_pct]
   # resets the pilot when the simulator reports game over
   - type: keras_2.ModelResetter
     enable: opt.model
-    arguments: {pilot: = res.pilot}
+    arguments: {pilot: part.pilot}
     inputs: [game_over]
-  - resource: pilot
+  # with --model, the model file loaded into a pilot of type model_type
+  - type: pilot
+    name: pilot
+    arguments:
+      cfg: = cfg
+      model_path: opt.model
+      model_type: val.model_type
     enable: opt.model
     inputs:
       - "= 'cam/image_array_aug' if cfg.TRANSFORMATIONS
@@ -135,7 +107,22 @@ parts:
     inputs: [pilot/throttle]
     outputs: [user/throttle]
   # no run condition: driving backward and at zero throttle is recorded too
-  - resource: tub_writer
-    enable: *record
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path: cfg.DATA_PATH
+      inputs: &tub_inputs
+        [cam/image_array, user/angle, user/throttle, user/mode, car/lap,
+         car/distance, pos/pos, car/speed, pos/cte, user/state,
+         {enable: cfg.SIM_RECORD_GYROACCEL, items: [car/gyro, car/accel]},
+         {enable: cfg.SIM_RECORD_VELOCITY, items: [car/vel]},
+         {enable: cfg.SIM_RECORD_LIDAR, items: [lidar/dist_array]}]
+      types: [image_array, float, float, str, int, float, vector, float,
+              float, vector,
+              {enable: cfg.SIM_RECORD_GYROACCEL, items: [vector, vector]},
+              {enable: cfg.SIM_RECORD_VELOCITY, items: [vector]},
+              {enable: cfg.SIM_RECORD_LIDAR, items: [nparray]}]
+      lap_timer: part.lap_timer
+    enable: &record (not opt.model or cfg.RECORD_DURING_AI) and not opt.no_tub
     inputs: *tub_inputs
     outputs: [tub/num_records]

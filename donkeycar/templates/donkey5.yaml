@@ -12,13 +12,12 @@ options:
   web: false            # stream the camera to a web page
   fpv: false            # accepted but unused, as before
   no_tub: false         # do not record
-  verbose: false        # set the donkeycar logger to DEBUG
   type: linear          # the model type if the pilot database has none
   record_path: false    # record the IMU path to a CSV file
 values:
   # the model type also takes the training settings of the model into cfg
   model_type: = fn.pilot_type(cfg, opt.model, opt.type)
-  loop_hz: = cfg.DRIVE_LOOP_HZ
+  loop_hz: cfg.DRIVE_LOOP_HZ
   # the camera is on and recording is not switched off
   can_record: = not (opt.no_cam or opt.no_tub)
   # the tub records, a pilot drive only with RECORD_DURING_AI
@@ -29,78 +28,50 @@ memory:
   # the status LED blinks for user mode until a pilot switches modes
   user/mode: 0
 loop:
-  rate_hz: = val.loop_hz
-  max_loop_count: = cfg.MAX_LOOPS
-resources:
-  - name: tub_writer
-    type: tub_v2.TubWriter
-    enable: val.record
-    arguments:
-      base_path: = cfg.DATA_PATH
-      inputs: &tub_inputs
-        [cam/image_array, user/angle, user/throttle, pilot/angle,
-         pilot/throttle, user/wiper_on, user/mode, car/speed, car/inst_speed,
-         car/distance, car/m_in_lap, car/lap, car/accel, car/gyro, car/euler,
-         car/pos, car/voltage]
-      types: [image_array, float, float, float, float, bool, int, float,
-              float, float, float, int, vector, vector, vector, vector, float]
-      lap_timer: = res.lap_timer
-  # the logger of the donkeycar package: DEBUG with --verbose, else the
-  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
-  # the lap timer on LAP_TIMER_GPIO; the tub writer stores its lap times
-  - name: lap_timer
-    type: sensor.LapTimer
-    arguments: {gpio: = cfg.LAP_TIMER_GPIO}
-  # with --model, the model file loaded into a pilot of type model_type
-  - name: pilot
-    type: pilot
-    enable: opt.model
-    arguments:
-      cfg: = cfg
-      model_path: = opt.model
-      model_type: = val.model_type
+  rate_hz: val.loop_hz
+  max_loop_count: cfg.MAX_LOOPS
 parts:
   - type: camera.PiCamera
     enable: not opt.no_cam
-    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H,
-                image_d: = cfg.IMAGE_DEPTH}
+    arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H,
+                image_d: cfg.IMAGE_DEPTH}
     outputs: [cam/image_array]
     threaded: true
   # the three channels of the RC receiver on the Pico: steering, throttle
   # and channel 3, each with its value and whether it is on
   - type: actuator.RCReceiver
     name: rc_steering
-    arguments: {gpio: = cfg.STEERING_RC_GPIO, name: steering}
+    arguments: {gpio: cfg.STEERING_RC_GPIO, name: steering}
     outputs: [user/angle, user/angle_on]
   - type: actuator.RCReceiver
     name: rc_throttle
-    arguments: {gpio: = cfg.THROTTLE_RC_GPIO, name: throttle}
+    arguments: {gpio: cfg.THROTTLE_RC_GPIO, name: throttle}
     outputs: [user/throttle, user/throttle_on]
   - type: actuator.RCReceiver
     name: rc_ch3
-    arguments: {min_out: 0, no_action: 0, gpio: = cfg.CH3_RC_GPIO,
+    arguments: {min_out: 0, no_action: 0, gpio: cfg.CH3_RC_GPIO,
                 name: ch3}
     outputs: [user/wiper, user/wiper_on]
   - type: pico.OdometerPico
-    arguments: {tick_per_meter: = cfg.TICK_PER_M, pin_id: = cfg.ODOMETER_GPIO,
-                weight: 0.5, use_pio: = cfg.ODOMETER_USE_PIO,
-                frequency: = cfg.ODOMETER_FREQUENCY}
+    arguments: {tick_per_meter: cfg.TICK_PER_M, pin_id: cfg.ODOMETER_GPIO,
+                weight: 0.5, use_pio: cfg.ODOMETER_USE_PIO,
+                frequency: cfg.ODOMETER_FREQUENCY}
     outputs: [car/speed, car/inst_speed, car/distance]
+  # the lap timer on LAP_TIMER_GPIO; the tub writer stores its lap times
   # counts laps and the distance in the lap from car/distance
-  - resource: lap_timer
+  - type: sensor.LapTimer
+    name: lap_timer
+    arguments: {gpio: cfg.LAP_TIMER_GPIO}
     inputs: [car/distance]
     outputs: [car/lap, car/m_in_lap, car/lap_updated]
   - type: imu.BNO055Ada
-    arguments: {record_path: = opt.record_path,
-                correction: = cfg.IMU_PATH_CORRECTION}
+    arguments: {record_path: opt.record_path,
+                correction: cfg.IMU_PATH_CORRECTION}
     inputs: [car/speed]
     outputs: [car/euler, car/accel, car/gyro, car/pos]
     threaded: true
   - type: sensor.Voltmeter
-    arguments: {pin: = cfg.BATTERY_GPIO}
+    arguments: {pin: cfg.BATTERY_GPIO}
     outputs: [car/voltage, car/voltage_pct]
   - type: web_controller.web.WebFpv
     enable: opt.web
@@ -128,28 +99,34 @@ parts:
     enable: &lap_pct >-
       opt.model and 'imu' not in opt.model
       and fn.pilot_uses_lap_pct(cfg, val.model_type)
-    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
     inputs: [cam/image_array, tub/num_records]
     outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
               ctr/recording, ctr/buttons, ctr/sliders]
     threaded: true
   - type: transform.SliderSorter
     enable: *lap_pct
-    arguments: {lap_pct: = cfg.LAP_PCT}
+    arguments: {lap_pct: cfg.LAP_PCT}
     inputs: [ctr/sliders]
     outputs: [lap_pct]
-  - resource: pilot
+  # with --model, the model file loaded into a pilot of type model_type
+  - type: pilot
+    name: pilot
+    arguments:
+      cfg: = cfg
+      model_path: opt.model
+      model_type: val.model_type
     enable: opt.model
     inputs: [cam/image_array, {enable: *imu, items: [car/imu]},
              {enable: *lap_pct, items: [lap_pct]}]
     outputs: [pilot/angle, pilot/throttle]
   - type: file_watcher.FileWatcher
     enable: opt.model
-    arguments: {filename: = opt.model}
+    arguments: {filename: opt.model}
     outputs: [model/update]
   - type: keras_2.ModelLoader
     enable: opt.model
-    arguments: {keras_pilot: = res.pilot, model_path: = opt.model}
+    arguments: {keras_pilot: part.pilot, model_path: opt.model}
     inputs: [model/update]
     outputs: [model/loaded]
     threaded: true
@@ -186,8 +163,8 @@ parts:
     outputs: [speed]
   - type: transform.SimplePidController
     enable: opt.pid
-    arguments: {p: = cfg.SPEED_PID_P, i: = cfg.SPEED_PID_I,
-                d: = cfg.SPEED_PID_D}
+    arguments: {p: cfg.SPEED_PID_P, i: cfg.SPEED_PID_I,
+                d: cfg.SPEED_PID_D}
     inputs: [speed, car/inst_speed, user/estop]
     outputs: [pid/throttle]
   - type: actuator.PWMSteering
@@ -196,14 +173,14 @@ parts:
         type: actuator.PulseController
         arguments:
           pwm_pin: {type: pins.pwm_pin_by_id,
-                    arguments: {pin_id: = cfg.STEERING_CHANNEL}}
-      left_pulse: = cfg.STEERING_LEFT_PWM
-      right_pulse: = cfg.STEERING_RIGHT_PWM
+                    arguments: {pin_id: cfg.STEERING_CHANNEL}}
+      left_pulse: cfg.STEERING_LEFT_PWM
+      right_pulse: cfg.STEERING_RIGHT_PWM
     inputs: ["= 'pilot/angle' if opt.model else 'user/angle'"]
     threaded: true
   # the estop turns the throttle into the final throttle
   - type: actuator.EStop
-    arguments: {car_freq: = val.loop_hz}
+    arguments: {car_freq: val.loop_hz}
     inputs: ["= 'pid/throttle' if opt.pid else 'throttle'", user/mode]
     outputs: [final_throttle, user/estop]
   - type: actuator.PWMThrottle
@@ -212,21 +189,32 @@ parts:
         type: actuator.PulseController
         arguments:
           pwm_pin: {type: pins.pwm_pin_by_id,
-                    arguments: {pin_id: = cfg.THROTTLE_CHANNEL}}
-      max_pulse: = cfg.THROTTLE_FORWARD_PWM
-      zero_pulse: = cfg.THROTTLE_STOPPED_PWM
-      min_pulse: = cfg.THROTTLE_REVERSE_PWM
+                    arguments: {pin_id: cfg.THROTTLE_CHANNEL}}
+      max_pulse: cfg.THROTTLE_FORWARD_PWM
+      zero_pulse: cfg.THROTTLE_STOPPED_PWM
+      min_pulse: cfg.THROTTLE_REVERSE_PWM
     inputs: [final_throttle]
     threaded: true
-  - resource: tub_writer
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path: cfg.DATA_PATH
+      inputs: &tub_inputs
+        [cam/image_array, user/angle, user/throttle, pilot/angle,
+         pilot/throttle, user/wiper_on, user/mode, car/speed, car/inst_speed,
+         car/distance, car/m_in_lap, car/lap, car/accel, car/gyro, car/euler,
+         car/pos, car/voltage]
+      types: [image_array, float, float, float, float, bool, int, float,
+              float, float, float, int, vector, vector, vector, vector, float]
+      lap_timer: part.lap_timer
     enable: val.record
     inputs: *tub_inputs
     outputs: [tub/num_records]
   # without a pilot, a change of RC channel 3 wipes the last second
   - type: tub_v2.TubWiper
     enable: val.can_record and not opt.model
-    arguments: {tub: = res.tub_writer.tub, min_loops: 1,
-                num_records: = val.loop_hz}
+    arguments: {tub: part.tub_writer.tub, min_loops: 1,
+                num_records: val.loop_hz}
     inputs: [user/wiper_changed]
     outputs: [user/wiper_triggered]
   # recording while the pilot drives (RECORD_DURING_AI): switching back to
@@ -238,12 +226,12 @@ parts:
     outputs: [user/clean]
   - type: tub_v2.TubWiper
     enable: val.pilot_wipe
-    arguments: {tub: = res.tub_writer.tub, num_records: = 2 * val.loop_hz}
+    arguments: {tub: part.tub_writer.tub, num_records: = 2 * val.loop_hz}
     inputs: [user/clean]
     outputs: [user/wiper_triggered]
   # full brake for one second stops the car
   - type: actuator.ThrottleOffSwitch
-    arguments: {min_loops: = val.loop_hz}
+    arguments: {min_loops: val.loop_hz}
     inputs: [user/throttle]
     outputs: [user/stop]
   - type: led_status.LEDStatusPi

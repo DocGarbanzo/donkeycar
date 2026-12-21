@@ -15,6 +15,7 @@ from donkeycar.assembly.analyzer import CarLoopAnalyzer
 from donkeycar.assembly.builder import CarBuilder
 from donkeycar.config import TEMPLATES_PATH
 from donkeycar.parts.controls.device import ControlChange
+from donkeycar.parts.controls.events import InputControllerEvents
 from donkeycar.parts.controls.rc import RCReceiver
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
@@ -85,13 +86,27 @@ def test_the_rc_receiver_replaces_the_gamepad(car_dir):
     assert 'mapper' not in names and names[-1] == 'wiper'
 
 
-def test_the_rc_receiver_is_the_resource_of_input_device(car_dir):
+def test_the_events_get_the_rc_receiver_whatever_the_controller_type(
+        car_dir):
     """ USE_RC reads the receiver whatever CONTROLLER_TYPE says. """
-    plan = CarBuilder(config(car_dir, USE_RC=True, CONTROLLER_TYPE='xbox'),
-                      CAR_FILE).plan()
-    (resource,) = [r for r in plan.resources if r['name'] ==
-                   'input_controller']
-    assert resource['type'] == 'controls.RCReceiver'
+    made = []
+
+    def receiver(**kwargs):
+        made.append(RCReceiver(device=FakePigpioDevice(), **kwargs))
+        return made[-1]
+    pad = FakeInputController()
+    patches = [mock.patch('donkeycar.parts.controls.factory.RCReceiver',
+                          receiver),
+               mock.patch(CONTROLLER_FACTORY, return_value=pad)]
+    cfg = config(car_dir, USE_RC=True, CONTROLLER_TYPE='xbox')
+    found = []
+    with driving(CAR_FILE, cfg, [lambda: None], patches,
+                 on_start=found.extend):
+        pass
+    controllers = [p._controller for p in found
+                   if isinstance(p, InputControllerEvents)]
+    assert len(made) == 1
+    assert pad not in controllers and made[0] in controllers
 
 
 @pytest.mark.parametrize('settings, transformed', [
@@ -221,7 +236,8 @@ class TestTheRCReceiver:
             web = next(p for p in parts
                        if isinstance(p, LocalWebController))
             web.recording = recording
-        patch = mock.patch('donkeycar.parts.controls.RCReceiver', receiver)
+        patch = mock.patch('donkeycar.parts.controls.factory.RCReceiver',
+                           receiver)
         with driving(CAR_FILE, cfg, steps, [patch],
                      on_start=start_recording) as (drivetrain, parts):
             return drivetrain.received, tub_records(parts)
@@ -300,7 +316,7 @@ def test_calibrate_prints_the_three_channels(car_dir, capsys):
 
     def receiver(**kwargs):
         return RCReceiver(device=device, **kwargs)
-    with mock.patch('donkeycar.parts.controls.RCReceiver', receiver):
+    with mock.patch('donkeycar.parts.controls.factory.RCReceiver', receiver):
         car = CarBuilder(cfg, CALIBRATE_FILE)
         assembly = car.build()
     assert car.loop_settings()['rate_hz'] == 10

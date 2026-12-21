@@ -1,12 +1,15 @@
 description: >
-  The physical controller of input_device.yaml publishing its events, the
-  axes and buttons as they are, without a behavior mapper; for a car that
-  binds its parts to the controls themselves, like the RC receiver of
-  basic.yaml and basic_calibrate.yaml, which set the value controller_type
-  to 'pigpio_rc'.  Declares the resource input_controller.
+  The physical controller of the car (controls.make_input_controller)
+  publishing its events, the axes and buttons as they are, without a
+  behavior mapper; for a car that binds its parts to the controls
+  themselves, like the RC receiver of basic.yaml and basic_calibrate.yaml,
+  which set the value controller_type to 'pigpio_rc'.
 parts:
-  - include: input_device.yaml
   - type: controls.InputControllerEvents
     name: controller_events
-    arguments: {memory: = memory, controller: = res.input_controller}
+    arguments:
+      memory: = memory
+      controller:
+        type: controls.make_input_controller
+        arguments: {cfg: = cfg, controller_type: val.controller_type}
     threaded: true

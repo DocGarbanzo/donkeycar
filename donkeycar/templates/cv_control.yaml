@@ -11,29 +11,11 @@ options:
   js: false         # --js: use the physical controller
   camera: single    # --camera single|stereo
 values:
-  pid_p_delta: = cfg.CV_PID_P_DELTA
-  pid_d_delta: = cfg.CV_PID_D_DELTA
-resources:
+  pid_p_delta: cfg.CV_PID_P_DELTA
+  pid_d_delta: cfg.CV_PID_D_DELTA
   # LineFollower needs colour images: refuse a monochrome camera before
-  # any hardware is made
-  - name: colour_camera_check
-    type: line_follower.check_colour_camera
-    arguments: {cfg: = cfg}
-  # the steering PID controller of the cv controller, tuned while driving
-  - name: pid
-    type: simple_pid.PID
-    arguments: {Kp: = cfg.CV_PID_P, Ki: = cfg.CV_PID_I, Kd: = cfg.CV_PID_D}
-  - name: tub_writer
-    type: tub_v2.TubWriter
-    arguments:
-      base_path:
-        type: datastore.tub_base_path
-        arguments:
-          data_path: = cfg.DATA_PATH
-          new_tub: = cfg.AUTO_CREATE_NEW_TUB
-      inputs: &tub_inputs [cam/image_array, steering, throttle]
-      types: [image_array, float, float]
-      metadata: = cfg.METADATA
+  # any hardware is made; the value itself is not read
+  colour_camera: = fn.check_colour_camera(cfg)
 parts:
   - include: common/simulator.yaml
   - include: common/camera.yaml
@@ -43,29 +25,43 @@ parts:
   # the web page shows the controller's image while the pilot drives, with
   # OVERLAY_IMAGE
   - type: drive_mode.UserPilotCondition
-    arguments: {show_pilot_image: = cfg.OVERLAY_IMAGE}
+    arguments: {show_pilot_image: cfg.OVERLAY_IMAGE}
     inputs: [user/mode, cam/image_array, cv/image_array]
     outputs: [run_user, run_pilot, ui/image_array]
+  # the cv controller, with the steering PID controller that the PID
+  # tuning behaviors adjust while driving
   - type: cv_controller
-    name: cv_controller
+    name: pilot
     arguments:
       cfg: = cfg
-      pid: = res.pid
-      module: = cfg.CV_CONTROLLER_MODULE
-      class_name: = cfg.CV_CONTROLLER_CLASS
-    inputs: = cfg.CV_CONTROLLER_INPUTS
-    outputs: = cfg.CV_CONTROLLER_OUTPUTS
-    run_condition: = cfg.CV_CONTROLLER_CONDITION
+      pid:
+        type: simple_pid.PID
+        arguments: {Kp: cfg.CV_PID_P, Ki: cfg.CV_PID_I, Kd: cfg.CV_PID_D}
+      module: cfg.CV_CONTROLLER_MODULE
+      class_name: cfg.CV_CONTROLLER_CLASS
+    inputs: cfg.CV_CONTROLLER_INPUTS
+    outputs: cfg.CV_CONTROLLER_OUTPUTS
+    run_condition: cfg.CV_CONTROLLER_CONDITION
   - include: common/auto_record.yaml
   - include: common/pid_tuning.yaml
   - type: drive_mode.DriveMode
-    arguments: {ai_throttle_mult: = cfg.AI_THROTTLE_MULT}
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
     inputs: [user/mode, user/steering, user/throttle, pilot/steering,
              pilot/throttle]
     outputs: [steering, throttle]
   - include: common/drivetrain.yaml
   - include: common/oled.yaml
-  - resource: tub_writer
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path:
+        type: datastore.tub_base_path
+        arguments:
+          data_path: cfg.DATA_PATH
+          new_tub: cfg.AUTO_CREATE_NEW_TUB
+      inputs: &tub_inputs [cam/image_array, steering, throttle]
+      types: [image_array, float, float]
+      metadata: cfg.METADATA
     inputs: *tub_inputs
     outputs: [tub/num_records]
     run_condition: recording

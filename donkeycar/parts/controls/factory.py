@@ -328,16 +328,19 @@ DEFAULT_BEHAVIOR_MAPS.update({
 })
 
 
-def get_input_controller(cfg: Any) -> AbstractInputController:
+def get_input_controller(cfg: Any, controller_type: str | None = None
+                         ) -> AbstractInputController:
     """
     The controller a configuration asks for.
 
-    Reads CONTROLLER_TYPE, and JOYSTICK_DEVICE_FILE for the device node.
+    Reads CONTROLLER_TYPE, unless controller_type is given, and
+    JOYSTICK_DEVICE_FILE for the device node.
     JOYSTICK_BUTTON_NAMES and JOYSTICK_AXIS_NAMES, if set, are layered over
     whatever the controller class declares, so one control can be renamed
     without restating the map or forking a class.
     """
-    controller_type = getattr(cfg, 'CONTROLLER_TYPE', None)
+    if controller_type is None:
+        controller_type = getattr(cfg, 'CONTROLLER_TYPE', None)
     if controller_type not in CONTROLLER_TYPES:
         raise ValueError(
             f'Unknown CONTROLLER_TYPE {controller_type!r}. '
@@ -366,6 +369,35 @@ def get_input_controller(cfg: Any) -> AbstractInputController:
         button_names=getattr(cfg, 'JOYSTICK_BUTTON_NAMES', None),
         axis_names=getattr(cfg, 'JOYSTICK_AXIS_NAMES', None),
     )
+
+
+def make_input_controller(cfg: Any, controller_type: str | None = None
+                          ) -> AbstractInputController:
+    """
+    The physical controller of a car: an RC receiver on GPIO pins for the
+    controller type 'pigpio_rc', a Robo HAT MM1 for 'MM1', a controller on
+    another computer with USE_NETWORKED_JS, else the gamepad of the
+    controller type.  The type is CONTROLLER_TYPE unless the car passes
+    another, like basic.yaml with USE_RC.
+    """
+    controller_type = controller_type or cfg.CONTROLLER_TYPE
+    if controller_type == 'pigpio_rc':
+        return RCReceiver(
+            pins=[cfg.STEERING_RC_GPIO, cfg.THROTTLE_RC_GPIO,
+                  cfg.DATA_WIPER_RC_GPIO],
+            invert=cfg.PIGPIO_INVERT, axis_epsilon=cfg.PIGPIO_JITTER)
+    if controller_type == 'MM1':
+        from donkeycar.parts.controls.robohat import RealSerialPort
+        return RoboHATController(
+            port=RealSerialPort(port=cfg.MM1_SERIAL_PORT),
+            steering_mid=cfg.MM1_STEERING_MID,
+            show_steering=cfg.MM1_SHOW_STEERING_VALUE)
+    if cfg.USE_NETWORKED_JS:
+        from donkeycar.parts.controls.network import (
+            NetworkedController, ZmqSubscriber)
+        return NetworkedController(
+            subscriber=ZmqSubscriber(address=cfg.NETWORK_JS_SERVER_IP))
+    return get_input_controller(cfg, controller_type)
 
 
 def get_behavior_map(cfg: Any) -> BehaviorMap:

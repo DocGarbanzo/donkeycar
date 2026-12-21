@@ -34,30 +34,34 @@ def use_drive_train(cfg, drive_train_type, gym=False):
     cfg.DONKEY_GYM = gym
 
 
-@pytest.mark.parametrize('drive_train_type, gym, parts, drive_train', [
-    ('PWM_STEERING_THROTTLE', False, SERVO_PARTS, 'builtins.dict'),
-    ('I2C_SERVO', False, SERVO_PARTS, 'builtins.dict'),
+SERVO_USERS = {'steering': ['web_controller'],
+               'throttle': ['web_controller']}
+
+
+@pytest.mark.parametrize('drive_train_type, gym, parts, users', [
+    ('PWM_STEERING_THROTTLE', False, SERVO_PARTS, SERVO_USERS),
+    ('I2C_SERVO', False, SERVO_PARTS, SERVO_USERS),
     ('MM1', False, ['web_controller', 'ThrottleFilter', 'drive_train'],
-     'robohat.RoboHATDriver'),
-    ('MOCK', False, ['web_controller', 'ThrottleFilter'], None),
-    ('SERVO_HBRIDGE_2PIN', False, ['web_controller', 'ThrottleFilter'],
-     None),
+     {'drive_train': ['web_controller']}),
+    ('MOCK', False, ['web_controller', 'ThrottleFilter'], {}),
+    ('SERVO_HBRIDGE_2PIN', False, ['web_controller', 'ThrottleFilter'], {}),
     ('PWM_STEERING_THROTTLE', True, ['web_controller', 'ThrottleFilter'],
-     None)])
-def test_plan_per_drive_train(cfg, drive_train_type, gym, parts,
-                              drive_train):
+     {})])
+def test_plan_per_drive_train(cfg, drive_train_type, gym, parts, users):
     use_drive_train(cfg, drive_train_type, gym)
     plan = CarBuilder(cfg, CAR_FILE).plan()
     assert [p.name for p in plan.parts] == parts
     links = CarLoopAnalyzer(plan).unwritten_inputs()
     assert sorted(link.key for link in links) == UNWRITTEN
-    types = {r['name']: r['type'] for r in plan.resources}
-    assert types.get('drive_train') == drive_train
-    # the web controller gets the drive train that the loop drives
-    users = plan.resource_users().get('drive_train', [])
-    expected = ['web_controller'] + (['drive_train'] if
-                                     drive_train_type == 'MM1' else [])
-    assert users == (expected if drive_train else [])
+    # the web controller gets the drive train parts that the loop drives
+    assert plan.part_users() == users
+
+
+def test_the_mm1_drive_train_is_a_robohat_driver_part(cfg):
+    use_drive_train(cfg, 'MM1')
+    plan = CarBuilder(cfg, CAR_FILE).plan()
+    (drive_train,) = [p for p in plan.parts if p.name == 'drive_train']
+    assert drive_train.entry['type'] == 'robohat.RoboHATDriver'
 
 
 def web_controller(car):

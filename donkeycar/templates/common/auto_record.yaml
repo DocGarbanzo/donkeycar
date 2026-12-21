@@ -6,7 +6,7 @@ parts:
   - type: controls.AutoRecordOnThrottle
     enable: cfg.AUTO_RECORD_ON_THROTTLE
     arguments:
-      dead_zone: = cfg.JOYSTICK_DEADZONE
-      record_in_autopilot: = cfg.RECORD_DURING_AI
+      dead_zone: cfg.JOYSTICK_DEADZONE
+      record_in_autopilot: cfg.RECORD_DURING_AI
     inputs: [user/throttle, user/mode]
     outputs: [recording]

@@ -10,7 +10,8 @@ donkey drive --template car.yaml [car options]
 ```
 
 `donkey drive --template car.yaml --help` lists the car options, which the
-yaml file declares in its `options` block. `donkey drive --template car.yaml
+yaml file declares in its `options` block; `--verbose` sets the donkeycar
+logger to DEBUG for any car. `donkey drive --template car.yaml
 --analyze [file.pdf]` does not drive: it prints the car loop analysis and
 writes the loop graph to a PDF (default `car_loop.pdf`).
 
@@ -68,29 +69,30 @@ description: what this car does
 options:                  # command line options of `donkey drive`
   model: null             # --model VALUE
   js: false               # --js, a flag
-values:                   # derived once, in order; expressions see val.NAME
+values:                   # derived once, in order, read as val.NAME
   model_type: = opt.type or cfg.DEFAULT_MODEL_TYPE
 memory:                   # values in memory before the first loop
   user/mode: user
 loop:                     # arguments of Vehicle.start()
-  rate_hz: = cfg.DRIVE_LOOP_HZ
-  max_loop_count: = cfg.MAX_LOOPS
-resources:                # shared objects that are not parts
-  - name: pid
-    type: transform.PIDController
-    arguments: {p: = cfg.PID_P}
+  rate_hz: cfg.DRIVE_LOOP_HZ
+  max_loop_count: cfg.MAX_LOOPS
 parts:                    # the loop, in the order it runs
   - include: common/web_controller.yaml
     enable: not opt.js
   - type: camera.PiCamera
     name: camera
     enable: cfg.CAMERA_TYPE == 'PICAM'
-    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H}
+    arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H}
     outputs: [cam/image_array]
     threaded: true
-  - resource: pid         # a resource that is also a part of the loop
-    inputs: [cte]
-    outputs: [pilot/angle]
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments: {base_path: cfg.DATA_PATH, inputs: [cam/image_array],
+                types: [image_array]}
+    inputs: [cam/image_array]
+  - type: tub_v2.TubWiper   # gets a member of the part tub_writer
+    arguments: {tub: part.tub_writer.tub}
+    inputs: [user/wipe]
 ```
 
 - **type** names what to make: a creator registered in
@@ -98,13 +100,17 @@ parts:                    # the loop, in the order it runs
   function. A dotted path is first looked up in `donkeycar.parts`, so
   `camera.PiCamera` is `donkeycar.parts.camera.PiCamera`.
 - **arguments** are the keyword arguments of the class or creator.
-- A string that starts with `=` is a Python expression. `enable` is always an
-  expression. Expressions see `cfg` (the configuration), `opt` (the options
-  of this run), `val` (the `values` block: values derived once from `cfg`
-  and `opt`, so each is written in one place), `memory` (the vehicle
-  memory), `res` (the resources) and `fn` (the plan functions). `enable`,
-  `inputs`, `outputs`, `threaded` and `run_condition` cannot use `res`,
-  because they are known before anything is made.
+- A string that is a plain lookup, a name and attributes joined by dots,
+  is the value it names: `cfg.IMAGE_W` (the configuration), `opt.model`
+  (the options of this run), `val.model_type` (the `values` block: values
+  derived once from `cfg` and `opt`, so each is written in one place),
+  `part.tub_writer.tub` (a part of this car by its `name`, or a member of
+  it) and `memory.NAME`. Any other string stays as it is.
+- A string that starts with `=` is a Python expression, for calculations
+  like `= 2 * val.loop_hz`; `enable` is always an expression. Expressions
+  see the same names, the vehicle `memory` and `fn` (the plan functions).
+  `enable`, `inputs`, `outputs`, `threaded` and `run_condition` cannot use
+  `part`, because they are known before any part is made.
 - Plan functions are registered with `@plan_function` in
   `donkeycar/assembly/creators.py`, for decisions the plan takes before any
   part is made. `fn.pilot_type(cfg, model_path, model_type)` is the model
@@ -117,7 +123,7 @@ parts:                    # the loop, in the order it runs
   reads lap percentages.
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
-  `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: = cfg.PIN}}`.
+  `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: cfg.PIN}}`.
 - A list item `{enable: <expression>, items: [...]}` adds its items only if
   the expression is true:
   `inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]`.
@@ -127,7 +133,7 @@ parts:                    # the loop, in the order it runs
   Use a yaml anchor to give the same list to a part's arguments and inputs,
   like the keys a tub writer records. Because of this, a dictionary in a
   list must not have a key `enable` or `items` for any other purpose.
-- **include** inserts the resources and parts of another yaml file. It is
+- **include** inserts the parts of another yaml file. It is
   looked up next to the including file, then in `donkeycar/templates`.
 - An unknown key in any entry is an error, which catches typos.
 
@@ -143,38 +149,37 @@ adds comma separated tub metadata to `METADATA`.
 Groups of parts that several generic car yaml files (`basic`,
 `complete`, `simulator`, `cv_control`, `path_follow`, `calibrate`,
 `just_drive`) use are in `donkeycar/templates/common`. Each file's
-`description` says what it adds, which resources it declares or expects
-and which car options it reads:
+`description` says what it adds, which parts it expects the including car
+to have and which car options it reads:
 
 | Include | What it adds |
 |---|---|
-| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` or the car value `simulator`, and the resource `hide_cuda` with `DONKEY_GYM`; made by the creator `donkey_gym`, which starts a simulator only if none answers at `SIM_HOST` |
+| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` or the car value `simulator`, which hides the CUDA devices from the pilot with `DONKEY_GYM`; made by the creator `donkey_gym`, which starts a simulator only if none answers at `SIM_HOST` |
 | `odometry.yaml` | encoders and pose estimation, with `HAVE_ODOM` |
 | `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`) |
 | `imu.yaml` | the IMU, with `HAVE_IMU` |
 | `user_controller.yaml` | web controller, web buttons, behavior mapper and, with option `js` or `USE_JOYSTICK_AS_DEFAULT`, the physical controller; the car value `web_image` (default `ui/image_array`) names the image the web page shows |
-| `input_device.yaml` | only the resource `input_controller`, the physical controller of `CONTROLLER_TYPE`, or of the car value `controller_type` |
-| `behavior_mapper.yaml` | only the resource `mapper`, the behavior mapper of the behavior map |
-| `controller_events.yaml` | the physical controller of `input_device.yaml` publishing its events, without a behavior mapper |
+| `behavior_mapper.yaml` | the part `mapper`, the behavior mapper of the behavior map, which the controller events parts print |
+| `controller_events.yaml` | the physical controller publishing its events, without a behavior mapper; `controls.make_input_controller` makes the controller of `CONTROLLER_TYPE`, or of the car value `controller_type` |
 | `physical_controller.yaml` | the physical controller without the web controller, writing `user/angle`, `user/throttle` and `user/mode` (basic, simulator) |
 | `driving_behaviors.yaml` | the parts the controller's behaviors drive, including `stop_vehicle.yaml` |
 | `drivetrain.yaml` | the drivetrain of `DRIVE_TRAIN_TYPE` (`drivetrain_types.yaml`) |
-| `pwm_servo_esc.yaml`, `pca9685_servo_esc.yaml` | a steering servo and an ESC on PWM pins (`PWM_STEERING_THROTTLE`, and the servo of `SERVO_HBRIDGE_*`) or on a PCA9685 board (`I2C_SERVO`), as the resources `steering` and `throttle`, so the calibration can set their pulses; they read the keys of the car values `steering_key` and `throttle_key` (default `steering`, `throttle`) and run threaded unless the car value `servo_esc_threaded` is false |
+| `pwm_servo_esc.yaml`, `pca9685_servo_esc.yaml` | a steering servo and an ESC on PWM pins (`PWM_STEERING_THROTTLE`, and the servo of `SERVO_HBRIDGE_*`) or on a PCA9685 board (`I2C_SERVO`), as the parts `steering` and `throttle`, which the calibration names to set their pulses; they read the keys of the car values `steering_key` and `throttle_key` (default `steering`, `throttle`) and run threaded unless the car value `servo_esc_threaded` is false |
 | `status_led.yaml` | the status LED, with `HAVE_RGB_LED`; expects the value `model_type` |
-| `pilot.yaml` | with option `model`, the resource `pilot` and the parts that reload it when its file changes; expects the value `model_type` |
+| `pilot.yaml` | with option `model`, the parts that reload the pilot when its file changes; expects the part `pilot` |
 | `publish_camera.yaml` | the camera image as JPEG over TCP, with `PUB_CAMERA_IMAGES` |
-| `record_behaviors.yaml` | erasing records; expects the resource `tub_writer` |
+| `record_behaviors.yaml` | erasing records; expects the part `tub_writer` |
 | `auto_record.yaml` | recording that follows the throttle, with `AUTO_RECORD_ON_THROTTLE` |
 | `oled.yaml` | the SSD1306 OLED display, with `USE_SSD1306_128_32` |
-| `pid_tuning.yaml` | the behaviors that step the P and D gains of a PID controller; expects the resource `pid` and the values `pid_p_delta` and `pid_d_delta` |
+| `pid_tuning.yaml` | the behaviors that step the P and D gains of a PID controller; expects a part `pilot` that keeps its PID controller as `pid`, and the values `pid_p_delta` and `pid_d_delta` |
 
 An include reads a car option that a car file may not declare with
 `getattr(opt, 'name', default)`, so the car file declares only the options
 it wants on its command line.  In the same way an include reads a value
 that only some car files set in their `values` block with
 `getattr(val, 'name', default)`: `basic.yaml` sets `controller_type` to
-`pigpio_rc` with `USE_RC`, so `input_device.yaml` gives the RC receiver,
-and `simulator.yaml` sets `simulator` to true, so `simulator.yaml` of
+`pigpio_rc` with `USE_RC`, so the controller events parts get the RC
+receiver, and `simulator.yaml` sets `simulator` to true, so `simulator.yaml` of
 `common` drives without `DONKEY_GYM`. A setting an include needs from the
 including car that is not a command line option, like the steps of
 `pid_tuning.yaml`, is a value of the car's `values` block, read as
@@ -206,8 +211,7 @@ calibrates with `donkey drive --template calibrate.yaml`.
   `donkey3_led.yaml`, `donkey3_gym.yaml`, `donkey3_bench.yaml`
 
 The donkey3 and donkey5 files use no includes: each file holds the full
-car, so it can be read on its own. Those with the option `--verbose` set
-the donkeycar logger to DEBUG with it.
+car, so it can be read on its own.
 
 The template `arduino_drive` was removed: the Arduino classes it drove are
 no longer in `actuator.py`. The Python car templates (`<name>.py` with
@@ -217,17 +221,17 @@ car yaml file.
 ## Parts talk through memory only
 
 Parts exchange data only through vehicle memory: what a part reads is in its
-`inputs` and `run_condition`, what it writes is in its `outputs`. An object
-that several parts must share is declared once as a resource, for example a
-PID controller whose gains one part trims while another uses them, or a
-pilot that one part runs and another reloads when its model file changes.
-Parts receive resources as arguments; the loop report and the PDF list
-which parts use each resource, so every link that does not go through
-memory is visible. Resources are made before any part, in the order they
-are declared, except that a resource comes after the resources its
-arguments name, so a car file can pass a resource of a file it includes. A
-resource may also be a function called only for its effect, such as
-`donkeycar.utils.hide_cuda_devices` before a pilot is made.
+`inputs` and `run_condition`, what it writes is in its `outputs`. A part
+can also get another part, or a member of one, as an argument: the plain
+lookup `part.NAME` names the part with that `name`. So a tub wiper gets the
+tub of the tub writer, `part.tub_writer.tub`, and a part that reloads the
+pilot gets the pilot, `part.pilot`. An object that is not a loop part lives
+inside the part that owns it, as a nested object of its arguments, and
+other parts reach it through that part, like the PID controller the PID
+tuning behaviors adjust, `part.pilot.pid`. The loop report and the PDF list
+which parts get which part, so every link that does not go through memory
+is visible. Parts are made in loop order, except that a part is made after
+the parts it gets; they run in loop order.
 
 A few parts write into memory directly rather than through outputs, like the
 input controller events. Such a part class declares the key prefixes in its
@@ -253,5 +257,6 @@ the widest box, bends along the lane and enters the reader's box by a
 straight line, so it crosses no box. Links read in the same loop are blue
 and run on the right, links read in the next loop are green and run on the
 left, and keys written or read directly in memory are purple, on the right.
-A part that reads its own output has a small loop on its box. Dashed orange
-lines join each resource to the right lane beside each part that uses it.
+A part that reads its own output has a small loop on its box. A dashed
+orange arrow on the right joins a part to each part that gets it as an
+argument.

@@ -17,6 +17,9 @@ class Sombrero:
         except:
             pass
 
+    def run(self):
+        """ Nothing to do in the loop: making the part enables the pwm. """
+
     def __del__(self):
         try:
             import RPi.GPIO as GPIO

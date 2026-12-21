@@ -12,11 +12,13 @@ from unittest import mock
 import pytest
 
 from donkeycar.assembly import creators, factory
+from donkeycar.assembly.builder import load_car_file
+from donkeycar.assembly.drive import parse_options
 from donkeycar.tests.yaml_car_fakes import (  # noqa: F401 keep_log_level
     ACCEL, HZ, IMAGE_VALUE, PILOT_ANGLE, PILOT_THROTTLE, RC_CENTER, RC_MAX,
     RC_MIN, SPEED, FakeOutput, FakePart, FakePilot, RcSignals, add_model,
     build, car_config, fake_hardware, keep_log_level, part, plan, run_loops,
-    shut_down, unwritten)
+    shut_down, template, unwritten)
 
 
 class FakeGym(FakePart):
@@ -226,10 +228,13 @@ def test_slower_loop_when_recording_with_a_pilot(cfg, signals):
     assert part(car, 'TubWiper')._num_records == HZ
 
 
-def test_verbose_sets_the_donkeycar_logger_to_debug(cfg, signals,
-                                                    keep_log_level):
-    build(cfg, 'donkey3.yaml', verbose=True, no_cam=True)
-    assert keep_log_level.level == logging.DEBUG
+@pytest.mark.parametrize('car_file', ['donkey3.yaml', 'donkey3_led.yaml'])
+def test_verbose_is_a_drive_option_of_the_car(car_file):
+    # donkey drive adds --verbose to every car, none declares it
+    path = template(car_file)
+    assert 'verbose' not in load_car_file(path).get('options', {})
+    assert parse_options(path, [])['verbose'] is False
+    assert parse_options(path, ['--verbose'])['verbose'] is True
 
 
 # --- the other commands ---------------------------------------------------
@@ -254,11 +259,12 @@ def test_stream_sends_the_camera_image(cfg, signals):
         {'host': cfg.PC_HOSTNAME, 'port': cfg.FPV_PORT}
 
 
-def test_led_runs_with_debug_logging(cfg, signals, keep_log_level):
+def test_led_runs_at_the_normal_log_level(cfg, signals, keep_log_level):
+    level = keep_log_level.level
     car = build(cfg, 'donkey3_led.yaml')
     run_loops(car, 240)
     assert part(car, 'LEDStatus').received[-1] == (0, True, False)
-    assert keep_log_level.level == logging.DEBUG
+    assert keep_log_level.level == level
     assert car.loop == {'rate_hz': 40, 'max_loop_count': 2000}
 
 

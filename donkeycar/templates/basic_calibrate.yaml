@@ -3,7 +3,7 @@ description: >
   throttle and the data wiper switch, as they are read, to centre the
   transmitter's trims.  The calibrate command of the basic template.
 values:
-  controller_type: pigpio_rc    # the RC receiver of input_device.yaml
+  controller_type: pigpio_rc    # the RC receiver of controller_events.yaml
 loop:
   rate_hz: 10                   # slow enough to read the printed values
 parts:

@@ -25,6 +25,7 @@ COMPLETE_YAML = os.path.join(TEMPLATES_PATH, 'complete.yaml')
 class GreyController:
     """A stand-in for a custom CV_CONTROLLER that works on greyscale images."""
     def __init__(self, pid, cfg):
+        self.pid = pid
         self.calls = 0
 
     def run(self, image):

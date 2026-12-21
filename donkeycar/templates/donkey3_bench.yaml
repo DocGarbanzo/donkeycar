@@ -4,43 +4,27 @@ description: >
 options:
   model: null           # the model file of the pilot
   type: null            # the model type if the pilot database has none
-  verbose: false        # set the donkeycar logger to DEBUG
 values:
   # the model type also takes the training settings of the model into cfg
   model_type: = fn.pilot_type(cfg, opt.model, opt.type)
 loop:
-  rate_hz: = cfg.DRIVE_LOOP_HZ
-  max_loop_count: = cfg.MAX_LOOPS
-resources:
-  # the logger of the donkeycar package: DEBUG with --verbose, else the
-  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
-  # with --model, the model file loaded into a pilot of type model_type
-  - name: pilot
-    type: pilot
-    enable: opt.model
-    arguments:
-      cfg: = cfg
-      model_path: = opt.model
-      model_type: = val.model_type
-  # the lap timer on LAP_TIMER_GPIO
-  - name: lap_timer
-    type: sensor.LapTimer
-    arguments: {gpio: = cfg.LAP_TIMER_GPIO}
+  rate_hz: cfg.DRIVE_LOOP_HZ
+  max_loop_count: cfg.MAX_LOOPS
 parts:
   - type: camera.PiCamera
-    arguments: {image_w: = cfg.IMAGE_W, image_h: = cfg.IMAGE_H,
-                image_d: = cfg.IMAGE_DEPTH}
+    arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H,
+                image_d: cfg.IMAGE_DEPTH}
     outputs: [cam/image_array]
     threaded: true
   - type: sensor.Odometer
-    arguments: {gpio: = cfg.ODOMETER_GPIO, tick_per_meter: = cfg.TICK_PER_M,
+    arguments: {gpio: cfg.ODOMETER_GPIO, tick_per_meter: cfg.TICK_PER_M,
                 weight: 0.025}
     outputs: [car/speed, car/inst_speed, car/distance]
+  # the lap timer on LAP_TIMER_GPIO
   # counts laps and the distance in the lap from car/distance
-  - resource: lap_timer
+  - type: sensor.LapTimer
+    name: lap_timer
+    arguments: {gpio: cfg.LAP_TIMER_GPIO}
     inputs: [car/distance]
     outputs: [car/lap, car/m_in_lap, car/lap_updated]
   # the image transformations the model was trained with
@@ -53,17 +37,23 @@ parts:
     inputs: [cam/image_array]
     outputs: [cam/image_array]
   - type: web_controller.web.LocalWebController
-    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
     inputs: [cam/image_array, tub/num_records]
     outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
               ctr/recording, ctr/buttons, ctr/sliders]
     threaded: true
   - type: transform.SliderSorter
     enable: &lap_pct opt.model and fn.pilot_uses_lap_pct(cfg, val.model_type)
-    arguments: {lap_pct: = cfg.LAP_PCT}
+    arguments: {lap_pct: cfg.LAP_PCT}
     inputs: [ctr/sliders]
     outputs: [lap_pct]
-  - resource: pilot
+  # with --model, the model file loaded into a pilot of type model_type
+  - type: pilot
+    name: pilot
+    arguments:
+      cfg: = cfg
+      model_path: opt.model
+      model_type: val.model_type
     enable: opt.model
     inputs: [cam/image_array, {enable: *lap_pct, items: [lap_pct]}]
     outputs: [pilot/angle, pilot/throttle]

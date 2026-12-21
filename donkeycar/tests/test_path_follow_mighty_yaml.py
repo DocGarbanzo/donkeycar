@@ -181,7 +181,7 @@ def plan_with_gps(cfg, tmp_path, **settings):
 
 
 def pose_writers(plan):
-    return [plan.type_of(p) for p in plan.parts if 'pos/x' in p.outputs]
+    return [p.entry['type'] for p in plan.parts if 'pos/x' in p.outputs]
 
 
 def test_simultaneous_gps_is_separate_and_does_not_replay(cfg, tmp_path):
@@ -205,7 +205,7 @@ def test_simultaneous_gps_fusion_cannot_overwrite_mighty(cfg, tmp_path):
 def test_gps_only_keeps_the_pid_pilot_and_playback(cfg, tmp_path):
     plan = plan_with_gps(cfg, tmp_path, HAVE_MIGHTY=False,
                          PATH_USE_LOOKAHEAD=False, PATH_CLOSED=True)
-    types = [plan.type_of(p) for p in plan.parts]
+    types = [p.entry['type'] for p in plan.parts]
     assert 'mighty.MightyPose' not in types
     assert 'path.CTE' in types
     assert any('gps/playing' in p.outputs for p in plan.parts)

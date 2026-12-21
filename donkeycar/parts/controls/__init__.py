@@ -56,6 +56,7 @@ from donkeycar.parts.controls.factory import (
     is_bound_to_axis as is_bound_to_axis,
     get_control_scaling as get_control_scaling,
     get_input_controller as get_input_controller,
+    make_input_controller as make_input_controller,
 )
 from donkeycar.parts.controls.gamepads import (
     CustomJoystick as CustomJoystick,
@@ -188,6 +189,7 @@ __all__ = [
     'is_bound_to_axis',
     'get_control_scaling',
     'get_input_controller',
+    'make_input_controller',
     'format_axis_key',
     'format_button_click_event',
     'format_button_event',

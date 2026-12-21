@@ -106,7 +106,6 @@ def test_the_simulator_drives_without_donkey_gym(car_dir):
     plan = plan_of(config(car_dir, DONKEY_GYM=False, CAMERA_TYPE='PICAM'))
     names = [p.name for p in plan.parts]
     assert names[0] == 'simulator' and 'camera' not in names
-    assert 'hide_cuda' not in [r['name'] for r in plan.resources]
 
 
 @pytest.mark.parametrize('loop_hz', [20, 50])

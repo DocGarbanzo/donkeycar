@@ -2,17 +2,9 @@ description: >
   Test of the status LED of the donkey3 car with debug logging: a test
   signal switches the mode every 10 s and signals a lap every 6 s and a
   wipe every 7 s, for 2000 loops at 40 Hz.
-options:
-  verbose: true         # DEBUG logging; --verbose false for the default
 loop:
   rate_hz: 40
   max_loop_count: 2000
-resources:
-  # the logger of the donkeycar package: DEBUG with --verbose, else the
-  # level that DONKEY_LOG_LEVEL or the car's logging.conf sets
-  - name: donkeycar_logger
-    type: logger.donkeycar_logger
-    arguments: {level: "= 'DEBUG' if opt.verbose else None"}
 parts:
   - type: transform.OnOff
     outputs: [mode, lap, wipe]

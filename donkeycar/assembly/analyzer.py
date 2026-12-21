@@ -33,10 +33,11 @@ NOT_WRITTEN = 'not written'
 NOT_READ = 'not read'
 # keys that the vehicle loop itself reads
 VEHICLE_INPUTS = ('user/stop',)
-RESOURCE = 'resource'
+# a part given to another part as an argument
+USED_BY = 'used by'
 COLORS = {SAME_LOOP: 'tab:blue', PREVIOUS_LOOP: 'tab:green',
           DIRECT: 'tab:purple', INITIAL: 'tab:gray', NOT_WRITTEN: 'tab:red',
-          NOT_READ: 'tab:red', RESOURCE: 'tab:orange'}
+          NOT_READ: 'tab:red', USED_BY: 'tab:orange'}
 
 
 @dataclass(frozen=True)
@@ -66,7 +67,7 @@ def part_infos(plan: CarPlan) -> list[PartInfo]:
 def part_info(plan: CarPlan, part: PartPlan) -> PartInfo:
     """ What a part reads and writes, through memory keys or directly. """
     condition = [part.run_condition] if part.run_condition else []
-    made = factory.part_class(plan.type_of(part))
+    made = factory.part_class(part.entry['type'])
     return PartInfo(part.name, tuple(part.inputs + condition),
                     tuple(part.outputs),
                     tuple(getattr(made, 'MEMORY_WRITES', ())),
@@ -153,9 +154,9 @@ class CarLoopAnalyzer:
         lines.append('Outputs that no part reads:')
         lines += [f'    {name}: {key}'
                   for name, key in self.unread_outputs()] or ['    none']
-        lines.append('Resources and the parts that use them:')
+        lines.append('Parts that other parts get as an argument:')
         lines += [f'    {name}: {", ".join(users)}' for name, users in
-                  self.plan.resource_users().items()] or ['    none']
+                  self.plan.part_users().items()] or ['    none']
         return '\n'.join(lines)
 
     def write_pdf(self, path: str) -> str:

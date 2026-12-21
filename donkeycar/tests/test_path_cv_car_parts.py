@@ -214,7 +214,21 @@ def test_the_cv_controller_creator_makes_the_named_class():
         'cfg': cfg, 'pid': pid, 'module': 'donkeycar.parts.line_follower',
         'class_name': 'LineFollower'})
     assert isinstance(made, LineFollower)
-    assert made.pid_st is pid
+    assert made.pid is pid
+
+
+class NoPidController:
+    """ A custom cv controller that does not keep its PID controller. """
+    def __init__(self, pid, cfg):
+        pass
+
+
+def test_the_cv_controller_creator_needs_the_pid_kept():
+    with pytest.raises(ValueError, match='NoPidController must keep its PID '
+                                         'controller as the attribute pid'):
+        factory.make('cv_controller', {
+            'cfg': line_follower_config(), 'pid': PID(),
+            'module': __name__, 'class_name': 'NoPidController'})
 
 
 def test_the_t265_creator_needs_the_odometry_calibration(tmp_path):

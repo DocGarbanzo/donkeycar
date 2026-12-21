@@ -11,27 +11,13 @@ options:
 values:
   model_type: = opt.type or cfg.DEFAULT_MODEL_TYPE
   # USE_RC reads an RC receiver whatever CONTROLLER_TYPE says
-  controller_type: "= 'pigpio_rc' if cfg.USE_RC else cfg.CONTROLLER_TYPE"
-  rc: = cfg.USE_RC
+  controller_type: "= 'pigpio_rc' if cfg.USE_RC else None"
+  rc: cfg.USE_RC
   # USE_RC wins over USE_JOYSTICK_AS_DEFAULT
   physical_controller: = not cfg.USE_RC and cfg.USE_JOYSTICK_AS_DEFAULT
   # the pilot sees the image crop, mask and the like give, as in training
   transform: "= bool(opt.model and
     (cfg.TRANSFORMATIONS or cfg.POST_TRANSFORMATIONS))"
-resources:
-  - name: tub_writer
-    type: tub_v2.TubWriter
-    # a pilot drive is recorded only with RECORD_DURING_AI
-    enable: &record not opt.model or cfg.RECORD_DURING_AI
-    arguments:
-      base_path:
-        type: datastore.tub_base_path
-        arguments:
-          data_path: = cfg.DATA_PATH
-          new_tub: = cfg.AUTO_CREATE_NEW_TUB
-      inputs: &tub_inputs [cam/image_array, user/angle, user/throttle,
-                           user/mode]
-      types: [image_array, float, float, str]
 parts:
   - include: common/simulator.yaml
   - include: common/camera.yaml
@@ -44,13 +30,13 @@ parts:
   - type: controls.UserSteering
     name: user_steering
     enable: val.rc
-    arguments: {scale: 1.0, dead_zone: = cfg.JOYSTICK_DEADZONE}
+    arguments: {scale: 1.0, dead_zone: cfg.JOYSTICK_DEADZONE}
     inputs: [/event/axis/steering]
     outputs: [user/angle]
   - type: controls.UserThrottle
     name: user_throttle
     enable: val.rc
-    arguments: {direction: 1.0, scale: 1.0, dead_zone: = cfg.JOYSTICK_DEADZONE}
+    arguments: {direction: 1.0, scale: 1.0, dead_zone: cfg.JOYSTICK_DEADZONE}
     inputs: [/event/axis/throttle]
     outputs: [user/throttle]
   - type: controls.AxisButton
@@ -74,7 +60,7 @@ parts:
   # value the controller changed rather than writing its own over it
   - type: controller.LocalWebController
     name: web_controller
-    arguments: {port: = cfg.WEB_CONTROL_PORT, mode: = cfg.WEB_INIT_MODE}
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
     inputs:
       - cam/image_array
       - enable: val.physical_controller
@@ -105,20 +91,30 @@ parts:
     enable: opt.model
     arguments:
       cfg: = cfg
-      model_type: = val.model_type
-      model_path: = opt.model
+      model_type: val.model_type
+      model_path: opt.model
     inputs:
       - {enable: val.transform, items: [cam/image_array_trans]}
       - {enable: not val.transform, items: [cam/image_array]}
     outputs: [pilot/angle, pilot/throttle]
     run_condition: run_pilot
   - type: drive_mode.DriveMode
-    arguments: {ai_throttle_mult: = cfg.AI_THROTTLE_MULT}
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
     inputs: [user/mode, user/angle, user/throttle, pilot/angle, pilot/throttle]
     outputs: [steering, throttle]
   - include: common/drivetrain.yaml
-  - resource: tub_writer
-    enable: *record
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path:
+        type: datastore.tub_base_path
+        arguments:
+          data_path: cfg.DATA_PATH
+          new_tub: cfg.AUTO_CREATE_NEW_TUB
+      inputs: &tub_inputs [cam/image_array, user/angle, user/throttle,
+                           user/mode]
+      types: [image_array, float, float, str]
+    enable: &record not opt.model or cfg.RECORD_DURING_AI
     inputs: *tub_inputs
     outputs: [tub/num_records]
     run_condition: recording
@@ -127,5 +123,5 @@ parts:
   - type: controls.EraseLastNRecords
     name: wiper
     enable: not opt.model and val.rc
-    arguments: {tub: = res.tub_writer.tub, num_records: = cfg.DRIVE_LOOP_HZ}
+    arguments: {tub: part.tub_writer.tub, num_records: cfg.DRIVE_LOOP_HZ}
     run_condition: user/wiper_on

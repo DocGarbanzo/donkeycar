@@ -60,7 +60,7 @@ class TestMM1(ReceiverTest):
         port = FakeSerialPort()
         steps = [lambda line=line: port.lines.append(line) for line in lines]
         return self.run_car(steps, mock.patch(
-            'donkeycar.parts.controls.RealSerialPort', return_value=port))
+            'donkeycar.parts.controls.robohat.RealSerialPort', return_value=port))
 
     def test_the_default_config_drives(self):
         assert self.drive('1750, 1750') == [(-0.5, 0.5)]
@@ -111,7 +111,7 @@ class TestPigpioRC(ReceiverTest):
 
         steps = [lambda p=p: move(*p) for p in positions]
         return self.run_car(steps, mock.patch(
-            'donkeycar.parts.controls.RCReceiver', receiver))
+            'donkeycar.parts.controls.factory.RCReceiver', receiver))
 
     def test_the_default_config_drives(self):
         assert self.drive((0.5, 0.5)) == [(0.5, 0.5)]

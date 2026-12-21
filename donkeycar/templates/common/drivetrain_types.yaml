@@ -133,17 +133,17 @@ parts:
     arguments:
       controller:
         type: actuator.ServoBlaster
-        arguments: {pin: = cfg.STEERING_CHANNEL}
-      left_pulse: = cfg.STEERING_LEFT_PWM
-      right_pulse: = cfg.STEERING_RIGHT_PWM
+        arguments: {pin: cfg.STEERING_CHANNEL}
+      left_pulse: cfg.STEERING_LEFT_PWM
+      right_pulse: cfg.STEERING_RIGHT_PWM
     inputs: [steering]
     threaded: true
   - type: actuator.Mini_HBridge_DC_Motor_PWM
     name: throttle
     enable: cfg.DRIVE_TRAIN_TYPE == 'SERVO_HBRIDGE_PWM'
     arguments:
-      pin_forward: = cfg.HBRIDGE_PIN_FWD
-      pin_backward: = cfg.HBRIDGE_PIN_BWD
+      pin_forward: cfg.HBRIDGE_PIN_FWD
+      pin_backward: cfg.HBRIDGE_PIN_BWD
     inputs: [throttle]
 
   # Robo HAT MM1 board
@@ -161,11 +161,11 @@ parts:
       controller:
         type: actuator.PiGPIO_PWM
         arguments:
-          pin: = cfg.STEERING_PWM_PIN
-          freq: = cfg.STEERING_PWM_FREQ
-          inverted: = cfg.STEERING_PWM_INVERTED
-      left_pulse: = cfg.STEERING_LEFT_PWM
-      right_pulse: = cfg.STEERING_RIGHT_PWM
+          pin: cfg.STEERING_PWM_PIN
+          freq: cfg.STEERING_PWM_FREQ
+          inverted: cfg.STEERING_PWM_INVERTED
+      left_pulse: cfg.STEERING_LEFT_PWM
+      right_pulse: cfg.STEERING_RIGHT_PWM
     inputs: [steering]
     threaded: true
   - type: actuator.PWMThrottle
@@ -175,12 +175,12 @@ parts:
       controller:
         type: actuator.PiGPIO_PWM
         arguments:
-          pin: = cfg.THROTTLE_PWM_PIN
-          freq: = cfg.THROTTLE_PWM_FREQ
-          inverted: = cfg.THROTTLE_PWM_INVERTED
-      max_pulse: = cfg.THROTTLE_FORWARD_PWM
-      zero_pulse: = cfg.THROTTLE_STOPPED_PWM
-      min_pulse: = cfg.THROTTLE_REVERSE_PWM
+          pin: cfg.THROTTLE_PWM_PIN
+          freq: cfg.THROTTLE_PWM_FREQ
+          inverted: cfg.THROTTLE_PWM_INVERTED
+      max_pulse: cfg.THROTTLE_FORWARD_PWM
+      zero_pulse: cfg.THROTTLE_STOPPED_PWM
+      min_pulse: cfg.THROTTLE_REVERSE_PWM
     inputs: [throttle]
     threaded: true
 
@@ -189,12 +189,12 @@ parts:
     name: drivetrain
     enable: cfg.DRIVE_TRAIN_TYPE == 'VESC'
     arguments:
-      serial_port: = cfg.VESC_SERIAL_PORT
-      percent: = cfg.VESC_MAX_SPEED_PERCENT
-      has_sensor: = cfg.VESC_HAS_SENSOR
-      start_heartbeat: = cfg.VESC_START_HEARTBEAT
-      baudrate: = cfg.VESC_BAUDRATE
-      timeout: = cfg.VESC_TIMEOUT
-      steering_scale: = cfg.VESC_STEERING_SCALE
-      steering_offset: = cfg.VESC_STEERING_OFFSET
+      serial_port: cfg.VESC_SERIAL_PORT
+      percent: cfg.VESC_MAX_SPEED_PERCENT
+      has_sensor: cfg.VESC_HAS_SENSOR
+      start_heartbeat: cfg.VESC_START_HEARTBEAT
+      baudrate: cfg.VESC_BAUDRATE
+      timeout: cfg.VESC_TIMEOUT
+      steering_scale: cfg.VESC_STEERING_SCALE
+      steering_offset: cfg.VESC_STEERING_OFFSET
     inputs: [steering, throttle]

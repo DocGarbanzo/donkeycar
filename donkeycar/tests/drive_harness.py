@@ -36,7 +36,7 @@ COMPLETE_YAML = os.path.join(TEMPLATES_PATH, 'complete.yaml')
 
 
 #: Where a test patches the gamepad factory a car yaml file makes it from.
-CONTROLLER_FACTORY = 'donkeycar.parts.controls.get_input_controller'
+CONTROLLER_FACTORY = 'donkeycar.parts.controls.factory.get_input_controller'
 
 
 class RecordingDrivetrain:

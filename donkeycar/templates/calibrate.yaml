@@ -5,35 +5,31 @@ description: >
   myconfig.py. Works with DRIVE_TRAIN_TYPE PWM_STEERING_THROTTLE, I2C_SERVO
   and MM1; with any other drive train (or DONKEY_GYM) the page drives
   nothing.
-resources:
-  # the drive train whose pulses the calibrate page sets; the drive train
-  # types of the enable expressions in this file must stay the same
-  - name: drive_train
-    enable: &servo_esc not cfg.DONKEY_GYM and
-      cfg.DRIVE_TRAIN_TYPE in ('PWM_STEERING_THROTTLE', 'I2C_SERVO')
-    type: builtins.dict
-    arguments: {steering: = res.steering, throttle: = res.throttle}
-  - name: drive_train
-    enable: &mm1 not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE == 'MM1'
-    type: robohat.RoboHATDriver
-    arguments: {cfg: = cfg}
 parts:
   - &web_controller
     type: controller.LocalWebController
     name: web_controller
     enable: cfg.DONKEY_GYM or cfg.DRIVE_TRAIN_TYPE not in
       ('PWM_STEERING_THROTTLE', 'I2C_SERVO', 'MM1')
-    arguments: {port: = cfg.WEB_CONTROL_PORT}
+    arguments: {port: cfg.WEB_CONTROL_PORT}
     inputs: [cam/image_array, tub/num_records]
     outputs: [steering, throttle, user/mode, recording]
     threaded: true
+  # the drive train whose pulses the calibrate page sets; the drive train
+  # types of the enable expressions in this file must stay the same
   - <<: *web_controller
     enable: not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE in
-      ('PWM_STEERING_THROTTLE', 'I2C_SERVO', 'MM1')
+      ('PWM_STEERING_THROTTLE', 'I2C_SERVO')
     arguments:
-      port: = cfg.WEB_CONTROL_PORT
-      drive_train: = res.drive_train
-      drive_train_type: = cfg.DRIVE_TRAIN_TYPE
+      port: cfg.WEB_CONTROL_PORT
+      drive_train: "= {'steering': part.steering, 'throttle': part.throttle}"
+      drive_train_type: cfg.DRIVE_TRAIN_TYPE
+  - <<: *web_controller
+    enable: &mm1 not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE == 'MM1'
+    arguments:
+      port: cfg.WEB_CONTROL_PORT
+      drive_train: part.drive_train
+      drive_train_type: cfg.DRIVE_TRAIN_TYPE
   # one tap back on the throttle lets the ESC reverse
   - type: throttle_filter.ThrottleFilter
     inputs: [throttle]
@@ -45,6 +41,9 @@ parts:
   # I2C_SERVO: a servo and an ESC on a PCA9685 board
   - include: common/pca9685_servo_esc.yaml
     enable: not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE == 'I2C_SERVO'
-  - resource: drive_train
+  # MM1: the Robo HAT drives servo and ESC
+  - type: robohat.RoboHATDriver
+    name: drive_train
     enable: *mm1
+    arguments: {cfg: = cfg}
     inputs: [steering, throttle]

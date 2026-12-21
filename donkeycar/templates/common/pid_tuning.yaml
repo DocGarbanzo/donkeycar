@@ -1,27 +1,28 @@
 description: >
   Tuning the steering PID controller while driving: the behaviors
   increase_pid_p, decrease_pid_p, increase_pid_d and decrease_pid_d step
-  its P and D gains.  Expects the including car to declare the PID
-  controller as the resource pid and the steps as the values pid_p_delta
-  and pid_d_delta; a step of 0 leaves that gain alone.
+  its P and D gains.  Expects the including car to have a part named
+  pilot that keeps the PID controller as its attribute pid, and the steps
+  as the values pid_p_delta and pid_d_delta; a step of 0 leaves that gain
+  alone.
 parts:
   - type: controls.AdjustPid
     name: increase_pid_p
     enable: val.pid_p_delta
-    arguments: {pid: = res.pid, gain: Kp, step: = val.pid_p_delta}
+    arguments: {pid: part.pilot.pid, gain: Kp, step: val.pid_p_delta}
     run_condition: /behavior/increase_pid_p
   - type: controls.AdjustPid
     name: decrease_pid_p
     enable: val.pid_p_delta
-    arguments: {pid: = res.pid, gain: Kp, step: = -val.pid_p_delta}
+    arguments: {pid: part.pilot.pid, gain: Kp, step: = -val.pid_p_delta}
     run_condition: /behavior/decrease_pid_p
   - type: controls.AdjustPid
     name: increase_pid_d
     enable: val.pid_d_delta
-    arguments: {pid: = res.pid, gain: Kd, step: = val.pid_d_delta}
+    arguments: {pid: part.pilot.pid, gain: Kd, step: val.pid_d_delta}
     run_condition: /behavior/increase_pid_d
   - type: controls.AdjustPid
     name: decrease_pid_d
     enable: val.pid_d_delta
-    arguments: {pid: = res.pid, gain: Kd, step: = -val.pid_d_delta}
+    arguments: {pid: part.pilot.pid, gain: Kd, step: = -val.pid_d_delta}
     run_condition: /behavior/decrease_pid_d

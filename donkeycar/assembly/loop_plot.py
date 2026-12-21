@@ -10,10 +10,10 @@ arrows run on the left and point up (read in the next loop), purple ones are
 keys written or read directly in memory.  Each arrow leaves its box by a
 straight line to a lane beside the widest box, bends along the lane, and
 joins its reader by a straight line, so no arc crosses a box; the arcs
-bulge no further than the red notes on the left and the resources and the
-legend on the right.  Resources stand in a column to the right, joined by
-dashed orange lines to the right lane beside each part that uses them.  The
-arrows are drawn last, from the edges the boxes have on the drawn page.
+bulge no further than the red notes on the left and the legend on the
+right.  A dashed orange arrow on the right joins a part to each part that
+gets it as an argument.  The arrows are drawn last, from the edges the boxes
+have on the drawn page.
 """
 import textwrap
 from dataclasses import dataclass
@@ -23,7 +23,7 @@ import matplotlib
 import networkx as nx
 
 from donkeycar.assembly.analyzer import (
-    COLORS, DIRECT, INITIAL, NOT_WRITTEN, PREVIOUS_LOOP, RESOURCE, SAME_LOOP,
+    COLORS, DIRECT, INITIAL, NOT_WRITTEN, PREVIOUS_LOOP, SAME_LOOP, USED_BY,
     VEHICLE, CarLoopAnalyzer)
 
 matplotlib.use('Agg')
@@ -34,7 +34,7 @@ from matplotlib.patches import FancyArrowPatch  # noqa: E402
 ROW = 1.0               # height of one part in plot units
 INCH_PER_ROW = 0.75    # height of one part on the page, before the layout
 WIDTH = 13.0
-RESOURCE_X = 4.6
+RIGHT_X = 5.8           # the right edge of the plot
 LEFT_X = -5.0          # the left edge of the plot
 BOX_CHARS = 60         # the longest line of a box
 NOTE_CHARS = 45        # the longest line of a red note
@@ -44,7 +44,7 @@ SELF_RAD = 1.5         # how far the loop on a box bulges, for its height
 BULGE = 0.25           # inches an arc between neighbours bulges
 BULGE_PER_ROW = 0.08   # inches it bulges further per row of length
 MAX_BULGE = 2.0        # the furthest, in inches, an arc bulges
-MARGIN = 0.1           # inches an arc keeps from the notes and resources
+MARGIN = 0.1           # inches an arc keeps from the notes and legend
 FONT = 6.5
 LEGEND = 'legend'      # the gid of the legend
 
@@ -187,14 +187,10 @@ def lanes(edge: dict[str, tuple[float, float]]) -> tuple[float, float]:
 def rooms(edge: dict[str, tuple[float, float]], lane: tuple[float, float],
           inch_per_unit: float) -> tuple[float, float]:
     """ The inches an arc may bulge left of the left lane, before the red
-    notes, and right of the right lane, before the resources and the
-    legend. """
+    notes, and right of the right lane, before the legend. """
     notes = [e[1] for gid, e in edge.items() if gid.startswith('note:')]
-    resources = [e[0] for gid, e in edge.items()
-                 if gid.startswith('resource:') or gid == LEGEND]
     left = (lane[0] - max(notes, default=LEFT_X)) * inch_per_unit - MARGIN
-    right = (min(resources, default=lane[1] + MAX_BULGE / inch_per_unit)
-             - lane[1]) * inch_per_unit - MARGIN
+    right = (edge[LEGEND][0] - lane[1]) * inch_per_unit - MARGIN
     return (min(left, MAX_BULGE), min(right, MAX_BULGE))
 
 
@@ -225,6 +221,8 @@ def draw_links(analyzer: CarLoopAnalyzer, ax: Any, page: Page) -> None:
     graph = link_graph(analyzer)
     links = {(writer, reader, data['kind'])
              for writer, reader, data in graph.edges(data=True)}
+    links |= {(used, user, USED_BY) for used, users in
+              analyzer.plan.part_users().items() for user in users}
     height = heights(analyzer)
     others = [link for link in links if link[0] != link[1]]
     bulge = bulges(others, height, page)
@@ -273,16 +271,18 @@ def draw_link(ax: Any, page: Page, height: dict[str, float], link: Link,
     x_lane = page.lane[on]
     gid = f'{writer}:{reader}:{kind}'
     color = COLORS[kind]
+    style = 'dashed' if kind == USED_BY else 'solid'
     arrow(ax, ((page.edge[part_gid(writer)][on], y_writer),
-               (x_lane, y_writer)), Stroke(color, head=False), f'stub:{gid}')
+               (x_lane, y_writer)), Stroke(color, style, head=False),
+          f'stub:{gid}')
     # matplotlib bulges an arc by half of rad times its length
     length = rows_apart(height, link) * page.inch_per_row
     rad = 2 * bulge / length * outward(on, y_reader > y_writer)
     arrow(ax, ((x_lane, y_writer), (x_lane, y_reader)),
-          Stroke(color, rad=rad, head=False), f'link:{gid}')
+          Stroke(color, style, rad=rad, head=False), f'link:{gid}')
     reader_edge = page.edge[part_gid(reader)][on]
-    arrow(ax, ((x_lane, y_reader), (reader_edge, y_reader)), Stroke(color),
-          f'head:{gid}')
+    arrow(ax, ((x_lane, y_reader), (reader_edge, y_reader)),
+          Stroke(color, style), f'head:{gid}')
 
 
 def draw_self_link(ax: Any, page: Page, y: float,
@@ -296,48 +296,16 @@ def draw_self_link(ax: Any, page: Page, y: float,
           Stroke(COLORS[kind], rad=rad), f'self:{name}:{kind}')
 
 
-def resource_heights(analyzer: CarLoopAnalyzer) -> dict[str, float]:
-    """ The height of each resource, spread along the column of parts. """
-    users = analyzer.plan.resource_users()
-    spacing = len(analyzer.parts) * ROW / max(len(users), 1)
-    return {name: -i * spacing for i, name in enumerate(users)}
-
-
-def draw_resources(analyzer: CarLoopAnalyzer, ax: Any) -> None:
-    """ The resources in a column to the right. """
-    for name, y in resource_heights(analyzer).items():
-        box(ax, (RESOURCE_X, y), f'resource: {name}', 'lavender',
-            f'resource:{name}')
-
-
-def draw_uses(analyzer: CarLoopAnalyzer, ax: Any, page: Page) -> None:
-    """
-    A dashed line from each resource to the right lane beside each part
-    that uses it, and a dashed arrow from there into the part's box.
-    """
-    resource_y = resource_heights(analyzer)
-    height = heights(analyzer)
-    uses = [(name, part) for name, parts in
-            analyzer.plan.resource_users().items() for part in parts]
-    x_lane = page.lane[1]
-    for name, part in uses:
-        y = height[part]
-        start = (page.edge[f'resource:{name}'][0], resource_y[name])
-        arrow(ax, (start, (x_lane, y)),
-              Stroke(COLORS[RESOURCE], 'dashed', head=False),
-              f'use:{name}:{part}')
-        arrow(ax, ((x_lane, y), (page.edge[part_gid(part)][1], y)),
-              Stroke(COLORS[RESOURCE], 'dashed'), f'usehead:{name}:{part}')
-
-
 def legend(ax: Any) -> None:
     """ Explain the colours of the arrows. """
     kinds = {'read in the same loop': COLORS[SAME_LOOP],
              'read in the next loop': COLORS[PREVIOUS_LOOP],
              'written or read directly in memory': COLORS[DIRECT],
              'not written / not read': COLORS[NOT_WRITTEN],
-             'resource used by part': COLORS[RESOURCE]}
-    handles = [Line2D([0], [0], color=c, label=k) for k, c in kinds.items()]
+             'part given to a part as an argument': COLORS[USED_BY]}
+    handles = [Line2D([0], [0], color=c, label=k,
+                      linestyle='dashed' if c == COLORS[USED_BY] else 'solid')
+               for k, c in kinds.items()]
     shown = ax.legend(handles=handles, loc='lower right', fontsize=FONT)
     shown.set_gid(LEGEND)
 
@@ -350,10 +318,9 @@ def plot_loop(analyzer: CarLoopAnalyzer) -> Any:
     height = max(4.0, INCH_PER_ROW * (count + 1) + 1.5)
     figure, ax = plt.subplots(figsize=(WIDTH, height))
     draw_parts(analyzer, ax)
-    draw_resources(analyzer, ax)
     legend(ax)
     ax.set_title(f'Car loop of {analyzer.plan.car_file}', fontsize=9)
-    ax.set_xlim(LEFT_X, RESOURCE_X + 1.2)
+    ax.set_xlim(LEFT_X, RIGHT_X)
     ax.set_ylim(-(count + 1) * ROW, ROW)
     ax.axis('off')
     figure.tight_layout()
@@ -361,5 +328,4 @@ def plot_loop(analyzer: CarLoopAnalyzer) -> Any:
     figure.canvas.draw()
     page = measure(figure, ax)
     draw_links(analyzer, ax, page)
-    draw_uses(analyzer, ax, page)
     return figure

@@ -1,27 +1,24 @@
 description: >
-  The physical controller of input_device.yaml without the web controller,
-  for the cars that call their steering user/angle (basic, simulator,
-  arduino_drive): the controller's events, the behavior mapper of
-  behavior_mapper.yaml, which prints the behavior map once the controller
-  is found, and the steering, throttle and pilot mode toggle bound to its
-  behaviors.  Writes user/angle, user/throttle and user/mode; recording is
-  left to the including car.  Declares the resources input_controller and
-  mapper.
+  The physical controller of the car (controls.make_input_controller)
+  without the web controller, for the cars that call their steering
+  user/angle (basic, simulator): the controller's events, the behavior
+  mapper of behavior_mapper.yaml, which prints the behavior map once the
+  controller is found, and the steering, throttle and pilot mode toggle
+  bound to its behaviors.  Writes user/angle, user/throttle and
+  user/mode; recording is left to the including car.
 parts:
-  - include: input_device.yaml
-  - include: behavior_mapper.yaml
   - type: controls.InputControllerEvents
     name: controller_events
     arguments:
       memory: = memory
-      controller: = res.input_controller
+      controller:
+        type: controls.make_input_controller
+        arguments: {cfg: = cfg}
       on_ready:
         type: controls.ShowBehaviorMap
-        arguments: {mapper: = res.mapper}
+        arguments: {mapper: part.mapper}
     threaded: true
-  # straight after the controller, so a behavior lands in the same pass as
-  # the event that caused it
-  - resource: mapper
+  - include: behavior_mapper.yaml
   - type: controller_steering
     name: user_steering
     arguments: {cfg: = cfg}

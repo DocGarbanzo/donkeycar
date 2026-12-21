@@ -3,16 +3,16 @@ Tests of the donkey5 car yaml files: the inputs no part writes for the
 option combinations of each command, and the car built with fake hardware
 driving its loop, from the RC signals to the pwm pulses and the tub.
 """
-import logging
-
 import pytest
 
 from donkeycar.assembly import creators, factory  # noqa: F401 registers
+from donkeycar.assembly.builder import load_car_file
+from donkeycar.assembly.drive import parse_options
 from donkeycar.tests.yaml_car_fakes import (  # noqa: F401 keep_log_level
     GYRO, HZ, IMAGE_VALUE, PILOT_ANGLE, PILOT_THROTTLE, POS, RC_CENTER, RC_MAX,
     RC_MIN, SPEED, VOLTAGE, FakePilot, RcSignals, add_model, build,
     car_config, fake_hardware, keep_log_level, part, plan, run_loops,
-    shut_down, unwritten)
+    shut_down, template, unwritten)
 
 
 @pytest.fixture
@@ -202,10 +202,12 @@ def part_plan(car_plan, name):
     return next(p for p in car_plan.parts if p.name == name)
 
 
-def test_verbose_sets_the_donkeycar_logger_to_debug(cfg, signals,
-                                                    keep_log_level):
-    build(cfg, 'donkey5.yaml', verbose=True, no_cam=True)
-    assert keep_log_level.level == logging.DEBUG
+def test_verbose_is_a_drive_option_of_the_car():
+    # donkey drive adds --verbose to every car, none declares it
+    path = template('donkey5.yaml')
+    assert 'verbose' not in load_car_file(path).get('options', {})
+    assert parse_options(path, [])['verbose'] is False
+    assert parse_options(path, ['--verbose'])['verbose'] is True
 
 
 # --- the other commands ---------------------------------------------------

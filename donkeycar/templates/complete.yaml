@@ -15,18 +15,158 @@ options:
 values:
   model_type: "= opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
     'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)"
-resources:
-  - name: sombrero
-    type: sombrero.Sombrero
+parts:
+  # the Sombrero hat enables its pwm outputs when it is made
+  - type: sombrero.Sombrero
     enable: cfg.HAVE_SOMBRERO
-  - name: tub_writer
-    type: tub_v2.TubWriter
+  - include: common/simulator.yaml
+  - include: common/odometry.yaml
+  - include: common/camera.yaml
+  - type: lidar.RPLidar
+    name: lidar
+    enable: cfg.USE_LIDAR and cfg.LIDAR_TYPE == 'RP'
+    arguments:
+      lower_limit: cfg.LIDAR_LOWER_LIMIT
+      upper_limit: cfg.LIDAR_UPPER_LIMIT
+    outputs: [lidar/dist_array]
+    threaded: true
+  - type: tfmini.TFMini
+    enable: cfg.HAVE_TFMINI
+    arguments: {port: cfg.TFMINI_SERIAL_PORT}
+    outputs: [lidar/dist]
+    threaded: true
+  - type: fps.FrequencyLogger
+    enable: cfg.SHOW_FPS
+    arguments: {debug_interval: cfg.FPS_DEBUG_INTERVAL}
+    outputs: [fps/current, fps/fps_list]
+
+  # the controllers, and straight after them what they drive, so their
+  # steering and throttle are in memory before anything reads them
+  - include: common/user_controller.yaml
+  - include: common/driving_behaviors.yaml
+  # user/angle is the name of the steering in the training data
+  - type: pipe.Pipe
+    name: user_angle
+    inputs: [user/steering]
+    outputs: [user/angle]
+  # the web page's buttons w1 to w5, each printed when clicked
+  - type: explode.DictValues
+    name: web_button_values
+    arguments: {keys: [w1, w2, w3, w4, w5]}
+    inputs: [web/buttons]
+    outputs: &web_buttons [web/w1, web/w2, web/w3, web/w4, web/w5]
+  - type: transform.PrintClicked
+    name: web_button_clicks
+    arguments: {keys: *web_buttons}
+    inputs: *web_buttons
+  # allows one tap back for ESC reverse
+  - type: throttle_filter.ThrottleFilter
+    inputs: [user/throttle]
+    outputs: [user/throttle]
+  - type: drive_mode.UserPilotCondition
+    arguments: {show_pilot_image: cfg.SHOW_PILOT_IMAGE}
+    inputs: [user/mode, cam/image_array, cam/image_array_trans]
+    outputs: [run_user, run_pilot, ui/image_array]
+  - include: common/status_led.yaml
+  - type: drive_status.RecordTracker
+    arguments:
+      alert_count: cfg.REC_COUNT_ALERT
+      alert_cycles: cfg.REC_COUNT_ALERT_CYC
+      alert_colors: cfg.RECORD_ALERT_COLOR_ARR
+    inputs: [tub/num_records, /behavior/show_record_count]
+    outputs: [records/alert]
+  - include: common/imu.yaml
+  # the FPV preview of the camera image
+  - type: controller.WebFpv
+    enable: cfg.USE_FPV
+    inputs: [cam/image_array]
+    threaded: true
+
+  # the pilot and what reloads it when its model file changes
+  - include: common/pilot.yaml
+  - type: behavior.BehaviorPart
+    enable: opt.model and cfg.TRAIN_BEHAVIORS
+    arguments: {states: cfg.BEHAVIOR_LIST}
+    inputs: [/behavior/increment_behavior_state]
+    outputs: [behavior/state, behavior/label, behavior/one_hot_state_array]
+  - type: transform.Vectorizer
+    enable: &imu_pilot opt.model and not cfg.TRAIN_BEHAVIORS and
+      not cfg.USE_LIDAR and not cfg.HAVE_ODOM and val.model_type == 'imu'
+    inputs: [imu/accel, imu/gyro]
+    outputs: [imu_array]
+  # crop, mask and the like, applied at inference time
+  - type: image_transformations.ImageTransformations
+    enable: opt.model
+    arguments:
+      config: = cfg
+      transformation: TRANSFORMATIONS
+      post_transformation: POST_TRANSFORMATIONS
+    inputs: [cam/image_array]
+    outputs: [cam/image_array_trans]
+  - type: pilot
+    name: pilot
+    enable: opt.model
+    arguments:
+      cfg: = cfg
+      model_type: val.model_type
+      model_path: opt.model
+    inputs:
+      - cam/image_array_trans
+      - {enable: cfg.TRAIN_BEHAVIORS, items: [behavior/one_hot_state_array]}
+      - enable: not cfg.TRAIN_BEHAVIORS and cfg.USE_LIDAR
+        items: [lidar/dist_array]
+      - enable: not cfg.TRAIN_BEHAVIORS and not cfg.USE_LIDAR and cfg.HAVE_ODOM
+        items: [enc/speed]
+      - {enable: *imu_pilot, items: [imu_array]}
+    outputs:
+      - pilot/angle
+      - pilot/throttle
+      - {enable: cfg.TRAIN_LOCALIZER, items: [pilot/loc]}
+    run_condition: run_pilot
+
+  # stop at a stop sign
+  - type: object_detector.stop_sign_detector.StopSignDetector
+    enable: cfg.STOP_SIGN_DETECTOR
+    arguments:
+      min_score: cfg.STOP_SIGN_MIN_SCORE
+      show_bounding_box: cfg.STOP_SIGN_SHOW_BOUNDING_BOX
+      max_reverse_count: cfg.STOP_SIGN_MAX_REVERSE_COUNT
+      reverse_throttle: cfg.STOP_SIGN_REVERSE_THROTTLE
+    inputs: [cam/image_array, pilot/throttle]
+    outputs: [pilot/throttle, cam/image_array]
+  - type: throttle_filter.ThrottleFilter
+    name: pilot_throttle_filter
+    enable: cfg.STOP_SIGN_DETECTOR
+    inputs: [pilot/throttle]
+    outputs: [pilot/throttle]
+  # a boost when the pilot starts a race; overrides the stop sign detector
+  - type: launch.AiLaunch
+    arguments:
+      launch_duration: cfg.AI_LAUNCH_DURATION
+      launch_throttle: cfg.AI_LAUNCH_THROTTLE
+      keep_enabled: cfg.AI_LAUNCH_KEEP_ENABLED
+    inputs: [user/mode, pilot/throttle, /behavior/enable_ai_launch]
+    outputs: [pilot/throttle]
+  - type: drive_mode.DriveMode
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
+    inputs: [user/mode, user/angle, user/throttle, pilot/angle, pilot/throttle]
+    outputs: [steering, throttle]
+  - include: common/auto_record.yaml
+  - include: common/drivetrain.yaml
+  - include: common/oled.yaml
+  - type: perfmon.PerfMonitor
+    enable: cfg.HAVE_PERFMON
+    arguments: {cfg: = cfg}
+    outputs: &perf_keys [perf/cpu, perf/mem, perf/freq]
+    threaded: true
+  - type: tub_v2.TubWriter
+    name: tub_writer
     arguments:
       base_path:
         type: datastore.tub_base_path
         arguments:
-          data_path: = cfg.DATA_PATH
-          new_tub: = cfg.AUTO_CREATE_NEW_TUB
+          data_path: cfg.DATA_PATH
+          new_tub: cfg.AUTO_CREATE_NEW_TUB
       inputs: &tub_inputs
         - cam/image_array
         - {enable: &lidar cfg.USE_LIDAR, items: [lidar/dist_array]}
@@ -56,7 +196,7 @@ resources:
         - enable: &during_ai cfg.RECORD_DURING_AI
           items: [pilot/angle, pilot/throttle]
         - enable: &perfmon cfg.HAVE_PERFMON
-          items: &perf_keys [perf/cpu, perf/mem, perf/freq]
+          items: *perf_keys
       types: &tub_types
         - image_array
         - {enable: *lidar, items: [nparray]}
@@ -75,143 +215,6 @@ resources:
         - {enable: *during_ai, items: [float, float]}
         - {enable: *perfmon, items: [float, float, float]}
       metadata: "= (opt.meta.split(',') if opt.meta else []) + cfg.METADATA"
-parts:
-  - include: common/simulator.yaml
-  - include: common/odometry.yaml
-  - include: common/camera.yaml
-  - type: lidar.RPLidar
-    name: lidar
-    enable: cfg.USE_LIDAR and cfg.LIDAR_TYPE == 'RP'
-    arguments:
-      lower_limit: = cfg.LIDAR_LOWER_LIMIT
-      upper_limit: = cfg.LIDAR_UPPER_LIMIT
-    outputs: [lidar/dist_array]
-    threaded: true
-  - type: tfmini.TFMini
-    enable: cfg.HAVE_TFMINI
-    arguments: {port: = cfg.TFMINI_SERIAL_PORT}
-    outputs: [lidar/dist]
-    threaded: true
-  - type: fps.FrequencyLogger
-    enable: cfg.SHOW_FPS
-    arguments: {debug_interval: = cfg.FPS_DEBUG_INTERVAL}
-    outputs: [fps/current, fps/fps_list]
-
-  # the controllers, and straight after them what they drive, so their
-  # steering and throttle are in memory before anything reads them
-  - include: common/user_controller.yaml
-  - include: common/driving_behaviors.yaml
-  # user/angle is the name of the steering in the training data
-  - type: pipe.Pipe
-    name: user_angle
-    inputs: [user/steering]
-    outputs: [user/angle]
-  # the web page's buttons w1 to w5, each printed when clicked
-  - type: explode.DictValues
-    name: web_button_values
-    arguments: {keys: [w1, w2, w3, w4, w5]}
-    inputs: [web/buttons]
-    outputs: &web_buttons [web/w1, web/w2, web/w3, web/w4, web/w5]
-  - type: transform.PrintClicked
-    name: web_button_clicks
-    arguments: {keys: *web_buttons}
-    inputs: *web_buttons
-  # allows one tap back for ESC reverse
-  - type: throttle_filter.ThrottleFilter
-    inputs: [user/throttle]
-    outputs: [user/throttle]
-  - type: drive_mode.UserPilotCondition
-    arguments: {show_pilot_image: = cfg.SHOW_PILOT_IMAGE}
-    inputs: [user/mode, cam/image_array, cam/image_array_trans]
-    outputs: [run_user, run_pilot, ui/image_array]
-  - include: common/status_led.yaml
-  - type: drive_status.RecordTracker
-    arguments:
-      alert_count: = cfg.REC_COUNT_ALERT
-      alert_cycles: = cfg.REC_COUNT_ALERT_CYC
-      alert_colors: = cfg.RECORD_ALERT_COLOR_ARR
-    inputs: [tub/num_records, /behavior/show_record_count]
-    outputs: [records/alert]
-  - include: common/imu.yaml
-  # the FPV preview of the camera image
-  - type: controller.WebFpv
-    enable: cfg.USE_FPV
-    inputs: [cam/image_array]
-    threaded: true
-
-  # the pilot and what reloads it when its model file changes
-  - include: common/pilot.yaml
-  - type: behavior.BehaviorPart
-    enable: opt.model and cfg.TRAIN_BEHAVIORS
-    arguments: {states: = cfg.BEHAVIOR_LIST}
-    inputs: [/behavior/increment_behavior_state]
-    outputs: [behavior/state, behavior/label, behavior/one_hot_state_array]
-  - type: transform.Vectorizer
-    enable: &imu_pilot opt.model and not cfg.TRAIN_BEHAVIORS and
-      not cfg.USE_LIDAR and not cfg.HAVE_ODOM and val.model_type == 'imu'
-    inputs: [imu/accel, imu/gyro]
-    outputs: [imu_array]
-  # crop, mask and the like, applied at inference time
-  - type: image_transformations.ImageTransformations
-    enable: opt.model
-    arguments:
-      config: = cfg
-      transformation: TRANSFORMATIONS
-      post_transformation: POST_TRANSFORMATIONS
-    inputs: [cam/image_array]
-    outputs: [cam/image_array_trans]
-  - resource: pilot
-    enable: opt.model
-    inputs:
-      - cam/image_array_trans
-      - {enable: cfg.TRAIN_BEHAVIORS, items: [behavior/one_hot_state_array]}
-      - enable: not cfg.TRAIN_BEHAVIORS and cfg.USE_LIDAR
-        items: [lidar/dist_array]
-      - enable: not cfg.TRAIN_BEHAVIORS and not cfg.USE_LIDAR and cfg.HAVE_ODOM
-        items: [enc/speed]
-      - {enable: *imu_pilot, items: [imu_array]}
-    outputs:
-      - pilot/angle
-      - pilot/throttle
-      - {enable: cfg.TRAIN_LOCALIZER, items: [pilot/loc]}
-    run_condition: run_pilot
-
-  # stop at a stop sign
-  - type: object_detector.stop_sign_detector.StopSignDetector
-    enable: cfg.STOP_SIGN_DETECTOR
-    arguments:
-      min_score: = cfg.STOP_SIGN_MIN_SCORE
-      show_bounding_box: = cfg.STOP_SIGN_SHOW_BOUNDING_BOX
-      max_reverse_count: = cfg.STOP_SIGN_MAX_REVERSE_COUNT
-      reverse_throttle: = cfg.STOP_SIGN_REVERSE_THROTTLE
-    inputs: [cam/image_array, pilot/throttle]
-    outputs: [pilot/throttle, cam/image_array]
-  - type: throttle_filter.ThrottleFilter
-    name: pilot_throttle_filter
-    enable: cfg.STOP_SIGN_DETECTOR
-    inputs: [pilot/throttle]
-    outputs: [pilot/throttle]
-  # a boost when the pilot starts a race; overrides the stop sign detector
-  - type: launch.AiLaunch
-    arguments:
-      launch_duration: = cfg.AI_LAUNCH_DURATION
-      launch_throttle: = cfg.AI_LAUNCH_THROTTLE
-      keep_enabled: = cfg.AI_LAUNCH_KEEP_ENABLED
-    inputs: [user/mode, pilot/throttle, /behavior/enable_ai_launch]
-    outputs: [pilot/throttle]
-  - type: drive_mode.DriveMode
-    arguments: {ai_throttle_mult: = cfg.AI_THROTTLE_MULT}
-    inputs: [user/mode, user/angle, user/throttle, pilot/angle, pilot/throttle]
-    outputs: [steering, throttle]
-  - include: common/auto_record.yaml
-  - include: common/drivetrain.yaml
-  - include: common/oled.yaml
-  - type: perfmon.PerfMonitor
-    enable: *perfmon
-    arguments: {cfg: = cfg}
-    outputs: *perf_keys
-    threaded: true
-  - resource: tub_writer
     inputs: *tub_inputs
     outputs: [tub/num_records]
     run_condition: recording

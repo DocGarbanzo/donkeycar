@@ -21,38 +21,15 @@ values:
   # an MPU-class IMU has no quaternion, so the fusion gets the identity
   quaternion: "= 'imu/quat' if cfg.IMU_SENSOR.lower() == 'bno08x'
     else 'imu/quat_identity'"
-  pid_p_delta: = cfg.PID_P_DELTA
-  pid_d_delta: = cfg.PID_D_DELTA
-resources:
-  # refuses the retired GPS_SOURCE = 'mighty' before any hardware is made
-  - name: pose_settings
-    type: mighty.check_pose_settings
-    arguments: {cfg: = cfg}
-  - name: sombrero
-    type: sombrero.Sombrero
-    enable: cfg.HAVE_SOMBRERO
-  # records the GPS sentences, which are saved and loaded with the path
-  - name: nmea_writer
-    type: text_writer.CsvLogger
-    enable: &nmea cfg.HAVE_GPS and cfg.GPS_NMEA_PATH
-    arguments:
-      file_path: = cfg.GPS_NMEA_PATH
-      separator: "\t"
-      field_count: 2
-  - name: gps_player
-    type: gps.GpsPlayer
-    enable: val.gps_playback
-    arguments: {nmea_logger: = res.nmea_writer}
-  - name: origin_offset
-    type: path.OriginOffset
-    arguments: {debug: = cfg.PATH_DEBUG}
-  - name: path
-    type: path.CsvThrottlePath
-    arguments: {min_dist: = cfg.PATH_MIN_DIST}
-  - name: pid
-    type: transform.PIDController
-    arguments: {p: = cfg.PID_P, i: = cfg.PID_I, d: = cfg.PID_D}
+  pid_p_delta: cfg.PID_P_DELTA
+  pid_d_delta: cfg.PID_D_DELTA
+  # refuses the retired GPS_SOURCE = 'mighty' before any hardware is made;
+  # the value itself is not read
+  pose_settings: = fn.check_pose_settings(cfg)
 parts:
+  # the Sombrero hat enables its pwm outputs when it is made
+  - type: sombrero.Sombrero
+    enable: cfg.HAVE_SOMBRERO
   - include: common/simulator.yaml
   - include: common/imu.yaml
   - include: common/odometry.yaml
@@ -85,26 +62,34 @@ parts:
       serial:
         type: serial_port.SerialPort
         arguments:
-          port: = cfg.GPS_SERIAL
-          baudrate: = cfg.GPS_SERIAL_BAUDRATE
+          port: cfg.GPS_SERIAL
+          baudrate: cfg.GPS_SERIAL_BAUDRATE
     outputs: [gps/nmea]
     threaded: true
-  - resource: nmea_writer
-    enable: *nmea
+  # records the GPS sentences, which are saved and loaded with the path
+  - type: text_writer.CsvLogger
+    name: nmea_writer
+    arguments:
+      file_path: cfg.GPS_NMEA_PATH
+      separator: "\t"
+      field_count: 2
+    enable: &nmea cfg.HAVE_GPS and cfg.GPS_NMEA_PATH
     inputs: [recording, gps/nmea]
     outputs: [gps/recorded/nmea]
-  - resource: gps_player
+  - type: gps.GpsPlayer
+    name: gps_player
+    arguments: {nmea_logger: part.nmea_writer}
     enable: val.gps_playback
     inputs: [run_pilot, gps/nmea]
     outputs: [gps/playing, gps/nmea]
   - type: gps.GpsNmeaPositions
     enable: *gps
-    arguments: {debug: = cfg.GPS_DEBUG}
+    arguments: {debug: cfg.GPS_DEBUG}
     inputs: [gps/nmea]
     outputs: [gps/positions]
   - type: gps.GpsLatestPosition
     enable: *gps
-    arguments: {debug: = cfg.GPS_DEBUG}
+    arguments: {debug: cfg.GPS_DEBUG}
     inputs: [gps/positions]
     outputs: [gps/timestamp, gps/utm/longitude, gps/utm/latitude]
   # GPS and IMU fused by a Kalman filter; gps/pos is (easting, northing)
@@ -121,8 +106,8 @@ parts:
     outputs: [imu/quat_identity]
   - type: gps_imu_fusion.EKFFusion
     enable: val.fusion
-    arguments: {debug: = cfg.FUSION_DEBUG}
-    inputs: [gps/pos, imu/accel, imu/gyro, = val.quaternion]
+    arguments: {debug: cfg.FUSION_DEBUG}
+    inputs: [gps/pos, imu/accel, imu/gyro, val.quaternion]
     outputs:
       - {enable: not cfg.HAVE_MIGHTY, items: [pos/x, pos/y, pos/yaw]}
       - enable: cfg.HAVE_MIGHTY
@@ -137,19 +122,19 @@ parts:
   - type: mighty.MightyPose
     enable: &mighty cfg.HAVE_MIGHTY
     arguments:
-      url: = cfg.MIGHTY_URL
-      start_vio: = cfg.MIGHTY_START_VIO
-      max_age: = cfg.MIGHTY_MAX_AGE
-      high_rate_pose: = cfg.MIGHTY_HIGH_RATE_POSE
-      log_directory: = cfg.MIGHTY_LOG_DIRECTORY
-      read_chunk_size: = cfg.MIGHTY_READ_CHUNK_BYTES
+      url: cfg.MIGHTY_URL
+      start_vio: cfg.MIGHTY_START_VIO
+      max_age: cfg.MIGHTY_MAX_AGE
+      high_rate_pose: cfg.MIGHTY_HIGH_RATE_POSE
+      log_directory: cfg.MIGHTY_LOG_DIRECTORY
+      read_chunk_size: cfg.MIGHTY_READ_CHUNK_BYTES
     outputs: [mighty/pose, mighty/fresh, mighty/timing]
     threaded: true
   - type: mighty.MightyPoseTransform
     enable: *mighty
     arguments:
-      yaw: = cfg.MIGHTY_YAW_DEGREES
-      heading_offset: = cfg.MIGHTY_HEADING_OFFSET_DEGREES
+      yaw: cfg.MIGHTY_YAW_DEGREES
+      heading_offset: cfg.MIGHTY_HEADING_OFFSET_DEGREES
     inputs: [mighty/pose, mighty/fresh]
     outputs: [pos/x, pos/y, pos/angle, mighty/valid]
 
@@ -159,7 +144,9 @@ parts:
   - include: common/user_controller.yaml
   - include: common/driving_behaviors.yaml
   # the pose relative to the origin, which reset_origin moves to the car
-  - resource: origin_offset
+  - type: path.OriginOffset
+    name: origin_offset
+    arguments: {debug: cfg.PATH_DEBUG}
     inputs: [pos/x, pos/y, cte/closest_pt]
     outputs: [pos/x, pos/y, cte/closest_pt]
   - type: drive_mode.UserPilotCondition
@@ -172,7 +159,9 @@ parts:
     enable: *mighty
     inputs: [recording, mighty/valid]
     outputs: [path/recording]
-  - resource: path
+  - type: path.CsvThrottlePath
+    name: path
+    arguments: {min_dist: cfg.PATH_MIN_DIST}
     inputs:
       - "= 'path/recording' if cfg.HAVE_MIGHTY else 'recording'"
       - pos/x
@@ -189,7 +178,7 @@ parts:
     arguments: {clear_each_frame: true}
     outputs: [map/image]
   - type: path.PathPlot
-    arguments: &map_scale {scale: = cfg.PATH_SCALE, offset: = cfg.PATH_OFFSET}
+    arguments: &map_scale {scale: cfg.PATH_SCALE, offset: cfg.PATH_OFFSET}
     inputs: [map/image, path]
     outputs: [map/image]
 
@@ -199,9 +188,9 @@ parts:
     name: cte
     enable: not cfg.PATH_USE_LOOKAHEAD and cfg.PATH_CLOSED
     arguments: &cte_arguments
-      look_ahead: = cfg.PATH_LOOK_AHEAD
-      look_behind: = cfg.PATH_LOOK_BEHIND
-      num_pts: = cfg.PATH_SEARCH_LENGTH
+      look_ahead: cfg.PATH_LOOK_AHEAD
+      look_behind: cfg.PATH_LOOK_BEHIND
+      num_pts: cfg.PATH_SEARCH_LENGTH
     inputs: &cte_inputs [path, pos/x, pos/y, cte/closest_pt]
     outputs: &cte_outputs [cte/error, cte/closest_pt]
     run_condition: run_pilot
@@ -216,10 +205,12 @@ parts:
     name: pilot
     enable: not cfg.PATH_USE_LOOKAHEAD
     arguments:
-      pid: = res.pid
-      throttle: = cfg.PID_THROTTLE
-      use_constant_throttle: = cfg.USE_CONSTANT_THROTTLE
-      min_throttle: = cfg.PID_THROTTLE
+      pid:
+        type: transform.PIDController
+        arguments: {p: cfg.PID_P, i: cfg.PID_I, d: cfg.PID_D}
+      throttle: cfg.PID_THROTTLE
+      use_constant_throttle: cfg.USE_CONSTANT_THROTTLE
+      min_throttle: cfg.PID_THROTTLE
     inputs: [cte/error, throttles, cte/closest_pt]
     outputs: [pilot/steering, pilot/throttle]
     run_condition: run_pilot
@@ -228,15 +219,15 @@ parts:
     name: pilot
     enable: &lookahead cfg.PATH_USE_LOOKAHEAD
     arguments:
-      lookahead: = cfg.PATH_LOOKAHEAD_METERS
-      wheelbase: = cfg.PATH_WHEELBASE_METERS
-      max_angle: = cfg.PATH_MAX_STEERING_DEGREES
-      steering_sign: = cfg.PATH_STEERING_SIGN
-      steering_gain: = cfg.PATH_STEERING_GAIN
-      max_error: = cfg.PATH_MAX_ERROR_METERS
-      corner_min_factor: = cfg.PATH_CORNER_MIN_THROTTLE_FACTOR
-      require_heading: = cfg.HAVE_MIGHTY
-      throttle: = cfg.PID_THROTTLE
+      lookahead: cfg.PATH_LOOKAHEAD_METERS
+      wheelbase: cfg.PATH_WHEELBASE_METERS
+      max_angle: cfg.PATH_MAX_STEERING_DEGREES
+      steering_sign: cfg.PATH_STEERING_SIGN
+      steering_gain: cfg.PATH_STEERING_GAIN
+      max_error: cfg.PATH_MAX_ERROR_METERS
+      corner_min_factor: cfg.PATH_CORNER_MIN_THROTTLE_FACTOR
+      require_heading: cfg.HAVE_MIGHTY
+      throttle: cfg.PID_THROTTLE
       report_stopped: true
     inputs:
       - path
@@ -252,21 +243,23 @@ parts:
   # follow the path
   - type: path.PathControls
     arguments:
-      path: = res.path
-      origin: = res.origin_offset
-      filename: = cfg.PATH_FILENAME
+      path: part.path
+      origin: part.origin_offset
+      filename: cfg.PATH_FILENAME
     inputs: [/behavior/save_path, /behavior/load_path, /behavior/erase_path,
              /behavior/reset_origin]
     outputs: &path_events [path/saved, path/loaded, path/erased,
                            path/origin_reset]
   - type: gps.GpsPlayerControl
     enable: val.gps_playback and not val.fusion
-    arguments: {player: = res.gps_player}
+    arguments: {player: part.gps_player}
     inputs: *path_events
+  # the PID controller of the PID pilot; the pure pursuit pilot has none
   - include: common/pid_tuning.yaml
+    enable: not cfg.PATH_USE_LOOKAHEAD
 
   - type: drive_mode.DriveMode
-    arguments: {ai_throttle_mult: = cfg.AI_THROTTLE_MULT}
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
     inputs: [user/mode, user/steering, user/throttle, pilot/steering,
              pilot/throttle]
     outputs: [steering, throttle]
@@ -278,7 +271,7 @@ parts:
   # an open path stops at its end
   - type: open_path.OpenPathFinish
     enable: not cfg.PATH_CLOSED
-    arguments: {radius: = cfg.PATH_FINISH_RADIUS}
+    arguments: {radius: cfg.PATH_FINISH_RADIUS}
     inputs: [path, cte/closest_pt, pos/x, pos/y, user/mode, steering,
              throttle]
     outputs: [steering, throttle]

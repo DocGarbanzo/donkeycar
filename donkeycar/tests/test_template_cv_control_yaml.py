@@ -59,7 +59,7 @@ def test_the_controller_keys_come_from_the_config(car_dir):
                    CV_CONTROLLER_OUTPUTS=['pilot/steering', 'pilot/throttle',
                                           'cv/image_array'],
                    CV_CONTROLLER_CONDITION='run_user')
-    [part] = [p for p in plan.parts if p.name == 'cv_controller']
+    [part] = [p for p in plan.parts if p.name == 'pilot']
     assert (part.inputs, part.outputs, part.run_condition) == (
         ['cam/image_array'], ['pilot/steering', 'pilot/throttle',
                               'cv/image_array'], 'run_user')
@@ -142,7 +142,7 @@ def test_the_tuning_button_trims_the_controllers_pid(car):
         ControlChange(button='more_d', button_state=1),
         ControlChange(button='more_d', button_state=0)])])
     close_tubs(parts_of(vehicle))
-    pid = next(p for p in parts if isinstance(p, LineFollower)).pid_st
+    pid = next(p for p in parts if isinstance(p, LineFollower)).pid
     assert all(p.pid is pid for p in parts if isinstance(p, AdjustPid))
     assert pid.Kd == pytest.approx(car.CV_PID_D_DELTA)
 
@@ -169,6 +169,8 @@ def test_the_mighty_is_refused_before_connecting(mighty_car, sdk):
             pytest.raises(ValueError) as caught:
         CarBuilder(mighty_car, CV_CONTROL_YAML).build()
     assert str(caught.value) == (
+        f"{CV_CONTROL_YAML}: cannot evaluate "
+        "'fn.check_colour_camera(cfg)': "
         'cv_control cannot start: its autopilot, donkeycar.parts.'
         'line_follower.LineFollower, finds the line by colour '
         '(COLOR_THRESHOLD_LOW/HIGH), but CAMERA_TYPE = "MIGHTY" is a '

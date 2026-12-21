@@ -39,7 +39,7 @@ def part_types(plan):
     """ The class name of each part, or the type name of a creator. """
     names = []
     for part in plan.parts:
-        type_name = plan.type_of(part)
+        type_name = part.entry['type']
         made = factory.part_class(type_name)
         names.append(made.__name__ if made else type_name.rpartition('.')[2])
     return names

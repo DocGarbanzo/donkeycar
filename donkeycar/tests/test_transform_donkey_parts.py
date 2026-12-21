@@ -1,14 +1,10 @@
 """
 Unit tests of the parts that the donkey3 and donkey5 templates defined
-inline and that now live in donkeycar.parts.transform, and of the
-donkeycar logger function in donkeycar.parts.logger.
+inline and that now live in donkeycar.parts.transform.
 """
-import logging
 
 import pytest
 
-from donkeycar.parts.logger import donkeycar_logger
-from donkeycar.tests.yaml_car_fakes import keep_log_level  # noqa: F401
 from donkeycar.parts.drive_mode import DriveMode
 from donkeycar.parts.transform import (Combiner, LapPct, LatchedModeToggle,
                                        OnOff, SliderSorter)
@@ -61,17 +57,6 @@ def test_on_off_switches_mode_and_signals_lap_and_wipe():
     assert outputs[279] == (0, False, True)
     assert outputs[399] == (1, False, False)
 
-
-def test_donkeycar_logger_sets_the_package_level(keep_log_level):
-    assert donkeycar_logger('DEBUG') is keep_log_level
-    assert keep_log_level.level == logging.DEBUG
-
-
-def test_donkeycar_logger_without_a_level_keeps_the_level(keep_log_level):
-    keep_log_level.setLevel(logging.ERROR)
-    assert donkeycar_logger() is keep_log_level
-    assert donkeycar_logger(None) is keep_log_level
-    assert keep_log_level.level == logging.ERROR
 
 
 def test_lap_pct_needs_a_list_of_three_values():

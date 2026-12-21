@@ -9,8 +9,8 @@ memory:
   square/angle: 100         # the square starts in the middle of the image
   square/throttle: 100
 loop:
-  rate_hz: = cfg.SQUARE_DRIVE_LOOP_HZ
-  max_loop_count: = cfg.SQUARE_MAX_LOOPS
+  rate_hz: cfg.SQUARE_DRIVE_LOOP_HZ
+  max_loop_count: cfg.SQUARE_MAX_LOOPS
 parts:
   - type: simulation.SquareBoxCamera
     name: camera
@@ -20,7 +20,7 @@ parts:
     outputs: [cam/image_array]
   - type: controller.LocalWebController
     name: web_controller
-    arguments: {port: = cfg.WEB_CONTROL_PORT}
+    arguments: {port: cfg.WEB_CONTROL_PORT}
     inputs: [cam/image_array, tub/num_records]
     outputs: [user/angle, user/throttle, user/mode, recording]
     threaded: true
@@ -30,9 +30,9 @@ parts:
   - type: pilot
     name: pilot
     arguments:
-      model_type: = cfg.DEFAULT_MODEL_TYPE
+      model_type: cfg.DEFAULT_MODEL_TYPE
       cfg: = cfg
-      model_path: = opt.model
+      model_path: opt.model
     inputs: [cam/image_array]
     outputs: [pilot/angle, pilot/throttle]
     run_condition: run_pilot
@@ -54,7 +54,7 @@ parts:
     arguments:
       base_path:
         type: datastore.tub_base_path
-        arguments: {data_path: = cfg.DATA_PATH, new_tub: true}
+        arguments: {data_path: cfg.DATA_PATH, new_tub: true}
       inputs: &recorded [cam/image_array, user/angle, user/throttle,
                          pilot/angle, pilot/throttle, square/angle,
                          square/throttle, user/mode]

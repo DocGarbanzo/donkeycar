@@ -59,7 +59,8 @@ def parse_bool(text: str) -> bool:
 
 
 def parse_options(car_file: str, args: list[str]) -> dict[str, Any]:
-    """ The option values of a run, from the command line arguments. """
+    """ The option values of a run, from the command line arguments, and
+    `verbose`, which every car has. """
     defaults = load_car_file(car_file).get('options') or {}
     parser = argparse.ArgumentParser(
         prog=f'donkey drive --template {car_file}',
@@ -68,6 +69,8 @@ def parse_options(car_file: str, args: list[str]) -> dict[str, Any]:
         epilog=f'Also: --myconfig FILE, the personal config (default '
                f'{MYCONFIG}); --analyze [PDF], do not drive but print the '
                f'car loop analysis and write its graph to PDF.')
+    parser.add_argument('--verbose', action='store_true',
+                        help='set the donkeycar logger to DEBUG')
     add_option_arguments(parser, defaults)
     return vars(parser.parse_args(args))
 
@@ -139,6 +142,7 @@ def drive(car_file: str, option_args: list[str], myconfig: str = MYCONFIG,
     """
     # options first, so that --help works in any car folder
     options = parse_options(car_file, option_args)
+    verbose = options.pop('verbose')
     car_path = os.path.abspath(car_path or os.getcwd())
     legacy_config = os.path.join(car_path, CAR_CONFIG)
     if os.path.exists(legacy_config):
@@ -150,6 +154,8 @@ def drive(car_file: str, option_args: list[str], myconfig: str = MYCONFIG,
     if analyze_to:
         return analyze(builder.plan(), analyze_to)
     setup_logging(car_path)
+    if verbose:
+        logging.getLogger('donkeycar').setLevel(logging.DEBUG)
     logger.info(f'Starting car {car_file} with options {options}')
     # the car screen of the UI reads this to stop the car
     logger.info(f'PID: {os.getpid()}')

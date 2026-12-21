@@ -34,7 +34,7 @@ def one_pass(steering: float, throttle: float) -> tuple[float, float]:
         device.set_position(0, steering)
         device.set_position(1, throttle)
 
-    patch = mock.patch('donkeycar.parts.controls.RCReceiver', receiver)
+    patch = mock.patch('donkeycar.parts.controls.factory.RCReceiver', receiver)
     with tempfile.TemporaryDirectory() as car_dir:
         cfg = load_template_config(car_dir, USE_RC=True, WEB_CONTROL_PORT=0,
                                    **GAMEPAD)
