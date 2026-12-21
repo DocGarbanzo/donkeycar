@@ -107,7 +107,8 @@ def test_factory_finds_classes_relative_to_parts():
 
 
 def test_factory_rejects_unknown_types():
-    with pytest.raises(ValueError, match='not a registered creator'):
+    with pytest.raises(ValueError, match="Unknown part type 'NoSuchPart': "
+                                         "not a dotted path"):
         factory.resolve_type('NoSuchPart')
     with pytest.raises(ValueError, match="has no 'NoSuchPart'"):
         factory.resolve_type('transform.NoSuchPart')
@@ -123,41 +124,17 @@ def test_factory_reports_a_missing_dependency_of_a_module(tmp_path,
         factory.resolve_type('needs_missing.Part')
 
 
-def test_factory_uses_registered_creators():
-    @factory.creator('test_only_creator', makes=Adder)
-    def make_adder(offset):
-        return Adder(offset)
-    try:
-        part = factory.make('test_only_creator', {'offset': 5})
-        assert part.run(1, 2) == 8
-        assert factory.part_class('test_only_creator') is Adder
-        with pytest.raises(ValueError, match='already registered'):
-            factory.creator('test_only_creator')(make_adder)
-    finally:
-        del factory.CREATORS['test_only_creator']
-
-
-def test_expressions_call_registered_plan_functions(car_dir, cfg):
-    @factory.plan_function('test_only_double')
-    def double(value):
-        return 2 * value
-    try:
-        car = write(car_dir / 'car.yaml', f"""
-            options: {{offset: 3}}
-            parts:
-              - type: {THIS}.Adder
-                enable: fn.test_only_double(opt.offset) == 6
-                arguments: {{offset: = fn.test_only_double(opt.offset)}}
-                outputs: [sum]
-            """)
-        plan = CarBuilder(cfg, car).plan()
-        assert [part.name for part in plan.parts] == ['Adder']
-        assert CarBuilder(cfg, car).build().vehicle.parts[0]['part']\
-            .offset == 6
-        with pytest.raises(ValueError, match='already registered'):
-            factory.plan_function('test_only_double')(double)
-    finally:
-        del factory.PLAN_FUNCTIONS['test_only_double']
+def test_an_expression_cannot_call_fn(car_dir, cfg):
+    """ Car yaml files have no plan functions: every part type is a
+    documented class or function in donkeycar.parts. """
+    car = write(car_dir / 'car.yaml', f"""
+        values:
+          level: = fn.donkeycar_log_level()
+        parts:
+          - type: {THIS}.Adder
+        """)
+    with pytest.raises(ValueError, match="name 'fn' is not defined"):
+        CarBuilder(cfg, car)
 
 
 def test_car_runs_the_loop_of_the_yaml(car_dir, cfg):

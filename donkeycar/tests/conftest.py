@@ -6,9 +6,6 @@ from unittest import mock
 
 import pytest
 
-# registers the creators outside the sys.modules patch of mighty_sdk,
-# which would drop the module and register them a second time
-import donkeycar.assembly.creators  # noqa: F401
 from donkeycar.parts.mighty import MightyCamera, MightyLink
 from donkeycar.tests import test_mighty_camera as camera_tests
 

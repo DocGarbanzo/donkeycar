@@ -1,8 +1,10 @@
 """
-Tests for DonkeyGymEnv.update() with a fake gymnasium environment
-(gymnasium and gym_donkeycar are replaced in sys.modules).
+Tests for DonkeyGymEnv with a fake gymnasium environment: stepping, frame
+delay, outputs and the conf it makes the simulator with (gymnasium and
+gym_donkeycar are replaced in sys.modules).
 """
 import importlib
+import logging
 import sys
 import types
 
@@ -18,6 +20,11 @@ STEP_INFO = [{'pos': (1., 2., 3.), 'speed': 1.5, 'cte': 0.25},
 # increment per step in seconds; the clock step exceeds the delay.
 DELAY_MS = 500
 CLOCK_STEP_S = 1.0
+
+# The conf of the gym environment tests, and the levels of the donkeycar
+# logger they set.
+CONF = {'body_style': 'car01', 'car_name': 'test car'}
+LOG_LEVELS = [logging.DEBUG, logging.INFO, logging.WARNING]
 
 
 class FakeEnv:
@@ -128,3 +135,53 @@ def test_run_threaded_reports_done_and_position(dgym):
     assert out[0] == STEP_OBS[0]
     assert out[1:4] == [STEP_INFO[0]['pos'], 1.5, 0.25]
     assert out[-1] is True
+
+
+def make_with_conf(dgym, monkeypatch, level, conf=None, **kwargs):
+    """ The conf the gym environment makes the simulator with, while the
+    donkeycar logger has the level. """
+    made = []
+    monkeypatch.setattr(dgym.gym, 'make', lambda name, conf=None:
+                        made.append(conf) or dgym.fake_env)
+    monkeypatch.setattr(logging.getLogger('donkeycar'), 'level', level)
+    arguments = {} if conf is None else {'conf': conf}
+    dgym.DonkeyGymEnv(kwargs.pop('sim_path', 'remote'), **arguments,
+                      **kwargs)
+    assert len(made) == 1
+    return made[0]
+
+
+@pytest.mark.parametrize('level', LOG_LEVELS)
+def test_the_simulator_gets_the_donkeycar_log_level(dgym, monkeypatch,
+                                                    level):
+    """ The gym conf gets the level of the donkeycar logger, which
+    --verbose sets to DEBUG, without a car yaml expression; the conf of
+    the config is not changed. """
+    conf = dict(CONF)
+    made = make_with_conf(dgym, monkeypatch, level, conf)
+    assert made == dict(CONF, log_level=level, exe_path='remote',
+                        host=dgym.SIM_HOST, port=dgym.SIM_PORT, guid=0)
+    assert conf == CONF
+
+
+def test_the_log_level_is_added_without_a_conf(dgym, monkeypatch):
+    made = make_with_conf(dgym, monkeypatch, logging.DEBUG)
+    assert made == dict(log_level=logging.DEBUG, exe_path='remote',
+                        host=dgym.SIM_HOST, port=dgym.SIM_PORT, guid=0)
+    # the default conf of the class is not changed either
+    made = make_with_conf(dgym, monkeypatch, logging.ERROR)
+    assert made['log_level'] == logging.ERROR
+
+
+def test_the_log_level_is_added_for_a_running_simulator(dgym, monkeypatch,
+                                                        tmp_path):
+    """ With new_sim=False and a path, the conf has the log level but not
+    the settings to start the simulator. """
+    exe = tmp_path / 'sim'
+    exe.write_text('')
+    exe.chmod(0o755)
+    conf = dict(CONF)
+    made = make_with_conf(dgym, monkeypatch, logging.WARNING, conf,
+                          sim_path=str(exe), new_sim=False)
+    assert made == dict(CONF, log_level=logging.WARNING)
+    assert conf == CONF

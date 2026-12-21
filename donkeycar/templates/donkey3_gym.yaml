@@ -23,7 +23,7 @@ parts:
       sim_path: cfg.DONKEY_SIM_PATH
       host: cfg.SIM_HOST
       env_name: cfg.DONKEY_GYM_ENV_NAME
-      conf: "= dict(cfg.GYM_CONF, log_level=fn.donkeycar_log_level())"
+      conf: cfg.GYM_CONF
       record_location: true
       record_gyroaccel: cfg.SIM_RECORD_GYROACCEL
       record_velocity: cfg.SIM_RECORD_VELOCITY

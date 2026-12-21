@@ -36,7 +36,8 @@ def plan_of(car_dir, options=None, **settings):
 
 
 def part_types(plan):
-    """ The class name of each part, or the type name of a creator. """
+    """ The class name of each part, or its type when the type is not a
+    class. """
     names = []
     for part in plan.parts:
         type_name = part.entry['type']

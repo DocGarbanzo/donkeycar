@@ -268,7 +268,7 @@ changed by the pilot database.
 - Gate: test-enforcer, code-architect. Runs in: main agent; the
   test-enforcer may run in a subagent as usual.
 
-### 6. [ ] The simulator reads the log level; remove `fn` and the registries
+### 6. [x] The simulator reads the log level; remove `fn` and the registries
 
 Goal: no `fn` name in expressions; `creators.py`, `CREATORS`,
 `PLAN_FUNCTIONS`, `@creator`, `@plan_function` are gone.
@@ -276,12 +276,12 @@ Goal: no `fn` name in expressions; `creators.py`, `CREATORS`,
 - Files: `parts/dgym.py` (or the step 4 gym function), `templates/donkey3_gym.yaml`,
   `assembly/builder.py`, `assembly/factory.py`, `assembly/creators.py`
   (delete), `docs/car_yaml.md`, tests.
-- [ ] Tests first: the gym part gets the donkeycar logger level in its
+- [x] Tests first: the gym part gets the donkeycar logger level in its
   `conf` without a yaml expression; an expression `fn.x` is an error
   ("name 'fn' is not defined" in the builder's message).
-- [ ] donkey3_gym passes `conf: cfg.GYM_CONF`; the gym code adds
+- [x] donkey3_gym passes `conf: cfg.GYM_CONF`; the gym code adds
   `log_level=logging.getLogger('donkeycar').getEffectiveLevel()`.
-- [ ] Remove `fn` from `CarBuilder.names`, the registries and decorators,
+- [x] Remove `fn` from `CarBuilder.names`, the registries and decorators,
   and `creators.py`.
 - Verify: `grep -rn "fn\.\|@creator\|plan_function\|CREATORS" donkeycar`
   finds nothing outside tests that check the error; plans equal the

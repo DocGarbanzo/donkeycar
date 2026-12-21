@@ -4,6 +4,7 @@ common/simulator.yaml and of donkey3_gym.yaml, the IMU of common/imu.yaml
 and the TRAPEZE_EDGE config keys of the central config.
 """
 import itertools
+import logging
 import os
 import sys
 import types
@@ -25,6 +26,14 @@ SIM_INFO = {'pos': (1., 2., 3.), 'speed': 4.5, 'cte': 0.6,
             'vel': (13., 14., 15.), 'lidar': [16., 17.],
             'last_lap_time': 18.5, 'lap_count': 19}
 RESET_FRAME = 'reset-frame'
+# Settings the conf test passes as GYM_CONF.
+GYM_CONF_SETTINGS = {'body_style': 'car01', 'car_name': 'test car'}
+# Level of the donkeycar logger during the conf test (logging.DEBUG).
+GYM_LOG_LEVEL = 10
+# Host and port the simulator car connects to by default (the defaults of
+# SIM_HOST and of dgym.SIM_PORT).
+SIM_HOST = '127.0.0.1'
+SIM_PORT = 9091
 # Expected value of each output key for the info above, in registration
 # order for the key's flag.
 FLAG_OUTPUTS = {
@@ -201,6 +210,30 @@ def test_donkey3_gym_outputs_match_run_threaded(no_web_controller, gyro,
     expected.update(FLAG_OUTPUTS['SIM_RECORD_LAPS'])
     assert dict(zip(outputs, values)) == expected
     assert assembly.loop == {'rate_hz': 20, 'max_loop_count': 1}
+
+
+def test_donkey3_gym_passes_the_conf_and_leaves_the_config_unchanged(
+        no_web_controller, monkeypatch):
+    made = []
+    monkeypatch.setattr(
+        sys.modules['gymnasium'], 'make',
+        lambda name, conf=None: made.append(conf) or FakeEnv())
+    package_logger = logging.getLogger('donkeycar')
+    monkeypatch.setattr(package_logger, 'level', GYM_LOG_LEVEL)
+    gym_conf = dict(GYM_CONF_SETTINGS)
+    cfg = sim_cfg(GYM_CONF=gym_conf)
+    cfg.DRIVE_LOOP_HZ = 20
+    cfg.WEB_CONTROL_PORT = 8887
+    cfg.WEB_INIT_MODE = 'user'
+    cfg.MAX_LOOPS = 1
+    cfg.DATA_PATH = 'data'
+    car_file = os.path.join(TEMPLATES_PATH, 'donkey3_gym.yaml')
+    CarBuilder(cfg, car_file, {'no_tub': True}).build()
+    assert made == [dict(
+        GYM_CONF_SETTINGS, log_level=GYM_LOG_LEVEL, exe_path='remote',
+        host=SIM_HOST, port=SIM_PORT, guid=0)]
+    assert cfg.GYM_CONF == GYM_CONF_SETTINGS
+    assert gym_conf == GYM_CONF_SETTINGS
 
 
 #

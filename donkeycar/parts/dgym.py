@@ -32,6 +32,16 @@ def is_listening(host, port):
         return sock.connect_ex((host, port)) == 0
 
 
+def check_sim_path(sim_path):
+    """ Raise if a local simulator path is missing or not executable. """
+    if sim_path == 'remote':
+        return
+    if not os.path.exists(sim_path):
+        raise Exception("The path you provided for the sim does not exist.")
+    if not is_exe(sim_path):
+        raise Exception("The path you provided is not an executable.")
+
+
 class DonkeyGymEnv(object):
 
     @classmethod
@@ -60,24 +70,21 @@ class DonkeyGymEnv(object):
 
     def __init__(self, sim_path, host=SIM_HOST, port=SIM_PORT,
                  headless=0, env_name="donkey-generated-track-v0",
-                 sync="asynchronous", conf={}, record_location=False,
+                 sync="asynchronous", conf=None, record_location=False,
                  record_gyroaccel=False, record_velocity=False,
                  record_lidar=False, record_laps=False, delay=0, new_sim=True,
                  respawn_on_game_over=False):
-
-        if sim_path != "remote":
-            if not os.path.exists(sim_path):
-                raise Exception(
-                    "The path you provided for the sim does not exist.")
-
-            if not is_exe(sim_path):
-                raise Exception("The path you provided is not an executable.")
-
+        """
+        :param conf: the settings of the gym environment, like GYM_CONF; the
+                     level of the donkeycar logger, which --verbose sets to
+                     DEBUG, is added as log_level
+        """
+        level = logging.getLogger('donkeycar').getEffectiveLevel()
+        # a new dictionary: the conf of the config must not change
+        conf = dict(conf or {}, log_level=level)
+        check_sim_path(sim_path)
         if new_sim or sim_path == 'remote':
-            conf["exe_path"] = sim_path
-            conf["host"] = host
-            conf["port"] = port
-            conf['guid'] = 0
+            conf.update(exe_path=sim_path, host=host, port=port, guid=0)
         self.env = gym.make(env_name, conf=conf)
         self.frame, _ = self.env.reset()
         self.action = [0.0, 0.0, 0.0]

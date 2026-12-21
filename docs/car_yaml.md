@@ -95,11 +95,19 @@ parts:                    # the loop, in the order it runs
     inputs: [user/wipe]
 ```
 
-- **type** names what to make: a creator registered in
-  `donkeycar/assembly/creators.py`, or the dotted path of a class or
-  function. A dotted path is first looked up in `donkeycar.parts`, so
-  `camera.PiCamera` is `donkeycar.parts.camera.PiCamera`.
-- **arguments** are the keyword arguments of the class or creator.
+- **type** names what to make: the dotted path of a class, a class method
+  that makes the part, like `controls.behaviors.UserSteering.from_config`,
+  or a function, like `controls.behaviors.behavior_press`, all documented
+  in `donkeycar.parts`. The longest prefix of the path that is a module is
+  first looked up in `donkeycar.parts`, so `camera.PiCamera` is
+  `donkeycar.parts.camera.PiCamera`. There are no hidden functions: what a
+  type does is in its class and docstring.
+- **arguments** are the keyword arguments of the class, class method or
+  function.
+- Before any part is made, the builder calls the class method `check(cfg)`
+  of every enabled part whose class has one. It raises to refuse the
+  configuration, for example `LineFollower.check` refuses a monochrome
+  camera; the error names the car file and the part.
 - **name** names the part in the loop, the report and the PDF, and for
   `part.NAME`. A part whose class takes an argument `name`, like an RC
   receiver that writes it into its log messages, gets the part name there,
@@ -114,19 +122,17 @@ parts:                    # the loop, in the order it runs
   it) and `memory.NAME`. Any other string stays as it is.
 - A string that starts with `=` is a Python expression, for calculations
   like `= 2 * val.loop_hz`; `enable` is always an expression. Expressions
-  see the same names, the vehicle `memory` and `fn` (the plan functions).
+  see the same names and the vehicle `memory`.
   `enable`, `inputs`, `outputs`, `threaded` and `run_condition` cannot use
   `part`, because they are known before any part is made.
-- Plan functions are registered with `@plan_function` in
-  `donkeycar/assembly/creators.py`, for decisions the plan takes before any
-  part is made. `fn.pilot_type(cfg, model_path, model_type)` is the model
-  type from the pilot database (or the given one); it also takes the
-  settings the model was trained with, like `TRANSFORMATIONS`, from the
-  database into cfg, as the old templates did before they made their
-  pilot. A car computes it once in its `values` block, so every later
-  expression reads `val.model_type` and the trained settings from `cfg`.
-  `fn.pilot_uses_lap_pct(cfg, model_type)` tells if a pilot of that type
-  reads lap percentages.
+- The pilot part `pilot_loader.Pilot` knows its model: it reads the model
+  type and the training settings, like `TRANSFORMATIONS`, from the pilot
+  database itself, makes its model from a copy of `cfg` with those
+  settings and applies the training transformations to its image; `cfg`
+  is not changed. Its argument `inputs` is the same list as its loop
+  inputs (a yaml anchor), with every input it could use; it passes
+  `car/imu` to the model only if `model.use_imu()` and `lap_pct` only if
+  `model.use_lap_pct()`.
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
   `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: cfg.PIN}}`.

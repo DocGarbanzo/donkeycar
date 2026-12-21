@@ -307,7 +307,8 @@ def test_gym_drives_the_simulator_from_the_web_controller(cfg, signals,
     part(car, 'tub_writer').shutdown()
     gym = part(car, 'donkey_gym')
     assert gym.received[1:] == [(0.3, 0.6), (0.3, 0.6)]
-    assert gym.kwargs['conf']['log_level'] == logging.WARNING
+    # DonkeyGymEnv adds the log level itself, see test_dgym_env.py
+    assert gym.kwargs['conf'] == cfg.GYM_CONF
     assert gym.kwargs['respawn_on_game_over'] is False
     assert len(records) == 3
     # the simulator moves 0.1 m per loop, counted from the first position
@@ -331,7 +332,7 @@ def test_gym_pilot_is_reset_at_game_over(cfg, signals, keep_log_level):
     assert lap_pct[0] == -1 and len(lap_pct) == 3
 
 
-# --- part makers and plan functions --------------------------------------
+# --- the simulator part and the digital output ---------------------------
 
 def fake_gym_class(monkeypatch, made):
     """ The DonkeyGymEnv class, made to keep its arguments only. """

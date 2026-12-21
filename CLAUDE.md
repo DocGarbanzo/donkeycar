@@ -227,7 +227,7 @@ The core architecture uses a modular **parts-based system**:
   donkey5.yaml, ...), shared includes in `common/`, and the central config
   `config.py`
 - `donkeycar/assembly/` - Builds a car from a car yaml file (builder,
-  part factory and creators, loop analyzer, `donkey drive`)
+  part factory, loop analyzer, `donkey drive`)
 - `donkeycar/management/` - CLI tools and utilities
 - `donkeycar/pipeline/` - Data processing for model training
 

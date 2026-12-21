@@ -53,7 +53,6 @@ Lookups and expressions see these names:
     memory  the vehicle memory
     part    the parts by name, in `arguments` only, as the other keys are
             known before any part is made
-    fn      the plan functions registered with factory.plan_function
 
 Before any part is made, the builder calls the class method check(cfg) of
 every enabled part whose class has one; it raises to refuse the
@@ -184,8 +183,7 @@ class CarBuilder:
         self.val = SimpleNamespace()
         self.names = {'cfg': cfg, 'opt': SimpleNamespace(**self.options),
                       'val': self.val, 'memory': self.memory,
-                      'part': self.parts,
-                      'fn': SimpleNamespace(**factory.plan_functions())}
+                      'part': self.parts}
         self._evaluate_values()
 
     def _evaluate_values(self) -> None:
@@ -194,8 +192,8 @@ class CarBuilder:
             setattr(self.val, name, self.resolve(value))
 
     def evaluate(self, expression: str) -> Any:
-        """ Evaluate a Python expression over cfg, opt, val, memory, part
-        and fn. """
+        """ Evaluate a Python expression over cfg, opt, val, memory and
+        part. """
         try:
             return eval(expression, {'__builtins__': SAFE_BUILTINS},
                         self.names)
