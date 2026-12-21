@@ -30,7 +30,7 @@ print('{forbidden_package}' in sys.modules)
             cwd=root,
             capture_output=True,
             text=True,
-            check=True,
         )
 
+        assert result.returncode == 0, result.stdout + result.stderr
         assert result.stdout.strip().endswith('False')

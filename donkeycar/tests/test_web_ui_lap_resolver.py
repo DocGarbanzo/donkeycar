@@ -11,9 +11,9 @@ from donkeycar.course_analysis import PathData
 from donkeycar.web.imupath_data import (
     IMUPathDataBuilder, _find_segment_cycle_indices)
 
-# seeds of the position noise: with seed 3 the first record of a three lap
-# course lies just before the start line, in the last segment, so lap 0 is
-# partial; with seed 0 it starts in segment 0
+# seeds of the position noise; whether the first record lies just before
+# or after the start line depends on the noise and on the platform's
+# numerics, so the tests hold for either
 SEEDS = [0, 3]
 
 
@@ -123,12 +123,20 @@ class TestSegmentCycleLapResolver:
             assert segments == set(range(num_segments)), (
                 f"Lap {lap} has segments {sorted(segments)}")
 
-    def test_seeds_cover_a_partial_and_a_complete_lap_0(self):
-        """ The seeds give a course starting in segment 0 and another
-        starting in the last segment, so both kinds of lap 0 are tested. """
-        full, partial = [segmented_course(3, seed) for seed in SEEDS]
-        assert full.segment_ids[0] == 0
-        assert partial.segment_ids[0] == partial.segmentation.num_segments - 1
+    @pytest.mark.parametrize("first", ['first', 'middle', 'last'])
+    def test_lap_0_has_the_segments_from_the_first_record_on(self, first):
+        """ A recording that starts in a later segment makes a partial lap
+        0; the lap after it has all segments.  The segment of each record
+        is given, two records each, after the course's own segmentation.
+        """
+        builder = segmented_course(3)
+        count = builder.segmentation.num_segments
+        start = {'first': 0, 'middle': count // 2, 'last': count - 1}[first]
+        lap_0 = list(range(start, count))
+        builder.segment_ids = np.repeat(lap_0 + list(range(count)) * 2 + [0], 2)
+        resolver = builder._build_segment_cycle_lap_resolver(use_lap_0=True)
+        assert segments_per_lap(builder, resolver) == {
+            0: set(lap_0), 1: set(range(count)), 2: set(range(count))}
 
     def test_resolver_moves_forward_only(self):
         """ The resolver keeps the lap it reached: once it is past the

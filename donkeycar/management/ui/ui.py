@@ -13,7 +13,6 @@ from kivy.app import App
 from kivy.properties import StringProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.lang.builder import Builder
-from kivy.core.window import Window
 
 from donkeycar.management.ui.car_screen import CarScreen
 from donkeycar.management.ui.pilot_screen import PilotScreen
@@ -24,7 +23,6 @@ from donkeycar.management.ui.common import AppScreen
 
 # Logger.setLevel(LOG_LEVELS["info"])
 logger = logging.getLogger(__name__)
-Window.size = (800, 800)
 
 
 class Header(BoxLayout):
@@ -52,6 +50,10 @@ class DonkeyApp(App):
         self.root.ids.status.text = 'Donkey ready'
 
     def build(self):
+        # the size is set when the app builds, not on import: setting it
+        # needs a display, which the CI runners lack
+        from kivy.core.window import Window
+        Window.size = (800, 800)
         # the builder returns the screen manager in ui.kv file
         for kv in ['common.kv', 'tub_screen.kv', 'train_screen.kv',
                    'pilot_screen.kv', 'car_screen.kv', 'ui.kv']:
