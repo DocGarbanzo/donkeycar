@@ -45,7 +45,8 @@ def check_sim_path(sim_path):
 class DonkeyGymEnv(object):
 
     @classmethod
-    def at_host(cls, loop_hz=None, hide_cuda=False, **arguments):
+    def at_host(cls, loop_hz=None, hide_cuda=False,
+                **arguments) -> 'DonkeyGymEnv':
         """
         A DonkeyGymEnv that starts a new simulator only if none answers at
         the host already.

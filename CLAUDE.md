@@ -206,6 +206,9 @@ def test_segment_assignment_with_2_lap_mean_course():
   logger to DEBUG, `--myconfig FILE` reads another
   personal config
 - `donkey drive --template calibrate.yaml` - Run another command of the car
+- `donkey parts [module]` - List the part classes of `donkeycar.parts`
+  (and the class methods that make parts) by their car yaml type, with
+  arguments and docstring summary; e.g. `donkey parts camera`
 - `donkey update [--template <name>]` - In a car folder: move the settings of
   an old `config.py` into `myconfig.py` (renamed settings under their new
   names) and, with `--template`, copy the car yaml files again

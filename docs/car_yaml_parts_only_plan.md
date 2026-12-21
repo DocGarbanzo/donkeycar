@@ -288,7 +288,7 @@ Goal: no `fn` name in expressions; `creators.py`, `CREATORS`,
   baseline after step 5; full suite passes.
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
-### 7. [ ] `donkey parts`: list the building blocks
+### 7. [x] `donkey parts`: list the building blocks
 
 Goal: a robot builder can see every part class with its arguments and
 docstring.
@@ -296,12 +296,12 @@ docstring.
 - Files: `donkeycar/management/base.py` (command only parses arguments),
   a module in `donkeycar/assembly` or `donkeycar/parts` with the logic,
   `docs/car_yaml.md`, `CLAUDE.md` (Application Commands), tests.
-- [ ] Tests first: the listing contains `camera.PiCamera` with its
+- [x] Tests first: the listing contains `camera.PiCamera` with its
   argument names and the first line of its docstring; `donkey parts
   camera` lists only the classes of `donkeycar.parts.camera`; a module
   that cannot be imported on this computer is listed as not importable,
   not an error.
-- [ ] A part class is a class in `donkeycar.parts` with a `run` or
+- [x] A part class is a class in `donkeycar.parts` with a `run` or
   `run_threaded` method; also list the class methods that make parts
   (from step 4).
 - Verify: tests pass; `donkey parts actuator` prints readable output.

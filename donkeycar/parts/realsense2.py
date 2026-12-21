@@ -19,7 +19,7 @@ class RS_T265(object):
     '''
 
     @classmethod
-    def from_config(cls, cfg):
+    def from_config(cls, cfg) -> 'RS_T265':
         """
         The T265 without image output, which the python API does not
         deliver.  With wheel odometry (HAVE_ODOM) it reads the odometry

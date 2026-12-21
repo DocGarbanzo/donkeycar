@@ -278,6 +278,29 @@ class Drive(BaseCommand):
               analyze_to=analyze_to)
 
 
+class ListParts(BaseCommand):
+    """
+    List the building blocks of car yaml files: the part classes in
+    donkeycar.parts with their arguments and docstring summary.
+    """
+
+    def parse_args(self, args):
+        parser = argparse.ArgumentParser(
+            prog='parts', usage='%(prog)s [module]',
+            description='List the part classes of donkeycar.parts and the '
+                        'class methods that make parts, by their car yaml '
+                        'type.')
+        parser.add_argument('module', nargs='?', default='',
+                            help='only this module of donkeycar.parts and '
+                                 'the modules in it, like camera or '
+                                 'controls')
+        return parser.parse_args(args)
+
+    def run(self, args):
+        from donkeycar.assembly.part_list import parts_text
+        print(parts_text(self.parse_args(args).module))
+
+
 class FindCar(BaseCommand):
     def parse_args(self, args):
         pass
@@ -802,6 +825,7 @@ def execute_from_command_line():
     commands = {
         'createcar': CreateCar,
         'drive': Drive,
+        'parts': ListParts,
         'findcar': FindCar,
         'calibrate': CalibrateCar,
         'tubclean': TubManager,

@@ -101,7 +101,12 @@ parts:                    # the loop, in the order it runs
   in `donkeycar.parts`. The longest prefix of the path that is a module is
   first looked up in `donkeycar.parts`, so `camera.PiCamera` is
   `donkeycar.parts.camera.PiCamera`. There are no hidden functions: what a
-  type does is in its class and docstring.
+  type does is in its class and docstring. `donkey parts [module]` lists
+  the part classes (classes with `run` or `run_threaded`) and the class
+  methods that make parts (whose return annotation is their class) by
+  type, with their arguments and the first paragraph of their docstring;
+  a module that cannot be imported on this computer is listed as such.
+  Functions that make parts are not listed.
 - **arguments** are the keyword arguments of the class, class method or
   function.
 - Before any part is made, the builder calls the class method `check(cfg)`
