@@ -325,12 +325,14 @@ docstring.
   (`donkey createcar --path <tmp> --template donkey5`, then `donkey drive
   --template car.yaml --analyze car.pdf` in it) and look at them: boxes,
   arrows and the dashed used-by links as before.
-- [ ] Push; check GitHub CI on `car_yaml` is green on macOS and Ubuntu
+- [ ] (Ubuntu green for every commit; macOS green up to be3402b5, then
+  GitHub cancelled it twice without a runner, see the run report)
+  Push; check GitHub CI on `car_yaml` is green on macOS and Ubuntu
   (`gh run list -R DocGarbanzo/donkeycar --branch car_yaml`). A macOS job
   that GitHub cancels after 15 minutes without a runner (job JSON has no
   `runner_name` and no steps) is not a failure of the code: rerun it
   (`gh run rerun <id> --failed`).
-- [ ] Update the memory file `project_car_yaml_builder.md` with the new
+- [x] Update the memory file `project_car_yaml_builder.md` with the new
   state.
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
