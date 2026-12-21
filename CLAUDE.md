@@ -30,6 +30,17 @@ Never use bare `pip` or `pip3` — they may resolve to the system Python.
 - `pytest donkeycar/tests/test_specific.py` - Run a single test file
 - `pytest -k "test_name"` - Run specific test by name
 
+## Working a plan
+
+The open plan is `docs/car_yaml_parts_only_plan.md` (one plan at a time).
+"Run the plan" means: read its Status and Read first sections, run its
+unchecked steps in order, check each off when its verification passed,
+commit each step through the review and test gate, push to `docgarbanzo`,
+decide by the plan's decision rules without stopping to ask, and run to the
+end. Stop only when the plan is finished, the same step failed twice for
+the same cause, or a fault needs a person. When the plan is finished, move
+its lasting findings into `docs/car_yaml.md` and delete the plan file.
+
 ## Testing Guidelines
 
 **CRITICAL**: When testing UI features or user workflows, you MUST test the complete end-to-end scenario, not isolated components.
