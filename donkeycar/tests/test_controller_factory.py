@@ -407,3 +407,88 @@ class TestADeviceThatCannotSaySaysNothing(unittest.TestCase):
         mock = MockInputController()
         assert mock.description == 'MockInputController'
         assert mock.has_control('right_stick_vert') is None
+
+
+# --- the RC receivers of make_input_controller ---------------------------
+
+# The settings the RC receivers read; each differs from the others, so a
+# swapped setting shows in the result.
+RC_PINS = (5, 6, 13)
+RC_INVERT = True
+RC_JITTER = 0.02
+MM1_PORT = '/dev/serial0'
+MM1_MID = 1400
+MM1_SHOW = True
+# The controller types that are RC receivers.
+RC_TYPES = {'pigpio_rc', 'MM1'}
+
+
+def rc_config(**settings):
+    """ The settings the RC receivers read, as a config. """
+    from types import SimpleNamespace
+    values = dict(CONTROLLER_TYPE='xbox', STEERING_RC_GPIO=RC_PINS[0],
+                  THROTTLE_RC_GPIO=RC_PINS[1],
+                  DATA_WIPER_RC_GPIO=RC_PINS[2], PIGPIO_INVERT=RC_INVERT,
+                  PIGPIO_JITTER=RC_JITTER, MM1_SERIAL_PORT=MM1_PORT,
+                  MM1_STEERING_MID=MM1_MID, MM1_SHOW_STEERING_VALUE=MM1_SHOW,
+                  USE_NETWORKED_JS=False)
+    values.update(settings)
+    return SimpleNamespace(**values)
+
+
+def test_the_rc_receiver_types_are_pigpio_rc_and_mm1():
+    from donkeycar.parts.controls.rc import RCReceiver
+    from donkeycar.parts.controls.robohat import RoboHATController
+    assert RC_RECEIVER_TYPES == {'pigpio_rc': RCReceiver,
+                                 'MM1': RoboHATController}
+
+
+def test_each_rc_receiver_type_is_made_from_its_class():
+    """ make_input_controller makes the class RC_RECEIVER_TYPES names for
+    a type, through its from_config, so the two cannot differ. """
+    from donkeycar.parts.controls.factory import make_input_controller
+    for controller_type, made_class in RC_RECEIVER_TYPES.items():
+        made = make_input_controller(rc_config(), controller_type)
+        assert type(made) is made_class
+
+
+def test_the_type_of_the_config_is_used_without_an_argument():
+    from donkeycar.parts.controls.factory import make_input_controller
+    from donkeycar.parts.controls.robohat import RoboHATController
+    made = make_input_controller(rc_config(CONTROLLER_TYPE='MM1'))
+    assert type(made) is RoboHATController
+
+
+def test_the_pigpio_receiver_reads_its_pins_from_the_config():
+    from donkeycar.parts.controls.rc import RCReceiver
+    receiver = RCReceiver.from_config(rc_config())
+    assert receiver._pins == RC_PINS
+    assert receiver._invert is RC_INVERT
+    assert receiver._axis_epsilon == RC_JITTER
+
+
+def test_the_mm1_reads_its_port_and_steering_from_the_config():
+    from donkeycar.parts.controls.robohat import RoboHATController
+    mm1 = RoboHATController.from_config(rc_config())
+    assert mm1._port._port == MM1_PORT
+    assert mm1._steering_mid == MM1_MID
+    assert mm1._show_steering is MM1_SHOW
+
+
+def test_make_input_controller_gives_the_mm1_the_config_settings():
+    from donkeycar.parts.controls.factory import make_input_controller
+    mm1 = make_input_controller(rc_config(), 'MM1')
+    assert mm1._port._port == MM1_PORT
+    assert mm1._steering_mid == MM1_MID
+
+
+def test_a_gamepad_type_is_not_made_as_an_rc_receiver():
+    from donkeycar.parts.controls.factory import make_input_controller
+    from donkeycar.parts.controls.rc import RCReceiver
+    from donkeycar.parts.controls.robohat import RoboHATController
+    made = make_input_controller(rc_config(), 'xbox')
+    assert not isinstance(made, (RCReceiver, RoboHATController))
+
+
+def test_the_rc_receiver_types_are_exactly_the_rc_types():
+    assert set(RC_RECEIVER_TYPES) == RC_TYPES

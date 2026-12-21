@@ -307,10 +307,10 @@ docstring.
 - Verify: tests pass; `donkey parts actuator` prints readable output.
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
-### 8. [ ] Small cleanup from the reviews
+### 8. [x] Small cleanup from the reviews
 
 - Files: `parts/controls/factory.py`.
-- [ ] `make_input_controller` repeats the strings `'pigpio_rc'` and
+- [x] `make_input_controller` repeats the strings `'pigpio_rc'` and
   `'MM1'` that `RC_RECEIVER_TYPES` lists; use one source for them.
 - Verify: `test_rc_template_wiring.py`, `test_basic_rc.py` pass.
 - Gate: test-enforcer, code-architect. Runs in: main agent.

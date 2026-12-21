@@ -273,22 +273,6 @@ DEFAULT_BEHAVIOR_MAPS: dict[str, BehaviorMap] = {
         **_BOTH_TRIGGERS_STOP,
     },
     #
-    # The RC receivers the templates read directly.  Each reports its
-    # channels as the axes steering and throttle, already positive for
-    # forward; get_control_scaling keeps the gamepad inversion off them.
-    # pigpio_rc's third channel, the switch, is left unbound: legacy held
-    # the pilot mode at 'local' while it was up, and an axis state bound
-    # straight to a toggle would toggle on every pass.
-    #
-    'MM1': {
-        STEERING: format_axis_event('steering'),
-        THROTTLE: format_axis_event('throttle'),
-    },
-    'pigpio_rc': {
-        STEERING: format_axis_event('steering'),
-        THROTTLE: format_axis_event('throttle'),
-    },
-    #
     # A DualShock 4 through PyGame.  PyGame numbers the controls itself, so
     # this pad's names come from a different map to the evdev one, but the
     # names are the same and so this map reads the same.
@@ -326,6 +310,31 @@ DEFAULT_BEHAVIOR_MAPS.update({
     variant: DEFAULT_BEHAVIOR_MAPS['ps3']
     for variant in ('ps3sixad', 'ps3old', 'ps3pc')
 })
+
+
+#: RC receivers, by the name a configuration uses.  They report what the
+#: transmitter is asking for, already the right way round and already
+#: limited by the transmitter's endpoints, so the gamepad settings for
+#: direction and scale do not apply to them.  make_input_controller makes
+#: them through the from_config of their class.
+RC_RECEIVER_TYPES: dict[str, type[RCReceiver] | type[RoboHATController]] = {
+    'MM1': RoboHATController,
+    'pigpio_rc': RCReceiver,
+}
+
+#
+# The RC receivers report their channels as the axes steering and
+# throttle, already positive for forward; get_control_scaling keeps the
+# gamepad inversion off them.  pigpio_rc's third channel, the switch, is
+# left unbound: legacy held the pilot mode at 'local' while it was up, and
+# an axis state bound straight to a toggle would toggle on every pass.
+#
+_RC_CHANNELS: BehaviorMap = {
+    STEERING: format_axis_event('steering'),
+    THROTTLE: format_axis_event('throttle'),
+}
+DEFAULT_BEHAVIOR_MAPS.update({name: dict(_RC_CHANNELS)
+                              for name in RC_RECEIVER_TYPES})
 
 
 def get_input_controller(cfg: Any, controller_type: str | None = None
@@ -374,24 +383,16 @@ def get_input_controller(cfg: Any, controller_type: str | None = None
 def make_input_controller(cfg: Any, controller_type: str | None = None
                           ) -> AbstractInputController:
     """
-    The physical controller of a car: an RC receiver on GPIO pins for the
-    controller type 'pigpio_rc', a Robo HAT MM1 for 'MM1', a controller on
-    another computer with USE_NETWORKED_JS, else the gamepad of the
-    controller type.  The type is CONTROLLER_TYPE unless the car passes
-    another, like basic.yaml with USE_RC.
+    The physical controller of a car: an RC receiver of RC_RECEIVER_TYPES,
+    made by the from_config of its class, a controller on another computer
+    with USE_NETWORKED_JS, else the gamepad of the controller type.  The
+    type is CONTROLLER_TYPE unless the car passes another, like basic.yaml
+    with USE_RC.
     """
     controller_type = controller_type or cfg.CONTROLLER_TYPE
-    if controller_type == 'pigpio_rc':
-        return RCReceiver(
-            pins=[cfg.STEERING_RC_GPIO, cfg.THROTTLE_RC_GPIO,
-                  cfg.DATA_WIPER_RC_GPIO],
-            invert=cfg.PIGPIO_INVERT, axis_epsilon=cfg.PIGPIO_JITTER)
-    if controller_type == 'MM1':
-        from donkeycar.parts.controls.robohat import RealSerialPort
-        return RoboHATController(
-            port=RealSerialPort(port=cfg.MM1_SERIAL_PORT),
-            steering_mid=cfg.MM1_STEERING_MID,
-            show_steering=cfg.MM1_SHOW_STEERING_VALUE)
+    receiver = RC_RECEIVER_TYPES.get(controller_type)
+    if receiver:
+        return receiver.from_config(cfg)
     if cfg.USE_NETWORKED_JS:
         from donkeycar.parts.controls.network import (
             NetworkedController, ZmqSubscriber)
@@ -437,18 +438,6 @@ def is_bound_to_axis(behavior_map: BehaviorMap, behavior: str) -> bool:
     control = controls if isinstance(controls, str) \
         else next(iter(controls), '')
     return control.startswith(AXIS_STATE)
-
-
-#: RC receivers, by the name a configuration uses.  The templates build
-#: these themselves, since each needs its own settings, rather than through
-#: get_input_controller.  They report what the transmitter is asking for,
-#: already the right way round and already limited by the transmitter's
-#: endpoints, so the gamepad settings for direction and scale do not apply
-#: to them.
-RC_RECEIVER_TYPES: dict[str, type[AbstractInputController]] = {
-    'MM1': RoboHATController,
-    'pigpio_rc': RCReceiver,
-}
 
 
 class ControlScaling(NamedTuple):

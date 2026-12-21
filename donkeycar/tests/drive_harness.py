@@ -215,3 +215,10 @@ def part_index(parts: Sequence[Any], part_type: type) -> int:
         if isinstance(part, part_type):
             return index
     raise AssertionError(f'no {part_type.__name__} in the vehicle')
+
+
+def rc_receiver_patch(device: Any) -> Any:
+    """ A patch that gives every RCReceiver `device` in place of pigpio,
+    like a FakePigpioDevice. """
+    return mock.patch('donkeycar.parts.controls.rc.RealPigpioDevice',
+                      return_value=device)

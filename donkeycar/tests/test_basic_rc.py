@@ -9,11 +9,10 @@ import logging
 import os
 import tempfile
 import unittest
-from unittest import mock
 
 from donkeycar.config import TEMPLATES_PATH
-from donkeycar.parts.controls.rc import RCReceiver
-from donkeycar.tests.drive_harness import driving, load_template_config
+from donkeycar.tests.drive_harness import (
+    driving, load_template_config, rc_receiver_patch)
 from donkeycar.tests.fake_rc import FakePigpioDevice
 
 CAR_FILE = os.path.join(TEMPLATES_PATH, 'basic.yaml')
@@ -27,14 +26,11 @@ def one_pass(steering: float, throttle: float) -> tuple[float, float]:
     device = FakePigpioDevice()
     device.set_position(2, -1.0)  # switch down
 
-    def receiver(**kwargs) -> RCReceiver:
-        return RCReceiver(device=device, **kwargs)
-
     def move() -> None:
         device.set_position(0, steering)
         device.set_position(1, throttle)
 
-    patch = mock.patch('donkeycar.parts.controls.factory.RCReceiver', receiver)
+    patch = rc_receiver_patch(device)
     with tempfile.TemporaryDirectory() as car_dir:
         cfg = load_template_config(car_dir, USE_RC=True, WEB_CONTROL_PORT=0,
                                    **GAMEPAD)

@@ -19,9 +19,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from donkeycar.parts.controls.rc import RCReceiver
 from donkeycar.tests.drive_harness import (
-    COMPLETE_YAML, driving, load_template_config)
+    COMPLETE_YAML, driving, load_template_config, rc_receiver_patch)
 from donkeycar.tests.fake_rc import FakePigpioDevice
 from donkeycar.tests.test_robohat_controller import FakeSerialPort
 
@@ -60,7 +59,8 @@ class TestMM1(ReceiverTest):
         port = FakeSerialPort()
         steps = [lambda line=line: port.lines.append(line) for line in lines]
         return self.run_car(steps, mock.patch(
-            'donkeycar.parts.controls.robohat.RealSerialPort', return_value=port))
+            'donkeycar.parts.controls.robohat.RealSerialPort',
+            return_value=port))
 
     def test_the_default_config_drives(self):
         assert self.drive('1750, 1750') == [(-0.5, 0.5)]
@@ -102,16 +102,12 @@ class TestPigpioRC(ReceiverTest):
         device = FakePigpioDevice()
         device.set_position(2, -1.0)  # switch down
 
-        def receiver(**kwargs) -> RCReceiver:
-            return RCReceiver(device=device, **kwargs)
-
         def move(steering: float, throttle: float) -> None:
             device.set_position(0, steering)
             device.set_position(1, throttle)
 
         steps = [lambda p=p: move(*p) for p in positions]
-        return self.run_car(steps, mock.patch(
-            'donkeycar.parts.controls.factory.RCReceiver', receiver))
+        return self.run_car(steps, rc_receiver_patch(device))
 
     def test_the_default_config_drives(self):
         assert self.drive((0.5, 0.5)) == [(0.5, 0.5)]
