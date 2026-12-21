@@ -8,7 +8,7 @@ loop:
 parts:
   - type: actuator.RCReceiver
     name: rc_steering
-    arguments: {gpio: cfg.STEERING_RC_GPIO, name: steering}
+    arguments: {gpio: cfg.STEERING_RC_GPIO}
     outputs: [user/angle, user/angle_on]
   - type: actuator.PWMSteering
     arguments:

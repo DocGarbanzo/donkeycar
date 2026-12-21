@@ -16,6 +16,7 @@ expressions call as `fn.<name>`, for decisions that the plan must take before
 any part is made, for example whether a pilot reads the lap percentages.
 """
 import importlib
+import inspect
 import logging
 from types import ModuleType
 from typing import Any, Callable
@@ -124,6 +125,16 @@ def _is_candidate_missing(error: ModuleNotFoundError, candidate: str) -> bool:
     """ True if the error says the candidate module or a parent is absent. """
     missing = error.name or ''
     return candidate == missing or candidate.startswith(missing + '.')
+
+
+def takes_argument(type_name: str, argument: str) -> bool:
+    """ True if the callable of a type has a parameter of that name; false
+    also for a callable whose signature cannot be read. """
+    try:
+        parameters = inspect.signature(resolve_type(type_name)).parameters
+    except (ValueError, TypeError):
+        return False
+    return argument in parameters
 
 
 def make(type_name: str, arguments: dict[str, Any]) -> Any:

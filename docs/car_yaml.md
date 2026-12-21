@@ -100,6 +100,12 @@ parts:                    # the loop, in the order it runs
   function. A dotted path is first looked up in `donkeycar.parts`, so
   `camera.PiCamera` is `donkeycar.parts.camera.PiCamera`.
 - **arguments** are the keyword arguments of the class or creator.
+- **name** names the part in the loop, the report and the PDF, and for
+  `part.NAME`. A part whose class takes an argument `name`, like an RC
+  receiver that writes it into its log messages, gets the part name there,
+  unless its arguments give one. This holds whatever the argument means:
+  a network part whose `name` is its channel gets the part name as its
+  channel, unless its arguments name the channel.
 - A string that is a plain lookup, a name and attributes joined by dots,
   is the value it names: `cfg.IMAGE_W` (the configuration), `opt.model`
   (the options of this run), `val.model_type` (the `values` block: values

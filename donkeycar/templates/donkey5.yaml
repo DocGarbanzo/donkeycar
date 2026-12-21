@@ -41,16 +41,15 @@ parts:
   # and channel 3, each with its value and whether it is on
   - type: actuator.RCReceiver
     name: rc_steering
-    arguments: {gpio: cfg.STEERING_RC_GPIO, name: steering}
+    arguments: {gpio: cfg.STEERING_RC_GPIO}
     outputs: [user/angle, user/angle_on]
   - type: actuator.RCReceiver
     name: rc_throttle
-    arguments: {gpio: cfg.THROTTLE_RC_GPIO, name: throttle}
+    arguments: {gpio: cfg.THROTTLE_RC_GPIO}
     outputs: [user/throttle, user/throttle_on]
   - type: actuator.RCReceiver
     name: rc_ch3
-    arguments: {min_out: 0, no_action: 0, gpio: cfg.CH3_RC_GPIO,
-                name: ch3}
+    arguments: {min_out: 0, no_action: 0, gpio: cfg.CH3_RC_GPIO}
     outputs: [user/wiper, user/wiper_on]
   - type: pico.OdometerPico
     arguments: {tick_per_meter: cfg.TICK_PER_M, pin_id: cfg.ODOMETER_GPIO,

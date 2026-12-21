@@ -53,6 +53,47 @@ class Plain:
         return None
 
 
+class Named:
+    """ A part whose class takes a name, like the RC receivers. """
+    def __init__(self, gpio=0, name=''):
+        self.name = name
+
+    def run(self):
+        return None
+
+
+GAPS = 'donkeycar.tests.test_car_builder_gaps'
+
+
+def built_parts(cfg, car_dir, text):
+    """ The parts of a car built from the yaml text, by name. """
+    car = write(car_dir / 'car.yaml', text)
+    vehicle = CarBuilder(cfg, car).build().vehicle
+    return {entry['name']: entry['part'] for entry in vehicle.parts}
+
+
+def test_a_part_whose_class_takes_a_name_gets_its_part_name(cfg, car_dir):
+    parts = built_parts(cfg, car_dir, f"""
+        parts:
+          - type: {GAPS}.Named
+            name: rc_steering
+            arguments: {{gpio: 3}}
+          - type: {GAPS}.Named
+            name: rc_throttle
+            arguments: {{name: throttle}}
+          - type: {GAPS}.Named
+          - type: {THIS}.Adder
+            name: adder
+        """)
+    assert parts['rc_steering'].name == 'rc_steering'
+    # a name the arguments give wins over the part name
+    assert parts['rc_throttle'].name == 'throttle'
+    # a part without a name key keeps the default of its class
+    assert parts['Named'].name == ''
+    # a class without a name argument gets none
+    assert not hasattr(parts['adder'], 'name')
+
+
 def plan_of(cfg, car_dir, text, options=None):
     car = write(car_dir / 'car.yaml', text)
     return CarBuilder(cfg, car, options).plan()

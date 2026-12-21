@@ -5,7 +5,9 @@ A car yaml file lists the parts of the vehicle loop in the order they run.
 Parts exchange data only through vehicle memory, by their `inputs`,
 `outputs` and `run_condition` keys.  A part can also get another part, or a
 member of one, as an argument: `part.NAME` names the part with that
-`name`, for example the tub writer whose tub a tub wiper cleans.  Parts are
+`name`, for example the tub writer whose tub a tub wiper cleans.  A part
+whose class takes an argument `name` gets its `name` there, unless its
+arguments give one.  Parts are
 made in an order where every part comes after the parts its arguments
 name; they run in the order of the yaml.
 
@@ -289,7 +291,7 @@ class CarBuilder:
         plan = self.plan()
         self.memory.update(plan.initial_memory)
         for part in plan.build_order():
-            setattr(self.parts, part.name, self._make_part(part.entry))
+            setattr(self.parts, part.name, self._make_part(part))
         vehicle = Vehicle(mem=self.memory)
         for part in plan.parts:
             vehicle.add(getattr(self.parts, part.name), inputs=part.inputs,
@@ -299,9 +301,9 @@ class CarBuilder:
                     f'{len(vehicle.parts)} parts')
         return CarAssembly(vehicle, plan, self.loop_settings())
 
-    def _make_part(self, entry: dict[str, Any]) -> Any:
-        arguments = self.resolve(entry.get('arguments') or {})
-        return factory.make(entry['type'], arguments)
+    def _make_part(self, part: PartPlan) -> Any:
+        arguments = self.resolve(part.entry.get('arguments') or {})
+        return factory.make(part.entry['type'], with_name(part, arguments))
 
     def loop_settings(self) -> dict[str, Any]:
         """ The arguments of Vehicle.start(), from config and yaml. """
@@ -346,6 +348,17 @@ def check_uses(parts: list[PartPlan], car_file: str) -> None:
             raise ValueError(f'{car_file}: part {part.name} uses parts that '
                              f'are not in the car, not enabled or not named '
                              f'uniquely: {sorted(unknown)}')
+
+
+def with_name(part: PartPlan, arguments: dict[str, Any]) -> dict[str, Any]:
+    """ The arguments of a part with a `name` key, with its name in the
+    loop as the argument name if its class takes one and the arguments do
+    not give it. """
+    if 'name' not in part.entry or 'name' in arguments:
+        return arguments
+    if not factory.takes_argument(part.entry['type'], 'name'):
+        return arguments
+    return {**arguments, 'name': part.name}
 
 
 def parts_used(entry: dict[str, Any]) -> list[str]:
