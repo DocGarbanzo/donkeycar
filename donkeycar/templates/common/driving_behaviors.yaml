@@ -13,12 +13,12 @@ parts:
   # steering and throttle hold the last position between events; until
   # the controller reports anything they write nothing and the web page
   # drives
-  - type: controller_steering
+  - type: controls.behaviors.UserSteering.from_config
     name: user_steering
     arguments: {cfg: = cfg}
     inputs: [/behavior/steering]
     outputs: [user/steering]
-  - type: controller_throttle
+  - type: controls.behaviors.UserThrottle.from_config
     name: user_throttle
     arguments: {cfg: = cfg}
     inputs: [/behavior/throttle, user/throttle_scale, user/estop,
@@ -35,7 +35,7 @@ parts:
     run_condition: /behavior/toggle_recording
   # the throttle limit; a dpad reported as an axis needs an edge detector,
   # as the behavior would otherwise fire on release too
-  - type: behavior_press
+  - type: controls.behaviors.behavior_press
     name: increase_max_throttle_press
     arguments:
       cfg: = cfg
@@ -51,7 +51,7 @@ parts:
     inputs: [user/throttle_scale]
     outputs: [user/throttle_scale]
     run_condition: /behavior/increase_max_throttle/pressed
-  - type: behavior_press
+  - type: controls.behaviors.behavior_press
     name: decrease_max_throttle_press
     arguments:
       cfg: = cfg

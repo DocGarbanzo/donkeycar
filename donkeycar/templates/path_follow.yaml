@@ -38,7 +38,7 @@ parts:
     outputs: [enc/vel_m_s]
 
   # the Intel T265 pose camera, its position turned into top-down x and y
-  - type: t265
+  - type: realsense2.RS_T265.from_config
     name: t265
     enable: cfg.HAVE_T265
     arguments: {cfg: = cfg}

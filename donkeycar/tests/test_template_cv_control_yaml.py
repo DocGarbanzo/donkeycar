@@ -29,6 +29,8 @@ from donkeycar.tests.fake_js import FakeInputController
 from donkeycar.tests.test_mighty_templates import GreyController
 
 CV_CONTROL_YAML = os.path.join(TEMPLATES_PATH, 'cv_control.yaml')
+#: the yaml type of the simulator
+GYM_TYPE = 'dgym.DonkeyGymEnv.at_host'
 #: JOYSTICK_MAX_THROTTLE of the central config
 SCALE = 0.5
 #: where the yellow line is in the image, and where the pilot wants it
@@ -226,7 +228,7 @@ def wrap_simulator(error):
     from donkeycar.assembly.factory import resolve_type as real
 
     def resolve(type_name):
-        if type_name == 'donkey_gym':
+        if type_name == GYM_TYPE:
             raise error
         return real(type_name)
     return resolve

@@ -38,6 +38,11 @@ class FakeGym:
         self.settings = settings
         self.received = []
 
+    @classmethod
+    def at_host(cls, **settings):
+        """ As DonkeyGymEnv.at_host, which the car yaml names. """
+        return cls(**settings)
+
     def run_threaded(self, steering, throttle):
         self.received.append((steering, throttle))
         return np.zeros((120, 160, 3), dtype=np.uint8)
@@ -110,7 +115,7 @@ def test_the_simulator_drives_without_donkey_gym(car_dir):
 
 @pytest.mark.parametrize('loop_hz', [20, 50])
 def test_the_simulator_is_made_at_any_loop_rate(car_dir, loop_hz):
-    # the car yaml passes no loop_hz, so donkey_gym checks no rate
+    # the car yaml passes no loop_hz, so DonkeyGymEnv.at_host checks no rate
     cfg = config(car_dir, DRIVE_LOOP_HZ=loop_hz)
     car = CarBuilder(cfg, CAR_FILE).build()
     assert car.loop['rate_hz'] == loop_hz

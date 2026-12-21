@@ -21,6 +21,16 @@ from donkeycar.tests.yaml_car_fakes import (  # noqa: F401 keep_log_level
     shut_down, template, unwritten)
 
 
+#: the port and host the simulator listens at by default, as literals so
+#: the tests check the documented defaults of dgym
+SIM_PORT = 9091
+SIM_HOST = '127.0.0.1'
+#: the yaml type of the simulator
+GYM_TYPE = 'dgym.DonkeyGymEnv.at_host'
+#: a port of a simulator that is not the default
+PORT = 9999
+
+
 class FakeGym(FakePart):
     """ The simulator: keeps the steering and throttle it was sent. """
     def run(self, angle, throttle):
@@ -40,7 +50,7 @@ def cfg(tmp_path, monkeypatch):
 def signals(cfg, monkeypatch):
     # the wiper channel is off at its lowest duty cycle, not at the center
     rc = RcSignals({cfg.DATA_WIPER_RC_GPIO: RC_MIN})
-    fake_hardware(monkeypatch, rc, {'donkey_gym': FakeGym})
+    fake_hardware(monkeypatch, rc, {GYM_TYPE: FakeGym})
     monkeypatch.setitem(factory.CREATORS, 'pilot', FakePilot)
     return rc
 
@@ -324,32 +334,68 @@ def test_gym_pilot_is_reset_at_game_over(cfg, signals, keep_log_level):
     assert lap_pct[0] == -1 and len(lap_pct) == 3
 
 
-# --- creators and plan functions -----------------------------------------
+# --- part makers and plan functions --------------------------------------
+
+def fake_gym_class(monkeypatch, made):
+    """ The DonkeyGymEnv class, made to keep its arguments only. """
+    dgym = importlib.import_module('donkeycar.parts.dgym')
+    monkeypatch.setattr(dgym.DonkeyGymEnv, '__init__',
+                        lambda self, **kwargs: made.append(kwargs))
+    return dgym
+
 
 def test_donkey_gym_starts_a_simulator_only_if_none_answers(monkeypatch):
     made = []
-    # the module the creator imports, which another test may have loaded
-    dgym = importlib.import_module('donkeycar.parts.dgym')
-    monkeypatch.setattr(dgym, 'DonkeyGymEnv',
-                        lambda **kwargs: made.append(kwargs))
+    dgym = fake_gym_class(monkeypatch, made)
     for listening in (True, False):
-        monkeypatch.setattr(creators, 'is_listening',
+        monkeypatch.setattr(dgym, 'is_listening',
                             lambda host, port: listening)
-        creators.donkey_gym(loop_hz=20, sim_path='remote', host='h')
+        dgym.DonkeyGymEnv.at_host(loop_hz=20, sim_path='remote', host='h')
     assert [m['new_sim'] for m in made] == [False, True]
     with pytest.raises(ValueError, match='Sim needs 20Hz'):
-        creators.donkey_gym(loop_hz=40, sim_path='remote')
+        dgym.DonkeyGymEnv.at_host(loop_hz=40, sim_path='remote')
+
+
+def test_donkey_gym_type_makes_a_donkey_gym_env():
+    dgym = importlib.import_module('donkeycar.parts.dgym')
+    type_name = GYM_TYPE
+    assert factory.part_class(type_name) is dgym.DonkeyGymEnv
+
+
+@pytest.mark.parametrize('arguments, listening_at', [
+    ({}, (SIM_HOST, SIM_PORT)),    # the defaults of the simulator
+    ({'host': 'h', 'port': PORT}, ('h', PORT)),
+])
+def test_donkey_gym_looks_for_a_simulator_at_the_host(
+        monkeypatch, arguments, listening_at):
+    made, asked = [], []
+    dgym = fake_gym_class(monkeypatch, made)
+    monkeypatch.setattr(dgym, 'is_listening',
+                        lambda host, port: asked.append((host, port)))
+    dgym.DonkeyGymEnv.at_host(sim_path='remote', **arguments)
+    assert asked == [listening_at]
+    assert made == [dict(sim_path='remote', new_sim=True, **arguments)]
+
+
+@pytest.mark.parametrize('hide_cuda, hidden', [(True, [True]), (False, [])])
+def test_donkey_gym_hides_the_cuda_devices_only_if_asked(
+        monkeypatch, hide_cuda, hidden):
+    calls = []
+    dgym = fake_gym_class(monkeypatch, [])
+    monkeypatch.setattr(dgym, 'is_listening', lambda host, port: True)
+    monkeypatch.setattr('donkeycar.utils.hide_cuda_devices',
+                        lambda: calls.append(True))
+    dgym.DonkeyGymEnv.at_host(sim_path='remote', hide_cuda=hide_cuda)
+    assert calls == hidden
 
 
 @pytest.mark.parametrize('arguments', [{}, {'loop_hz': None}])
 def test_donkey_gym_without_a_loop_rate_skips_the_rate_check(
         monkeypatch, arguments):
     made = []
-    dgym = importlib.import_module('donkeycar.parts.dgym')
-    monkeypatch.setattr(dgym, 'DonkeyGymEnv',
-                        lambda **kwargs: made.append(kwargs))
-    monkeypatch.setattr(creators, 'is_listening', lambda host, port: True)
-    creators.donkey_gym(sim_path='remote', host='h', **arguments)
+    dgym = fake_gym_class(monkeypatch, made)
+    monkeypatch.setattr(dgym, 'is_listening', lambda host, port: True)
+    dgym.DonkeyGymEnv.at_host(sim_path='remote', host='h', **arguments)
     assert [(m['host'], m['new_sim']) for m in made] == [('h', False)]
 
 
@@ -378,11 +424,6 @@ def test_plan_functions_use_the_pilot_database(cfg):
     assert creators.pilot_uses_lap_pct(cfg, 'tflite_linear') is False
 
 
-def test_plotter_creator_names_its_inputs(capsys):
-    creators.plotter(names=['a', 'b']).run(1, 2)
-    assert capsys.readouterr().out == 'a = +1.000, b = +2.000\n'
-
-
 def test_digital_output_follows_the_sign_of_its_input(monkeypatch):
     from donkeycar.parts import actuator
     monkeypatch.setattr(actuator, 'output_pin_by_id', FakeOutput)
@@ -394,9 +435,10 @@ def test_digital_output_follows_the_sign_of_its_input(monkeypatch):
 
 def test_is_listening_tells_an_open_port_from_a_closed_one():
     import socket
+    dgym = importlib.import_module('donkeycar.parts.dgym')
     with socket.socket() as server:
         server.bind(('127.0.0.1', 0))
         server.listen(1)
         port = server.getsockname()[1]
-        assert creators.is_listening('127.0.0.1', port) is True
-    assert creators.is_listening('127.0.0.1', port) is False
+        assert dgym.is_listening('127.0.0.1', port) is True
+    assert dgym.is_listening('127.0.0.1', port) is False

@@ -160,7 +160,7 @@ to have and which car options it reads:
 
 | Include | What it adds |
 |---|---|
-| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` or the car value `simulator`, which hides the CUDA devices from the pilot with `DONKEY_GYM`; made by the creator `donkey_gym`, which starts a simulator only if none answers at `SIM_HOST` |
+| `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` or the car value `simulator`, which hides the CUDA devices from the pilot with `DONKEY_GYM`; made by `dgym.DonkeyGymEnv.at_host`, which starts a simulator only if none answers at `SIM_HOST` |
 | `odometry.yaml` | encoders and pose estimation, with `HAVE_ODOM` |
 | `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`) |
 | `imu.yaml` | the IMU, with `HAVE_IMU` |

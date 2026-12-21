@@ -6,84 +6,14 @@ Plan functions, registered with @plan_function, are called by car yaml
 expressions as `fn.<name>` while the plan is made, before any part exists.
 """
 import logging
-import os
-import socket
 from typing import Any
 
 from donkeycar.assembly.factory import creator, plan_function
-from donkeycar.parts.controls import (
-    AxisButton,
-    StopVehicleGesture,
-    UserSteering,
-    UserThrottle,
-    get_behavior_map,
-    get_control_scaling,
-    is_bound_to_axis,
-)
-from donkeycar.parts.controls import mapping as behaviors
-from donkeycar.parts.pipe import Pipe
-from donkeycar.parts.plot import Plotter
 
 logger = logging.getLogger(__name__)
 
-SIM_PORT = 9091
-SIM_LOOP_HZ = 20
 # whether a model type reads lap percentages; it depends on the type only
 _USES_LAP_PCT: dict[str | None, bool] = {}
-
-
-@creator('controller_steering', makes=UserSteering)
-def controller_steering(cfg: Any) -> UserSteering:
-    """
-    The steering a controller drives, scaled the way CONTROLLER_TYPE wants:
-    a gamepad by JOYSTICK_STEERING_SCALE, an RC receiver not at all.
-    """
-    scaling = get_control_scaling(cfg)
-    return UserSteering(scale=scaling.steering_scale,
-                        dead_zone=cfg.JOYSTICK_DEADZONE)
-
-
-@creator('controller_throttle', makes=UserThrottle)
-def controller_throttle(cfg: Any) -> UserThrottle:
-    """
-    The throttle a controller drives, scaled and turned the way
-    CONTROLLER_TYPE wants: a gamepad by JOYSTICK_MAX_THROTTLE and
-    JOYSTICK_THROTTLE_DIR, an RC receiver not at all.
-    """
-    scaling = get_control_scaling(cfg)
-    return UserThrottle(direction=scaling.throttle_direction,
-                        scale=scaling.throttle_scale,
-                        dead_zone=cfg.JOYSTICK_DEADZONE)
-
-
-@creator('behavior_press')
-def behavior_press(cfg: Any, behavior: str, direction: int = 1) -> Any:
-    """
-    A part that turns a behavior into a press for a run condition.  Bound
-    to an axis, like a dpad reported as an axis, it is an AxisButton, which
-    fires once when the axis is pushed in `direction` and not again on
-    release.  Bound to a button, or unbound, it passes the behavior on.
-
-    :param cfg:       the car configuration, for the behavior map
-    :param behavior:  the behavior memory key
-    :param direction: which way along an axis counts, 1 or -1
-    """
-    if is_bound_to_axis(get_behavior_map(cfg), behavior):
-        return AxisButton(direction=direction)
-    return Pipe()
-
-
-@creator('stop_vehicle_gesture', makes=StopVehicleGesture)
-def stop_vehicle_gesture(cfg: Any) -> StopVehicleGesture:
-    """
-    The stop vehicle gesture for the controller of the configuration: a
-    chord when the behavior map binds the stop to an axis, else the stop
-    button while the modifier is held.
-    """
-    behavior_map = get_behavior_map(cfg)
-    return StopVehicleGesture(
-        axes=is_bound_to_axis(behavior_map, behaviors.STOP_VEHICLE),
-        modifier=behaviors.STOP_VEHICLE_MODIFIER in behavior_map)
 
 
 @creator('pilot')
@@ -150,68 +80,7 @@ def pilot_uses_lap_pct(cfg: Any, model_type: str | None) -> bool:
     return _USES_LAP_PCT[model_type]
 
 
-@creator('plotter', makes=Plotter)
-def plotter(names: list[str]) -> Plotter:
-    """
-    A Plotter that prints its inputs under the given names.
-
-    :param names: one name per input
-    :return:      the plotter
-    """
-    return Plotter(*names)
-
-
-@creator('donkey_gym')
-def donkey_gym(loop_hz: int | None = None, hide_cuda: bool = False,
-               **arguments: Any) -> Any:
-    """
-    A DonkeyGymEnv that starts a new simulator only if none answers at the
-    host already.
-
-    :param loop_hz:   the rate of the vehicle loop, if the car needs the
-                      simulator rate of SIM_LOOP_HZ; None to not check it
-    :param hide_cuda: hide the CUDA devices first: the simulator uses CUDA,
-                      and a pilot that uses it as well runs out of
-                      resources; the cars list the simulator before their
-                      pilot, so it is made first
-    :param arguments: the arguments of DonkeyGymEnv except new_sim
-    :return:          the gym environment
-    """
-    from donkeycar.parts.dgym import DonkeyGymEnv
-    from donkeycar.utils import hide_cuda_devices
-    if loop_hz is not None and loop_hz != SIM_LOOP_HZ:
-        raise ValueError(f'Sim needs {SIM_LOOP_HZ}Hz, not {loop_hz}')
-    if hide_cuda:
-        hide_cuda_devices()
-    host = arguments.get('host', '127.0.0.1')
-    port = arguments.get('port', SIM_PORT)
-    return DonkeyGymEnv(new_sim=not is_listening(host, port), **arguments)
-
-
-def is_listening(host: str, port: int) -> bool:
-    """ True if a server accepts connections at the host and port. """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        return sock.connect_ex((host, port)) == 0
-
-
 @plan_function('donkeycar_log_level')
 def donkeycar_log_level() -> int:
     """ The level of the donkeycar logger, which --verbose sets to DEBUG. """
     return logging.getLogger('donkeycar').getEffectiveLevel()
-
-
-@creator('t265')
-def t265(cfg: Any) -> Any:
-    """
-    The Intel Realsense T265 pose camera, without image output, which the
-    python API does not deliver.  With wheel odometry (HAVE_ODOM) it reads
-    the odometry calibration file WHEEL_ODOM_CALIB, which must exist.
-    """
-    calibration = cfg.WHEEL_ODOM_CALIB if cfg.HAVE_ODOM else None
-    if calibration and not os.path.exists(calibration):
-        raise FileNotFoundError(
-            f'{calibration}: you must supply a json file when using odom '
-            f'with T265. There is a sample file in templates: cp '
-            f'donkeycar/donkeycar/templates/calibration_odometry.json .')
-    from donkeycar.parts.realsense2 import RS_T265
-    return RS_T265(image_output=False, calib_filename=calibration)

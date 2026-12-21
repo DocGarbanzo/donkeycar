@@ -20,7 +20,8 @@ parts:
     name: rc_wiper
     arguments: {gpio: cfg.DATA_WIPER_RC_GPIO, jitter: 0.05, no_action: 0}
     outputs: [user/wiper, user/wiper_on]
-  - type: plotter
+  - type: plot.Plotter.from_names
+    name: plotter
     arguments:
       names: [angle, steering_on, throttle, throttle_on, wiper, wiper_on]
     inputs: [user/angle, user/angle_on, user/throttle, user/throttle_on,

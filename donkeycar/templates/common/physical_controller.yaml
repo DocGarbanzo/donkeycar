@@ -19,12 +19,12 @@ parts:
         arguments: {mapper: part.mapper}
     threaded: true
   - include: behavior_mapper.yaml
-  - type: controller_steering
+  - type: controls.behaviors.UserSteering.from_config
     name: user_steering
     arguments: {cfg: = cfg}
     inputs: [/behavior/steering]
     outputs: [user/angle]
-  - type: controller_throttle
+  - type: controls.behaviors.UserThrottle.from_config
     name: user_throttle
     arguments: {cfg: = cfg}
     inputs: [/behavior/throttle]

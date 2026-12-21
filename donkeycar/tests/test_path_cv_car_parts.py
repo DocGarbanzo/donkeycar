@@ -1,9 +1,12 @@
 """
-Parts and creators that took over what path_follow.py and cv_control.py
-did with lambdas, closures and part objects passed to other parts, so
-path_follow.yaml and cv_control.yaml can wire them through memory.
+Parts, class methods and functions that took over what path_follow.py and
+cv_control.py did with lambdas, closures and part objects passed to other
+parts, so path_follow.yaml and cv_control.yaml can wire them through
+memory.
 """
+import importlib
 import logging
+import sys
 from types import SimpleNamespace
 from unittest import mock
 
@@ -239,11 +242,52 @@ def test_the_cv_controller_needs_the_pid_kept():
                       module=__name__, class_name='NoPidController')
 
 
-def test_the_t265_creator_needs_the_odometry_calibration(tmp_path):
+#: the type of the T265 part in car yaml files
+T265_TYPE = 'realsense2.RS_T265.from_config'
+
+
+@pytest.fixture
+def realsense2(monkeypatch):
+    """ The Realsense module, with its library pyrealsense2 as a mock; the
+    module is dropped again, so no later test sees the mock library. """
+    monkeypatch.setitem(sys.modules, 'pyrealsense2', mock.MagicMock())
+    monkeypatch.delitem(sys.modules, 'donkeycar.parts.realsense2',
+                        raising=False)
+    module = importlib.import_module('donkeycar.parts.realsense2')
+    yield module
+    sys.modules.pop('donkeycar.parts.realsense2', None)
+
+
+def test_the_t265_type_makes_an_rs_t265(realsense2):
+    assert factory.part_class(T265_TYPE) is realsense2.RS_T265
+
+
+def test_the_t265_from_config_needs_the_odometry_calibration(
+        tmp_path, realsense2):
     cfg = SimpleNamespace(HAVE_ODOM=True,
                           WHEEL_ODOM_CALIB=str(tmp_path / 'absent.json'))
     with pytest.raises(FileNotFoundError, match='absent.json'):
-        factory.make('t265', {'cfg': cfg})
+        factory.make(T265_TYPE, {'cfg': cfg})
+
+
+@pytest.mark.parametrize('have_odom, existing, expected', [
+    (False, False, None),    # no odometry: the file is not read
+    (True, True, 'file'),    # odometry and a file: its path
+])
+def test_the_t265_from_config_passes_the_calibration(
+        tmp_path, realsense2, have_odom, existing, expected):
+    calibration = tmp_path / 'calibration.json'
+    if existing:
+        calibration.write_text('{}')
+    cfg = SimpleNamespace(HAVE_ODOM=have_odom,
+                          WHEEL_ODOM_CALIB=str(calibration))
+    with mock.patch.object(realsense2.RS_T265, '__init__',
+                           return_value=None) as init:
+        made = factory.make(T265_TYPE, {'cfg': cfg})
+    assert isinstance(made, realsense2.RS_T265)
+    init.assert_called_once_with(
+        image_output=False,
+        calib_filename=str(calibration) if expected else None)
 
 
 def test_reloading_a_path_replaces_its_throttles(tmp_path):

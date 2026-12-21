@@ -5,7 +5,8 @@ description: >
   a released trigger reads -1.0, which is true.  Included by
   driving_behaviors.yaml.
 parts:
-  - type: stop_vehicle_gesture
+  - type: controls.behaviors.StopVehicleGesture.from_config
+    name: stop_vehicle_gesture
     arguments: {cfg: = cfg}
     inputs: [/behavior/stop_vehicle, /behavior/stop_vehicle_modifier]
     outputs: [/behavior/stop_vehicle/pressed]

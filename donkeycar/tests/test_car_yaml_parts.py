@@ -1,7 +1,7 @@
 """
-Parts and creators that took over what the Python templates did with
-lambdas, closures and part objects passed to other parts, so a car yaml
-file can wire them through memory.
+Parts, class methods and functions that took over what the Python
+templates did with lambdas, closures and part objects passed to other
+parts, so a car yaml file can wire them through memory.
 """
 import importlib
 import os
@@ -22,6 +22,7 @@ from donkeycar.parts.datastore import tub_base_path
 from donkeycar.parts.explode import DictValues
 from donkeycar.parts.launch import AiLaunch
 from donkeycar.parts.pipe import Pipe
+from donkeycar.parts.plot import Plotter
 from donkeycar.parts.drive_mode import AiRecordingCondition
 from donkeycar.parts.transform import (
     Constant, PrintClicked, PrintValues, Vectorizer)
@@ -160,25 +161,24 @@ def test_show_behavior_map_names_the_found_controller_first():
 
 @pytest.mark.parametrize('behavior_map, made', [
     (AXIS_MAP, AxisButton), (BUTTON_MAP, Pipe), ({}, Pipe)])
-def test_behavior_press_creator(behavior_map, made):
-    part = factory.make('behavior_press', {
+def test_behavior_press_follows_the_map(behavior_map, made):
+    part = factory.make('controls.behaviors.behavior_press', {
         'cfg': config(behavior_map),
         'behavior': behaviors.INCREASE_MAX_THROTTLE, 'direction': -1})
     assert type(part) is made
 
 
 def test_behavior_press_on_a_dpad_axis_fires_once_per_push():
-    part = factory.make('behavior_press', {
+    part = factory.make('controls.behaviors.behavior_press', {
         'cfg': config(AXIS_MAP),
         'behavior': behaviors.INCREASE_MAX_THROTTLE, 'direction': -1})
     assert [part.run(v) for v in (-1.0, -1.0, 0.0, -1.0)] \
         == [True, False, False, True]
 
 
-def test_stop_vehicle_gesture_creator_follows_the_map():
-    on_axes = factory.make('stop_vehicle_gesture', {'cfg': config(AXIS_MAP)})
-    on_buttons = factory.make('stop_vehicle_gesture',
-                              {'cfg': config(BUTTON_MAP)})
+def test_stop_vehicle_gesture_from_config_follows_the_map():
+    on_axes = StopVehicleGesture.from_config(config(AXIS_MAP))
+    on_buttons = StopVehicleGesture.from_config(config(BUTTON_MAP))
     assert on_axes.chord is not None and on_axes.modifier
     assert on_buttons.chord is None and not on_buttons.modifier
 
@@ -187,15 +187,55 @@ def test_stop_vehicle_gesture_creator_follows_the_map():
     ('xbox', 0.5, -0.5 * 0.5),   # a gamepad: scaled and turned round
     ('MM1', 0.5, 0.5),           # an RC receiver: as it reads
 ])
-def test_controller_steering_and_throttle_creators(
+def test_user_steering_and_throttle_from_config(
         controller_type, steering, throttle):
     cfg = config({}, controller_type)
-    user_steering = factory.make('controller_steering', {'cfg': cfg})
-    user_throttle = factory.make('controller_throttle', {'cfg': cfg})
+    user_steering = UserSteering.from_config(cfg)
+    user_throttle = UserThrottle.from_config(cfg)
     assert isinstance(user_steering, UserSteering)
     assert isinstance(user_throttle, UserThrottle)
     assert user_steering.run(0.5) == steering
     assert user_throttle.run(0.5) == throttle
+
+
+@pytest.mark.parametrize('type_name, expected', [
+    ('controls.behaviors.UserSteering.from_config', UserSteering),
+    ('controls.behaviors.UserThrottle.from_config', UserThrottle),
+    ('controls.behaviors.StopVehicleGesture.from_config',
+     StopVehicleGesture),
+    ('plot.Plotter.from_names', Plotter),
+    # a function: the class of its part depends on the map
+    ('controls.behaviors.behavior_press', None),
+])
+def test_part_class_of_the_class_methods_and_functions(type_name, expected):
+    assert factory.part_class(type_name) is expected
+
+
+@pytest.mark.parametrize('direction, pushes, fired', [
+    (None, (1.0, 1.0, 0.0, -1.0), [True, False, False, False]),
+    (1, (1.0, -1.0), [True, False]),
+    (-1, (1.0, -1.0), [False, True]),
+])
+def test_behavior_press_direction_defaults_to_positive(
+        direction, pushes, fired):
+    arguments = {'cfg': config(AXIS_MAP),
+                 'behavior': behaviors.INCREASE_MAX_THROTTLE}
+    if direction is not None:
+        arguments['direction'] = direction
+    part = factory.make('controls.behaviors.behavior_press', arguments)
+    assert [part.run(v) for v in pushes] == fired
+
+
+@pytest.mark.parametrize('names, output', [
+    (['a', 'b'], 'a = +1.000, b = +2.000\n'),
+    (['a'], 'a = +1.000\n'),
+])
+def test_plotter_from_names_makes_a_plotter_of_those_names(
+        capsys, names, output):
+    plotter = Plotter.from_names(names)
+    assert plotter.names == tuple(names)
+    plotter.run(1, 2)
+    assert capsys.readouterr().out == output
 
 
 def test_tub_telemetry_publishes_numbers_and_texts_of_the_record():

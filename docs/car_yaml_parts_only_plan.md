@@ -179,7 +179,7 @@ class method `check(cfg)` that the builder calls during `plan()`.
 - Verify: tests pass; the plans equal the baseline (step 1).
 - Gate: test-enforcer, code-architect. Runs in: main agent.
 
-### 4. [ ] Creators become documented class methods or functions in `donkeycar.parts`
+### 4. [x] Creators become documented class methods or functions in `donkeycar.parts`
 
 Goal: no registered creator names; every `type` is a dotted path.
 
@@ -188,7 +188,7 @@ Goal: no registered creator names; every `type` is a dotted path.
   `parts/line_follower.py` (or a cv module), `parts/realsense2.py`,
   `parts/pilot_loader.py` (pilot handled in step 5), all templates that
   use these names, tests.
-- [ ] Map, each with a docstring that says what it reads from `cfg`:
+- [x] Map, each with a docstring that says what it reads from `cfg`:
   - `controller_steering` -> `controls.behaviors.UserSteering.from_config`
   - `controller_throttle` -> `controls.behaviors.UserThrottle.from_config`
   - `stop_vehicle_gesture` -> `controls.behaviors.StopVehicleGesture.from_config`
@@ -202,9 +202,9 @@ Goal: no registered creator names; every `type` is a dotted path.
     `parts/cv_controller.py`) that makes `CV_CONTROLLER_CLASS` and keeps
     the requirement that the controller keeps its PID as `.pid`
   - `t265` -> `realsense2.RS_T265.from_config`
-- [ ] Update every template and include that names them
+- [x] Update every template and include that names them
   (`grep -rn "type: [a-z_]*$" donkeycar/templates`).
-- [ ] The loop analyzer must still find `MEMORY_WRITES`/`MEMORY_READS`:
+- [x] The loop analyzer must still find `MEMORY_WRITES`/`MEMORY_READS`:
   check `part_class` for every new type; a function that can return two
   classes gives `None`, which is right only if neither class declares
   memory prefixes (`AxisButton`, `Pipe` do not).
