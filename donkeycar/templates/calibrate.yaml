@@ -22,7 +22,7 @@ parts:
       ('PWM_STEERING_THROTTLE', 'I2C_SERVO')
     arguments:
       port: cfg.WEB_CONTROL_PORT
-      drive_train: "= {'steering': part.steering, 'throttle': part.throttle}"
+      drive_train: {steering: part.steering, throttle: part.throttle}
       drive_train_type: cfg.DRIVE_TRAIN_TYPE
   - <<: *web_controller
     enable: &mm1 not cfg.DONKEY_GYM and cfg.DRIVE_TRAIN_TYPE == 'MM1'
