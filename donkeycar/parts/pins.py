@@ -1501,7 +1501,7 @@ class InputPwmPinPico(InputPwmPin):
                                f"({self.pin_number}) that is already started.")
 
         self.pico.setup_input_pin(self.pin_number, mode='PWM_IN',
-                                  duty=self.duty)
+                                  duty_center=self.duty)
         self._state = self.duty
         logger.info(f"InputPwmPinPico 'PICO.BCM.{self.pin_number}' started "
                     f"with duty cycle {self.duty}.")
@@ -1550,7 +1550,8 @@ class PwmPinPico(PwmPin):
         if duty < 0 or duty > 1:
             raise ValueError("duty_cycle must be in range 0 to 1")
         self.pico.setup_output_pin(self.pin_number, mode='PWM',
-                                   duty=duty, frequency=self.frequency)
+                                   duty_cycle=duty,
+                                   frequency=self.frequency)
         self._state = duty
         logger.info(f"PwmPinPico 'PICO.BCM.{self.pin_number}' started with "
                     f"duty cycle {duty} and frequency {self.frequency}Hz.")
