@@ -40,6 +40,14 @@ def get_app_screen(name):
     return root.ids.sm.get_screen(name)
 
 
+def bind_current_screen_keyboard():
+    """ Give the keyboard back to the screen shown now. """
+    root = App.get_running_app().root
+    if root is None:
+        return
+    root.ids.sm.current_screen.bind_keyboard()
+
+
 def status(msg):
     root = App.get_running_app().root
     if root is None:
@@ -114,6 +122,8 @@ class FileChooserBase:
     def open_popup(self):
         self.popup = FileChooserPopup(load=self.load, root_path=self.root_path,
                                       title=self.title, filters=self.filters)
+        # the popup may take the keyboard: give it back to the screen
+        self.popup.bind(on_dismiss=lambda _: bind_current_screen_keyboard())
         self.popup.open()
 
     def load(self, selection):
@@ -371,11 +381,16 @@ class AppScreen(Screen):
         self._keyboard = None
 
     def bind_keyboard(self):
+        """ Get the keyboard; once only, so that every key arrives once. """
+        if self._keyboard:
+            return
         self._keyboard = Window.request_keyboard(
             self.keyboard_close, self, 'text')
         self._keyboard.bind(on_key_down=self.on_keyboard)
 
     def keyboard_close(self):
+        if not self._keyboard:
+            return
         self._keyboard.unbind(on_key_down=self.on_keyboard)
         self._keyboard = None
 
