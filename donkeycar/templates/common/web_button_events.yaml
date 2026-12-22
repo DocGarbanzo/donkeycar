@@ -1,0 +1,14 @@
+description: >
+  The events of the web buttons, when there is no physical controller;
+  the behavior map is printed once they are polled.  Included by
+  user_controller.yaml, which has the parts web_buttons and mapper.
+parts:
+  - type: controls.InputControllerEvents
+    name: web_button_events
+    arguments:
+      memory: = memory
+      controller: part.web_buttons
+      on_ready:
+        type: controls.ShowBehaviorMap
+        arguments: {mapper: part.mapper}
+    threaded: true

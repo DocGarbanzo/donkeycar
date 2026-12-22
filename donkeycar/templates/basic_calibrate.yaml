@@ -1,0 +1,13 @@
+description: >
+  Prints the three channels of the RC receiver of the basic car, steering,
+  throttle and the data wiper switch, as they are read, to centre the
+  transmitter's trims.  The calibrate command of the basic template.
+values:
+  controller_type: pigpio_rc    # the RC receiver of controller_events.yaml
+loop:
+  rate_hz: 10                   # slow enough to read the printed values
+parts:
+  - include: common/controller_events.yaml
+  - type: transform.PrintValues
+    arguments: {names: [steering, throttle, wiper]}
+    inputs: [/axis/steering, /axis/throttle, /axis/switch]

@@ -1,0 +1,12 @@
+description: >
+  Publishes the camera image as a JPEG over TCP, when PUB_CAMERA_IMAGES is
+  set.
+parts:
+  - type: image.ImgArrToJpg
+    enable: cfg.PUB_CAMERA_IMAGES
+    inputs: [cam/image_array]
+    outputs: [jpg/bin]
+  - type: network.TCPServeValue
+    enable: cfg.PUB_CAMERA_IMAGES
+    arguments: {name: camera}
+    inputs: [jpg/bin]

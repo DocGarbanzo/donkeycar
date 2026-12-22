@@ -1,0 +1,111 @@
+description: >
+  One camera of CAMERA_TYPE writing cam/image_array: PICAM, WEBCAM, CVCAM,
+  CSIC, V4L, IMAGE_LIST, LEOPARD, MOCK or MIGHTY, none of these in the
+  simulator (DONKEY_GYM), which writes the image itself; or a D435, which
+  also writes depth and IMU readings, or an OAKD, which also writes depth.
+  BGR2RGB converts the image of the cameras but D435 and OAKD.
+parts:
+  - type: realsense435i.RealSense435i
+    name: camera
+    enable: cfg.CAMERA_TYPE == 'D435'
+    arguments:
+      enable_rgb: cfg.REALSENSE_D435_RGB
+      enable_depth: cfg.REALSENSE_D435_DEPTH
+      enable_imu: cfg.REALSENSE_D435_IMU
+      device_id: cfg.REALSENSE_D435_ID
+    outputs: [cam/image_array, cam/depth_array, imu/accel, imu/gyro, imu/temp]
+    threaded: true
+  - type: oak_d.OakD
+    name: camera
+    enable: cfg.CAMERA_TYPE == 'OAKD'
+    arguments:
+      rgb_output_mode: cfg.OAKD_RGB_OUTPUT_MODE
+      rgb_isp_scale_num: cfg.OAKD_RGB_ISP_SCALE_NUM
+      rgb_isp_scale_den: cfg.OAKD_RGB_ISP_SCALE_DEN
+      rgb_sensor_crop_x: cfg.OAKD_RGB_SENSOR_CROP_X
+      rgb_sensor_crop_y: cfg.OAKD_RGB_SENSOR_CROP_Y
+      enable_rgb: cfg.OAKD_RGB
+      enable_depth: cfg.OAKD_DEPTH
+      device_id: cfg.OAKD_ID
+    outputs: [cam/image_array, cam/depth_array]
+    threaded: true
+  - type: camera.PiCamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'PICAM'
+    arguments:
+      image_w: cfg.IMAGE_W
+      image_h: cfg.IMAGE_H
+      image_d: cfg.IMAGE_DEPTH
+      vflip: cfg.CAMERA_VFLIP
+      hflip: cfg.CAMERA_HFLIP
+    outputs: &image [cam/image_array]
+    threaded: true
+  - type: camera.Webcam
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'WEBCAM'
+    arguments: &image_size
+      image_w: cfg.IMAGE_W
+      image_h: cfg.IMAGE_H
+      image_d: cfg.IMAGE_DEPTH
+    outputs: *image
+    threaded: true
+  - type: cv.CvCam
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'CVCAM'
+    arguments: *image_size
+    outputs: *image
+    threaded: true
+  - type: camera.CSICamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'CSIC'
+    arguments:
+      <<: *image_size
+      capture_width: cfg.IMAGE_W
+      capture_height: cfg.IMAGE_H
+      framerate: cfg.CAMERA_FRAMERATE
+      gstreamer_flip: cfg.CSIC_CAM_GSTREAMER_FLIP_PARM
+    outputs: *image
+    threaded: true
+  - type: camera.V4LCamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'V4L'
+    arguments: {<<: *image_size, framerate: cfg.CAMERA_FRAMERATE}
+    outputs: *image
+    threaded: true
+  - type: camera.ImageListCamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'IMAGE_LIST'
+    arguments: {path_mask: cfg.PATH_MASK}
+    outputs: *image
+    threaded: true
+  - type: leopard_imaging.LICamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'LEOPARD'
+    arguments:
+      width: cfg.IMAGE_W
+      height: cfg.IMAGE_H
+      fps: cfg.CAMERA_FRAMERATE
+    outputs: *image
+    threaded: true
+  - type: camera.MockCamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'MOCK'
+    arguments: *image_size
+    outputs: *image
+    threaded: true
+  - type: mighty.MightyCamera
+    name: camera
+    enable: not cfg.DONKEY_GYM and cfg.CAMERA_TYPE == 'MIGHTY'
+    arguments:
+      <<: *image_size
+      url: cfg.MIGHTY_URL
+      warmup_secs: cfg.MIGHTY_CAMERA_WARMUP_SECS
+      framerate: cfg.CAMERA_FRAMERATE
+      fps_check_secs: cfg.MIGHTY_CAMERA_FPS_CHECK_SECS
+      read_chunk_size: cfg.MIGHTY_READ_CHUNK_BYTES
+    outputs: *image
+    threaded: true
+  - type: cv.ImgBGR2RGB
+    enable: cfg.BGR2RGB and cfg.CAMERA_TYPE not in ('D435', 'OAKD')
+    inputs: *image
+    outputs: *image

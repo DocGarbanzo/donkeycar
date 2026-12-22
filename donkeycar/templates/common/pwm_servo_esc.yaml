@@ -1,0 +1,45 @@
+description: >
+  A steering servo on a PWM pin, with the PWM_STEERING_* and STEERING_*_PWM
+  keys of the settings dictionary named by DRIVE_TRAIN_TYPE
+  (PWM_STEERING_THROTTLE, SERVO_HBRIDGE_2PIN or SERVO_HBRIDGE_3PIN), and
+  for PWM_STEERING_THROTTLE an ESC on a PWM pin, as the parts steering and
+  throttle, which a calibration can name to set their pulses.  They read
+  the keys of the car values steering_key and throttle_key, default
+  steering and throttle.
+parts:
+  - type: actuator.PWMSteering
+    name: steering
+    arguments:
+      controller:
+        type: actuator.PulseController
+        arguments:
+          pwm_pin:
+            type: pins.pwm_pin_by_id
+            arguments:
+              pin_id: "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_PIN']"
+          pwm_scale:
+            "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_SCALE']"
+          pwm_inverted:
+            "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_INVERTED']"
+      left_pulse: "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['STEERING_LEFT_PWM']"
+      right_pulse: "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['STEERING_RIGHT_PWM']"
+    inputs: ["= getattr(val, 'steering_key', 'steering')"]
+    threaded: &threaded = getattr(val, 'servo_esc_threaded', True)
+  - type: actuator.PWMThrottle
+    name: throttle
+    arguments:
+      controller:
+        type: actuator.PulseController
+        arguments:
+          pwm_pin:
+            type: pins.pwm_pin_by_id
+            arguments:
+              pin_id: "= cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_PIN']"
+          pwm_scale: "= cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_SCALE']"
+          pwm_inverted: "= cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_INVERTED']"
+      max_pulse: "= cfg.PWM_STEERING_THROTTLE['THROTTLE_FORWARD_PWM']"
+      zero_pulse: "= cfg.PWM_STEERING_THROTTLE['THROTTLE_STOPPED_PWM']"
+      min_pulse: "= cfg.PWM_STEERING_THROTTLE['THROTTLE_REVERSE_PWM']"
+    enable: cfg.DRIVE_TRAIN_TYPE == 'PWM_STEERING_THROTTLE'
+    inputs: ["= getattr(val, 'throttle_key', 'throttle')"]
+    threaded: *threaded

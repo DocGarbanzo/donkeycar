@@ -1,4 +1,5 @@
 import argparse
+import ast
 import io
 import os
 import shutil
@@ -15,14 +16,23 @@ from donkeycar.management.joystick_creator import CreateJoystick
 from donkeycar.management.tub import TubManager
 from donkeycar.management.imupath import ImuPathCommand
 from donkeycar.management.segment import SegmentCommand
+from donkeycar.config import (CAR_CONFIG, CENTRAL_CONFIG, MYCONFIG,
+                              TEMPLATES_PATH)
+from donkeycar.config_migration import (migrate_car_config,
+                                         rename_migrated_settings)
 from donkeycar.utils import normalize_image, load_image, math
 
 PACKAGE_PATH = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-TEMPLATES_PATH = os.path.join(PACKAGE_PATH, 'templates')
-HELP_CONFIG = 'location of config file to use. default: ./config.py'
+HELP_CONFIG = f'{CAR_CONFIG} in the car folder, which only cars made ' \
+    f'before the central config have. default: ./{CAR_CONFIG}'
 logger = logging.getLogger(__name__)
 
 SCRIPT_PATH = os.path.join(PACKAGE_PATH, '..', 'scripts')
+CAR_FILE_SUFFIX = '.yaml'
+CAR_FILE = 'car' + CAR_FILE_SUFFIX
+# <template>_<command>.yaml holds another command of a car template
+COMMAND_SEPARATOR = '_'
+DEFAULT_TEMPLATE = 'donkey5'
 
 ONE_BYTE_SCALE = 1.0 / 255.0
 
@@ -35,23 +45,23 @@ def make_dir(path):
     return real_path
 
 
-def load_config(config_path, myconfig='myconfig.py'):
+def load_config(config_path, myconfig=MYCONFIG):
     """
-    load a config from the given path
+    Load the config of the car whose folder holds config_path.  The file
+    itself is only needed by cars that still have their own config.py;
+    other cars use the central config and their myconfig.py.
     """
     conf = os.path.expanduser(config_path)
-    if not os.path.exists(conf):
-        logger.error(f"No config file at location: {conf}. Add --config to "
-                     f"specify location or run from dir containing config.py.")
+    car_path = os.path.dirname(os.path.abspath(conf))
+    if not os.path.isdir(car_path):
+        logger.error(f"No car folder at {car_path}. Add --config to specify "
+                     f"a file in the car folder or run from the car folder.")
         return None
-
     try:
-        cfg = dk.load_config(conf, myconfig)
+        return dk.load_config(conf, myconfig, car_path=car_path)
     except Exception as e:
-        logger.error(f"Exception {e} while loading config from {conf}")
+        logger.error(f"Exception {e} while loading config of {car_path}")
         return None
-
-    return cfg
 
 
 class BaseCommand(object):
@@ -66,12 +76,11 @@ class CreateCar(BaseCommand):
         parser.add_argument('--path', default=None,
                             help='path where to create car folder')
         parser.add_argument('--template', default=None,
-                            help='name of car template to use')
+                            help='name of the car yaml template to use, '
+                                 f'one of {car_templates()}')
         parser.add_argument('--overwrite', action='store_true',
                             help='should replace existing files')
-
-        parsed_args = parser.parse_args(args)
-        return parsed_args
+        return parser.parse_args(args)
 
     def run(self, args):
         args = self.parse_args(args)
@@ -79,94 +88,217 @@ class CreateCar(BaseCommand):
                         template=args.template,
                         overwrite=args.overwrite)
 
-    def create_car(self, path, template='donkey5', overwrite=False):
+    def create_car(self, path, template=DEFAULT_TEMPLATE, overwrite=False):
         """
-        This script sets up the folder structure for donkey to work.
-        It must run without donkey installed so that people installing with
-        docker can build the folder structure for docker to mount to.
+        Set up a car folder: the data, models and logs folders, the car
+        yaml file car.yaml and the personal config myconfig.py.  The car
+        has no config.py; the central config of the package holds the
+        defaults.
         """
+        template = template or DEFAULT_TEMPLATE
+        check_template(template)
+        path = make_dir(path or '~/mycar')
+        print(f"Creating car folder: {path}")
+        for folder in ('models', 'data', 'logs'):
+            make_dir(os.path.join(path, folder))
+        copy_batch_train(path, overwrite)
+        copy_car_file(template, path, overwrite)
+        create_myconfig(path)
+        print("Donkey setup complete. Start the car in its folder with: "
+              f"donkey drive --template {CAR_FILE}")
 
-        # these are needed in case None is passed as path
-        path = path or '~/mycar'
-        template = template or 'donkey5'
 
-        print("Creating car folder: {}".format(path))
-        path = make_dir(path)
+def yaml_names():
+    """ The names of all yaml files in the templates folder. """
+    return sorted(os.path.splitext(f)[0] for f in os.listdir(TEMPLATES_PATH)
+                  if f.endswith(CAR_FILE_SUFFIX))
 
-        print("Creating data & model folders.")
-        folders = ['models', 'data', 'logs']
-        folder_paths = [os.path.join(path, f) for f in folders]
-        for fp in folder_paths:
-            make_dir(fp)
 
-        # add car application and config files if they don't exist
-        app_template_path = os.path.join(TEMPLATES_PATH, template+'.py')
-        config_template_path = os.path.join(TEMPLATES_PATH, 'cfg_' + template + '.py')
-        myconfig_template_path = os.path.join(TEMPLATES_PATH, 'myconfig.py')
-        batch_train_template_path = os.path.join(SCRIPT_PATH, 'batch_train.sh')
-        car_app_path = os.path.join(path, 'manage.py')
-        car_config_path = os.path.join(path, 'config.py')
-        mycar_config_path = os.path.join(path, 'myconfig.py')
-        batch_train_path = os.path.join(path, 'batch_train.sh')
+def car_templates():
+    """
+    The names of the car yaml templates that ship with donkeycar.  A file
+    <template>_<command>.yaml beside <template>.yaml holds another command
+    of that car, like its calibration, and is no template of its own.
+    """
+    names = yaml_names()
+    return [n for n in names if not split_command(n, names)]
 
-        if os.path.exists(car_app_path) and not overwrite:
-            print('Car app already exists. Delete it and rerun createcar to '
-                  'replace.')
-        else:
-            print(f"Copying car application template: {template}")
-            shutil.copyfile(app_template_path, car_app_path)
-            os.chmod(car_app_path, stat.S_IRWXU)
 
-        if os.path.exists(car_config_path) and not overwrite:
-            print('Car config already exists. Delete it and rerun createcar to '
-                  'replace.')
-        else:
-            print("Copying car config defaults. Adjust these before starting "
-                  "your car.")
-            shutil.copyfile(config_template_path, car_config_path)
+def split_command(name, names):
+    """ (template, command) if `name` is a command file of one of the
+    templates in `names`, else None. """
+    split = [(t, name[len(t + COMMAND_SEPARATOR):]) for t in names
+             if name.startswith(t + COMMAND_SEPARATOR)]
+    return split[0] if split else None
 
-        if not os.path.exists(mycar_config_path):
-            print("Copying my car config overrides")
-            shutil.copyfile(myconfig_template_path, mycar_config_path)
-            # now copy file contents from config to myconfig, with all lines
-            # commented out.
-            cfg = open(car_config_path, "rt")
-            mcfg = open(mycar_config_path, "at")
-            copy = False
-            for line in cfg:
-                if "import os" in line:
-                    copy = True
-                if copy:
-                    mcfg.write("# " + line)
-            cfg.close()
-            mcfg.close()
 
-        if os.path.exists(batch_train_path) and not overwrite:
-            print('batch_train.sh already exists. Delete it and rerun '
-                  'createcar to replace.')
-        else:
-            print("Copying batch_train.sh. Adjust before training.")
-            shutil.copyfile(batch_train_template_path, batch_train_path)
-            os.chmod(batch_train_path, stat.S_IRWXU)
+def command_files(template):
+    """ The command files of a template as {command: yaml name}. """
+    names = yaml_names()
+    splits = {n: split_command(n, names) for n in names}
+    return {split[1]: n for n, split in splits.items()
+            if split and split[0] == template}
 
-        print("Donkey setup complete.")
+
+def template_file(name, suffix):
+    """ The path of a file in the templates folder. """
+    return os.path.join(TEMPLATES_PATH, name + suffix)
+
+
+def check_template(template):
+    """ Raise if there is no car yaml template of this name. """
+    if template in car_templates():
+        return
+    raise ValueError(f'No car template {template}; the templates are '
+                     f'{car_templates()}')
+
+
+def copy_car_file(template, path, overwrite):
+    """
+    Copy the car yaml template to car.yaml in the car folder, and each of
+    its command files <template>_<command>.yaml to <command>.yaml.
+    """
+    check_template(template)
+    copies = {command + CAR_FILE_SUFFIX: name
+              for command, name in command_files(template).items()}
+    # the car file last, so a command file can never take its place
+    copies[CAR_FILE] = template
+    for target, name in copies.items():
+        copy_template_file(name, os.path.join(path, target), overwrite)
+
+
+def copy_template_file(name, target, overwrite):
+    """ Copy one yaml file of the templates folder unless it exists. """
+    if os.path.exists(target) and not overwrite:
+        print(f'{target} already exists. Delete it or use --overwrite to '
+              f'replace it.')
+        return
+    print(f"Copying car template {name} to {target}")
+    shutil.copyfile(template_file(name, CAR_FILE_SUFFIX), target)
+
+
+def create_myconfig(path, config=CENTRAL_CONFIG):
+    """
+    Create myconfig.py from its template, followed by the config with
+    every line commented out, so all settings are at hand.
+    """
+    target = os.path.join(path, MYCONFIG)
+    if os.path.exists(target):
+        return
+    print("Copying my car config overrides")
+    shutil.copyfile(template_file('myconfig', '.py'), target)
+    with open(target, 'a') as mcfg:
+        mcfg.writelines('# ' + line for line in config_body(config))
+
+
+def config_body(config):
+    """ The lines of a config file after its docstring. """
+    with open(config) as f:
+        source = f.read()
+    body = ast.parse(source).body
+    has_docstring = body and isinstance(body[0], ast.Expr) and \
+        isinstance(body[0].value, ast.Constant)
+    start = body[0].end_lineno if has_docstring else 0
+    return source.splitlines(keepends=True)[start:]
+
+
+def copy_batch_train(path, overwrite):
+    """ Copy the batch training script into the car folder. """
+    target = os.path.join(path, 'batch_train.sh')
+    if os.path.exists(target) and not overwrite:
+        print('batch_train.sh already exists. Delete it and rerun '
+              'createcar to replace.')
+        return
+    print("Copying batch_train.sh. Adjust before training.")
+    shutil.copyfile(os.path.join(SCRIPT_PATH, 'batch_train.sh'), target)
+    os.chmod(target, stat.S_IRWXU)
 
 
 class UpdateCar(BaseCommand):
-    '''
-    always run in the base ~/mycar dir to get latest
-    '''
+    """
+    Run in a car folder.  Moves the settings of an old car config.py into
+    myconfig.py and, with --template, replaces car.yaml by the template.
+    """
 
     def parse_args(self, args):
-        parser = argparse.ArgumentParser(prog='update', usage='%(prog)s [options]')
-        parser.add_argument('--template', default=None, help='name of car template to use')
-        parsed_args = parser.parse_args(args)
-        return parsed_args
+        parser = argparse.ArgumentParser(prog='update',
+                                         usage='%(prog)s [options]')
+        parser.add_argument('--template', default=None,
+                            help='car yaml template to copy to car.yaml, '
+                                 f'one of {car_templates()}')
+        parser.add_argument('--myconfig', default=MYCONFIG,
+                            help='personal config file of the car')
+        return parser.parse_args(args)
 
     def run(self, args):
         args = self.parse_args(args)
-        cc = CreateCar()
-        cc.create_car(path=".", overwrite=True, template=args.template)
+        car_path = os.getcwd()
+        moved_to = migrate_car_config(car_path, args.myconfig)
+        if moved_to:
+            print(f'Moved the settings of config.py that differ from the '
+                  f'central config to {moved_to}; config.py is removed.')
+        renamed_in = rename_migrated_settings(car_path, args.myconfig)
+        if renamed_in:
+            print(f'Set renamed settings under their new names in '
+                  f'{renamed_in}.')
+        if args.template:
+            copy_car_file(args.template, car_path, overwrite=True)
+        create_myconfig(car_path)
+
+
+class Drive(BaseCommand):
+    """
+    Run in a car folder: build the car of a car yaml file and drive it, or
+    analyze its loop.
+    """
+
+    def parse_args(self, args):
+        # no help here: --help goes on to the parser of the car options,
+        # which lists them together with these
+        parser = argparse.ArgumentParser(prog='drive', add_help=False,
+                                         allow_abbrev=False)
+        parser.add_argument('--template', default=CAR_FILE,
+                            help=f'car yaml file, default {CAR_FILE}')
+        parser.add_argument('--myconfig', default=MYCONFIG,
+                            help='personal config file of the car')
+        parser.add_argument('--analyze', nargs='?', const='', default=None,
+                            metavar='PDF',
+                            help='do not drive; print the car loop analysis '
+                                 'and write its graph to PDF, default '
+                                 '<car file>_loop.pdf')
+        return parser.parse_known_args(args)
+
+    def run(self, args):
+        from donkeycar.assembly.drive import default_pdf_path, drive
+        parsed, option_args = self.parse_args(args)
+        analyze_to = None
+        if parsed.analyze is not None:
+            analyze_to = parsed.analyze or default_pdf_path(parsed.template)
+        drive(parsed.template, option_args, myconfig=parsed.myconfig,
+              analyze_to=analyze_to)
+
+
+class ListParts(BaseCommand):
+    """
+    List the building blocks of car yaml files: the part classes in
+    donkeycar.parts with their arguments and docstring summary.
+    """
+
+    def parse_args(self, args):
+        parser = argparse.ArgumentParser(
+            prog='parts', usage='%(prog)s [module]',
+            description='List the part classes of donkeycar.parts and the '
+                        'class methods that make parts, by their car yaml '
+                        'type.')
+        parser.add_argument('module', nargs='?', default='',
+                            help='only this module of donkeycar.parts and '
+                                 'the modules in it, like camera or '
+                                 'controls')
+        return parser.parse_args(args)
+
+    def run(self, args):
+        from donkeycar.assembly.part_list import parts_text
+        print(parts_text(self.parse_args(args).module))
 
 
 class FindCar(BaseCommand):
@@ -692,6 +824,8 @@ def execute_from_command_line():
     """
     commands = {
         'createcar': CreateCar,
+        'drive': Drive,
+        'parts': ListParts,
         'findcar': FindCar,
         'calibrate': CalibrateCar,
         'tubclean': TubManager,

@@ -95,7 +95,13 @@ class RGB_LED:
             self.toggle(not self.on)
             self.blink_changed = time.time()
 
-    def run(self, blink_rate):
+    def run(self, blink_rate, rgb=None):
+        """
+        :param blink_rate: 0 for off, -1 for on, else the blink period
+        :param rgb:        (r, g, b) to show, or None to keep the color
+        """
+        if rgb is not None:
+            self.set_rgb(*rgb)
         if blink_rate == 0:
             self.toggle(False)
         elif blink_rate > 0:
@@ -224,7 +230,9 @@ class ColorRGB:
     RED = (1, 0, 0)
     GREEN = (0, 1, 0)
     BLUE = (0, 0, 1)
-    YELLOW = (1, 1, 0)
+    # less green than red: the green of the car's RGB LED outshines its red, so
+    # equal parts look green rather than yellow
+    YELLOW = (1, 0.4, 0)
     ORANGE = (1, 0.1, 0.)
     PURPLE = (0.75, 0, 1)
     WHITE = (1, 1, 1)

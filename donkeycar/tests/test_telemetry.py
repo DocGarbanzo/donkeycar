@@ -3,10 +3,15 @@
 import time
 from unittest import mock
 from unittest.mock import patch, MagicMock
-import donkeycar.templates.cfg_complete as cfg
+from donkeycar.config import CENTRAL_CONFIG
+from donkeycar.config_migration import load_file
+import os
 from donkeycar.parts.telemetry import MqttTelemetry
 import pytest
 from random import randint
+
+# the shipped defaults, from the central config
+cfg = load_file(CENTRAL_CONFIG, os.getcwd())
 
 
 @patch('donkeycar.parts.telemetry.MQTTClient')

@@ -1,0 +1,13 @@
+description: >
+  The SSD1306 128x32 OLED display, with USE_SSD1306_128_32, showing the
+  recording state, the record count and the drive mode.
+parts:
+  - type: oled.OLEDPart
+    enable: cfg.USE_SSD1306_128_32
+    arguments:
+      rotation: cfg.SSD1306_128_32_I2C_ROTATION
+      resolution: cfg.SSD1306_RESOLUTION
+      auto_record_on_throttle:
+        = cfg.USE_JOYSTICK_AS_DEFAULT and cfg.AUTO_RECORD_ON_THROTTLE
+    inputs: [recording, tub/num_records, user/mode]
+    threaded: true

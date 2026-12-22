@@ -53,6 +53,7 @@ pi = [
     "ai-edge-litert>=2.1.4",
     "opencv-contrib-python",
     "matplotlib",
+    "networkx",
     "kivy",
     "kivy-garden.matplotlib",
     "pandas",
@@ -67,6 +68,7 @@ nano = [
     "Jetson.GPIO",
     "numpy==1.23.*",
     "matplotlib==3.7.*",
+    "networkx",
     "kivy",
     "kivy-garden.matplotlib",
     "plotly",
@@ -77,6 +79,7 @@ pc = [
     "tf-keras==2.19.*",
     "ai-edge-litert>=2.1.4",
     "matplotlib",
+    "networkx",
     "kivy",
     "kivy-garden.matplotlib",
     "pandas",
@@ -90,6 +93,7 @@ macos = [
     "tensorflow-metal==1.2.0",
     "ai-edge-litert>=2.1.4",
     "matplotlib",
+    "networkx",
     "kivy",
     "kivy-garden.matplotlib",
     "pandas",
@@ -178,7 +182,7 @@ namespaces = true
 
 [tool.setuptools.package-data]
 "*" = ["*.html", "*.ini", "*.txt", "*.kv"]
-"donkeycar.templates" = ["*"]
+"donkeycar.templates" = ["*", "common/*"]
 "donkeycar.parts.web_controller.templates" = ["*"]
 "donkeycar.management.tub_web" = ["*.html", "static/**/*"]
 "scripts" = ["*"]

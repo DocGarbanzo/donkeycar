@@ -1,0 +1,13 @@
+description: >
+  Test of the status LED of the donkey5 car: a test signal switches the
+  mode every 10 s and signals a lap every 6 s and a wipe every 7 s, for
+  4000 loops at 40 Hz.
+loop:
+  rate_hz: 40
+  max_loop_count: 4000
+parts:
+  - type: transform.OnOff
+    outputs: [mode, lap, wipe]
+  - type: led_status.LEDStatusPi
+    inputs: [mode, lap, wipe]
+    threaded: true

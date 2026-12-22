@@ -283,7 +283,7 @@ class Tub(object):
             with open(path, 'r') as fp:
                 json_data = json.load(fp)
         except UnicodeDecodeError:
-            raise Exception('bad record: %d. You may want to run `python manage.py check --fix`' % ix)
+            raise Exception('bad record: %d' % ix)
         except FileNotFoundError:
             raise
         except:
@@ -382,6 +382,18 @@ class TubReader(Tub):
         record_dict = self.get_record()
         record = [record_dict[key] for key in args]
         return record
+
+
+def tub_base_path(data_path, new_tub=True):
+    """
+    The folder a drive records into: a new numbered tub folder in data_path
+    if new_tub, else data_path itself.
+    """
+    path = os.path.expanduser(data_path)
+    if not new_tub:
+        return path
+    os.makedirs(path, exist_ok=True)
+    return TubHandler(path=path).create_tub_path()
 
 
 class TubHandler:

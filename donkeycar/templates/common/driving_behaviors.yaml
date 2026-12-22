@@ -1,0 +1,113 @@
+description: >
+  The parts a controller drives, each bound to a behavior of the behavior
+  map: steering and throttle, the pilot mode, recording (unless
+  AUTO_RECORD_ON_THROTTLE), the throttle limit, constant throttle, the
+  chaos monkey, the emergency stop, ending the drive loop and stopping the
+  car when the controller is lost.  Include it straight after
+  user_controller.yaml and before anything that reads user/steering or
+  user/throttle, so what these write is in memory before it is read.  The
+  emergency stop reads throttle, which the drive mode of the including car
+  writes.  Writes user/steering, user/throttle, user/mode, recording,
+  user/throttle_scale, user/constant_throttle, user/estop and user/stop.
+parts:
+  # steering and throttle hold the last position between events; until
+  # the controller reports anything they write nothing and the web page
+  # drives
+  - type: controls.behaviors.UserSteering.from_config
+    name: user_steering
+    arguments: {cfg: = cfg}
+    inputs: [/behavior/steering]
+    outputs: [user/steering]
+  - type: controls.behaviors.UserThrottle.from_config
+    name: user_throttle
+    arguments: {cfg: = cfg}
+    inputs: [/behavior/throttle, user/throttle_scale, user/estop,
+             user/constant_throttle, /event/controller/lost]
+    outputs: [user/throttle]
+  - type: controls.TogglePilotMode
+    inputs: [user/mode]
+    outputs: [user/mode]
+    run_condition: /behavior/toggle_pilot_mode
+  - type: controls.ToggleRecording
+    enable: not cfg.AUTO_RECORD_ON_THROTTLE
+    inputs: [recording]
+    outputs: [recording]
+    run_condition: /behavior/toggle_recording
+  # the throttle limit; a dpad reported as an axis needs an edge detector,
+  # as the behavior would otherwise fire on release too
+  - type: controls.behaviors.behavior_press
+    name: increase_max_throttle_press
+    arguments:
+      cfg: = cfg
+      behavior: /behavior/increase_max_throttle
+      direction: 1
+    inputs: [/behavior/increase_max_throttle]
+    outputs: [/behavior/increase_max_throttle/pressed]
+  - type: controls.AdjustMaxThrottle
+    name: increase_max_throttle
+    arguments:
+      step: cfg.THROTTLE_STEP
+      default_scale: cfg.JOYSTICK_MAX_THROTTLE
+    inputs: [user/throttle_scale]
+    outputs: [user/throttle_scale]
+    run_condition: /behavior/increase_max_throttle/pressed
+  - type: controls.behaviors.behavior_press
+    name: decrease_max_throttle_press
+    arguments:
+      cfg: = cfg
+      behavior: /behavior/decrease_max_throttle
+      direction: -1
+    inputs: [/behavior/decrease_max_throttle]
+    outputs: [/behavior/decrease_max_throttle/pressed]
+  - type: controls.AdjustMaxThrottle
+    name: decrease_max_throttle
+    arguments:
+      step: = -cfg.THROTTLE_STEP
+      default_scale: cfg.JOYSTICK_MAX_THROTTLE
+    inputs: [user/throttle_scale]
+    outputs: [user/throttle_scale]
+    run_condition: /behavior/decrease_max_throttle/pressed
+  - type: controls.ToggleConstantThrottle
+    inputs: [user/constant_throttle]
+    outputs: [user/constant_throttle]
+    run_condition: /behavior/toggle_constant_throttle
+  - type: controls.ConstantThrottle
+    arguments: {default_scale: cfg.JOYSTICK_MAX_THROTTLE}
+    inputs: [user/constant_throttle, user/throttle_scale, user/throttle]
+    outputs: [user/throttle]
+  # knock the car off its line, to see whether the pilot recovers
+  - type: controls.ChaosMonkey
+    name: chaos_monkey_left
+    arguments: {steering: = -cfg.CHAOS_MONKEY_STEERING}
+    inputs: [/behavior/chaos_monkey_left, user/steering]
+    outputs: [user/steering]
+  - type: controls.ChaosMonkey
+    name: chaos_monkey_right
+    arguments: {steering: cfg.CHAOS_MONKEY_STEERING}
+    inputs: [/behavior/chaos_monkey_right, user/steering]
+    outputs: [user/steering]
+  # stopping spans many passes, so the behavior is an input, not a run
+  # condition; it brakes as hard as the drivetrain was driven, from throttle
+  - type: controls.EmergencyStop
+    arguments: {coast_time: cfg.ESTOP_COAST_TIME}
+    inputs: [/behavior/emergency_stop, user/throttle, user/mode, recording,
+             throttle]
+    outputs: [user/throttle, user/mode, recording, user/estop]
+  # the stop ends constant throttle, or the car drives off again after it
+  - type: transform.Constant
+    name: end_constant_throttle
+    arguments: {value: false}
+    outputs: [user/constant_throttle]
+    run_condition: user/estop
+  - include: stop_vehicle.yaml
+  # a lost controller stops the car: last in this group so its neutral
+  # command overrides everything above
+  - type: transform.Constant
+    name: controller_lost
+    arguments: {value: [0.0, 0.0, user]}
+    outputs: [user/throttle, user/steering, user/mode]
+    run_condition: /event/controller/lost
+  - type: controls.StopVehicle
+    name: stop_on_controller_lost
+    outputs: [user/stop]
+    run_condition: /event/controller/lost

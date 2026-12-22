@@ -179,6 +179,16 @@ class RoboHATController(AbstractInputController):
         self._pending: deque[ControlChange] = deque()
         self._initialized = False
 
+    @classmethod
+    def from_config(cls, cfg: Any) -> 'RoboHATController':
+        """
+        The MM1 on the serial port MM1_SERIAL_PORT, with MM1_STEERING_MID
+        and MM1_SHOW_STEERING_VALUE.
+        """
+        return cls(port=RealSerialPort(port=cfg.MM1_SERIAL_PORT),
+                   steering_mid=cfg.MM1_STEERING_MID,
+                   show_steering=cfg.MM1_SHOW_STEERING_VALUE)
+
     @property
     def axis_map(self) -> tuple[str, ...]:
         return self.CHANNEL_NAMES

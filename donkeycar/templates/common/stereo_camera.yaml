@@ -1,0 +1,49 @@
+description: >
+  Two cameras, CAMERA_TYPE WEBCAM or CVCAM, combined by StereoPair into
+  cam/image_array.  With BGR2RGB the two images are converted after the
+  pair is made, so the pair is made of the unconverted images of this
+  loop.
+parts:
+  - type: camera.Webcam
+    name: camera_a
+    enable: cfg.CAMERA_TYPE == 'WEBCAM'
+    arguments: &webcam_a
+      image_w: cfg.IMAGE_W
+      image_h: cfg.IMAGE_H
+      image_d: cfg.IMAGE_DEPTH
+      camera_index: 0
+    outputs: [cam/image_array_a]
+    threaded: true
+  - type: camera.Webcam
+    name: camera_b
+    enable: cfg.CAMERA_TYPE == 'WEBCAM'
+    arguments: {<<: *webcam_a, camera_index: 1}
+    outputs: [cam/image_array_b]
+    threaded: true
+  - type: cv.CvCam
+    name: camera_a
+    enable: cfg.CAMERA_TYPE == 'CVCAM'
+    arguments: &cvcam_a
+      image_w: cfg.IMAGE_W
+      image_h: cfg.IMAGE_H
+      image_d: cfg.IMAGE_DEPTH
+      iCam: 0
+    outputs: [cam/image_array_a]
+    threaded: true
+  - type: cv.CvCam
+    name: camera_b
+    enable: cfg.CAMERA_TYPE == 'CVCAM'
+    arguments: {<<: *cvcam_a, iCam: 1}
+    outputs: [cam/image_array_b]
+    threaded: true
+  - type: image.StereoPair
+    inputs: [cam/image_array_a, cam/image_array_b]
+    outputs: [cam/image_array]
+  - type: cv.ImgBGR2RGB
+    enable: cfg.BGR2RGB
+    inputs: [cam/image_array_a]
+    outputs: [cam/image_array_a]
+  - type: cv.ImgBGR2RGB
+    enable: cfg.BGR2RGB
+    inputs: [cam/image_array_b]
+    outputs: [cam/image_array_b]

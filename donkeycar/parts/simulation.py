@@ -71,3 +71,15 @@ class SquareBoxCamera:
         frame[y - radius: y + radius,
               x - radius: x + radius, :] = color
         return frame
+
+class SquarePosition:
+    """
+    Turns a steering or throttle value in [-1, 1] into the pixel coordinate
+    of the square of SquareBoxCamera: -1 gives 0, 0 gives 100, 1 gives 200.
+    """
+    def __init__(self, scale=100, offset=100):
+        self.scale = scale
+        self.offset = offset
+
+    def run(self, value):
+        return int(value * self.scale + self.offset)

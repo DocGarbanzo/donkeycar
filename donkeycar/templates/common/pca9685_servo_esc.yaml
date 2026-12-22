@@ -1,0 +1,36 @@
+description: >
+  A steering servo and an ESC on a PCA9685 board, on STEERING_CHANNEL and
+  THROTTLE_CHANNEL at PCA9685_I2C_ADDR and PCA9685_I2C_BUSNUM, as the parts
+  steering and throttle, which a calibration can name to set their
+  pulses.  They read the keys of the car
+  values steering_key and throttle_key, default steering and throttle,
+  and run in their own threads unless the car value servo_esc_threaded
+  is false.
+parts:
+  - type: actuator.PWMSteering
+    name: steering
+    arguments:
+      controller:
+        type: actuator.PCA9685
+        arguments:
+          channel: cfg.STEERING_CHANNEL
+          address: cfg.PCA9685_I2C_ADDR
+          busnum: cfg.PCA9685_I2C_BUSNUM
+      left_pulse: cfg.STEERING_LEFT_PWM
+      right_pulse: cfg.STEERING_RIGHT_PWM
+    inputs: ["= getattr(val, 'steering_key', 'steering')"]
+    threaded: &threaded = getattr(val, 'servo_esc_threaded', True)
+  - type: actuator.PWMThrottle
+    name: throttle
+    arguments:
+      controller:
+        type: actuator.PCA9685
+        arguments:
+          channel: cfg.THROTTLE_CHANNEL
+          address: cfg.PCA9685_I2C_ADDR
+          busnum: cfg.PCA9685_I2C_BUSNUM
+      max_pulse: cfg.THROTTLE_FORWARD_PWM
+      zero_pulse: cfg.THROTTLE_STOPPED_PWM
+      min_pulse: cfg.THROTTLE_REVERSE_PWM
+    inputs: ["= getattr(val, 'throttle_key', 'throttle')"]
+    threaded: *threaded

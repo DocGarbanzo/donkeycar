@@ -1,0 +1,21 @@
+description: >
+  The events of the web buttons and of the physical controller of
+  CONTROLLER_TYPE (controls.make_input_controller); the behavior map is
+  printed with both once the physical controller is found.  Included by
+  user_controller.yaml, which has the parts web_buttons and mapper.
+parts:
+  - type: controls.InputControllerEvents
+    name: web_button_events
+    arguments: {memory: = memory, controller: part.web_buttons}
+    threaded: true
+  - type: controls.InputControllerEvents
+    name: controller_events
+    arguments:
+      memory: = memory
+      controller:
+        type: controls.make_input_controller
+        arguments: {cfg: = cfg}
+      on_ready:
+        type: controls.ShowBehaviorMap
+        arguments: {mapper: part.mapper, others: [part.web_buttons]}
+    threaded: true

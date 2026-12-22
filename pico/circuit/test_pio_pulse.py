@@ -82,7 +82,8 @@ def test_configuration():
     print("Testing Pin Configuration")
     print("=" * 40)
     
-    from donkeycar.parts.pico import instance as pico
+    from donkeycar.parts.pico import get_pico
+    pico = get_pico()
     
     if pico is None:
         pytest.skip("Pico hardware not available")

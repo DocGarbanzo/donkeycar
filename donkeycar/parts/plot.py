@@ -5,7 +5,7 @@ This module provides a generic Plotter part that prints values
 from the vehicle memory to stdout for quick calibration and debugging.
 """
 
-from typing import Tuple
+from typing import List, Tuple
 
 
 class Plotter:
@@ -21,6 +21,17 @@ class Plotter:
     def __init__(self, *names: str):
         self.names: Tuple[str, ...] = tuple(names)
         self._fmt: str = "+4.3f"
+
+    @classmethod
+    def from_names(cls, names: List[str]) -> 'Plotter':
+        """
+        A Plotter that prints its inputs under the given names, for a car
+        yaml file, whose arguments are keywords.
+
+        :param names: one name per input
+        :return:      the plotter
+        """
+        return cls(*names)
 
     def addFormat(self, fmt: str):
         self._fmt = fmt

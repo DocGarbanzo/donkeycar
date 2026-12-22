@@ -1,0 +1,248 @@
+description: >
+  The donkey3 car: a Raspberry Pi with a PCA9685 pwm board, driven by an RC
+  remote through the RC receiver, with an MPU6050 IMU, an odometer, a lap
+  timer and a status LED.  With a pilot (--model) the pilot steers, the car
+  drives by speed and the RC channel 3 switches the throttle between user
+  and pilot; without one channel 3 wipes the last records.  `--pid` drives
+  by speed instead of throttle.
+options:
+  pid: false            # drive by speed through a PID controller
+  no_cam: false         # no camera, and so no recording
+  model: null           # the model file of the pilot
+  web: false            # stream the camera to a web page
+  fpv: false            # stream the camera to PC_HOSTNAME
+  no_tub: false         # do not record
+  type: null            # the model type if the pilot database has none
+  old: false            # record without user/wiper_on, like old tubs
+values:
+  # recording while a pilot drives runs the loop slower
+  loop_hz: >-
+    = int(cfg.FREQ_REDUCTION_WITH_AI * cfg.DRIVE_LOOP_HZ)
+    if opt.model and cfg.RECORD_DURING_AI else cfg.DRIVE_LOOP_HZ
+  # a pilot always drives by speed
+  use_pid: = bool(opt.pid or opt.model)
+  # the keys the servo and the ESC read
+  steering_key: "= 'pilot/angle' if opt.model else 'user/angle'"
+  throttle_key: "= 'pid/throttle' if val.use_pid else 'throttle'"
+  # the camera is on and recording is not switched off
+  can_record: = not (opt.no_cam or opt.no_tub)
+  # the tub records, a pilot drive only with RECORD_DURING_AI
+  record: = val.can_record and (not opt.model or cfg.RECORD_DURING_AI)
+  # wipe the last two seconds when the user takes over from a recording pilot
+  pilot_wipe: = val.can_record and opt.model and cfg.RECORD_DURING_AI
+loop:
+  rate_hz: val.loop_hz
+  max_loop_count: cfg.MAX_LOOPS
+parts:
+  - type: camera.PiCamera
+    enable: not opt.no_cam
+    arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H,
+                image_d: cfg.IMAGE_DEPTH}
+    outputs: [cam/image_array]
+    threaded: true
+  - type: sensor.Odometer
+    arguments: {gpio: cfg.ODOMETER_GPIO, tick_per_meter: cfg.TICK_PER_M,
+                weight: 0.025}
+    outputs: [car/speed, car/inst_speed, car/distance]
+  # the lap timer on LAP_TIMER_GPIO; the tub writer stores its lap times
+  # counts laps and the distance in the lap from car/distance
+  - type: sensor.LapTimer
+    name: lap_timer
+    arguments: {gpio: cfg.LAP_TIMER_GPIO}
+    inputs: [car/distance]
+    outputs: [car/lap, car/m_in_lap, car/lap_updated]
+  - type: imu.Mpu6050Ada
+    outputs: [car/accel, car/gyro]
+    threaded: true
+  - type: web_controller.web.WebFpv
+    enable: opt.web
+    inputs: [cam/image_array]
+    threaded: true
+  - type: camera.FrameStreamer
+    enable: opt.fpv
+    arguments: {host: cfg.PC_HOSTNAME, port: cfg.FPV_PORT}
+    inputs: [cam/image_array]
+    threaded: true
+  # the three channels of the RC receiver: steering (inverted), throttle
+  # and the wiper channel, each with its value and whether it is on
+  - type: actuator.RCReceiver
+    name: rc_steering
+    arguments: {gpio: cfg.STEERING_RC_GPIO, invert: true}
+    outputs: [user/angle, user/angle_on]
+  - type: actuator.RCReceiver
+    name: rc_throttle
+    arguments: {gpio: cfg.THROTTLE_RC_GPIO}
+    outputs: [user/throttle, user/throttle_on]
+  - type: actuator.RCReceiver
+    name: rc_wiper
+    arguments: {gpio: cfg.DATA_WIPER_RC_GPIO, jitter: 0.05, no_action: 0}
+    outputs: [user/wiper, user/wiper_on]
+  # with --model, the pilot and the parts that feed it: the IMU input for
+  # a model whose file name contains 'imu', otherwise the lap percentages
+  # of the web controller sliders, and the reloading of the model when its
+  # file changes; the pilot passes on only the inputs its model reads
+  - type: transform.ImuCombinerNormaliser
+    enable: &imu "opt.model and 'imu' in opt.model"
+    arguments: {cfg: = cfg}
+    inputs: [car/accel, car/gyro]
+    outputs: [car/imu]
+  - type: web_controller.web.LocalWebController
+    enable: &lap_pct "opt.model and 'imu' not in opt.model"
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
+              ctr/recording, ctr/buttons, ctr/sliders]
+    threaded: true
+  - type: transform.SliderSorter
+    enable: *lap_pct
+    arguments: {lap_pct: cfg.LAP_PCT}
+    inputs: [ctr/sliders]
+    outputs: [lap_pct]
+  # with --model, the pilot of the model file: its type and training
+  # settings from the pilot database, else of type --type
+  - type: pilot_loader.Pilot
+    name: pilot
+    arguments:
+      cfg: = cfg
+      model_path: opt.model
+      model_type: opt.type
+      inputs: &pilot_inputs
+        [cam/image_array, {enable: *imu, items: [car/imu]},
+         {enable: *lap_pct, items: [lap_pct]}]
+    enable: opt.model
+    inputs: *pilot_inputs
+    outputs: [pilot/angle, pilot/throttle]
+  - type: file_watcher.FileWatcher
+    enable: opt.model
+    arguments: {filename: opt.model}
+    outputs: [model/update]
+  - type: keras_2.ModelLoader
+    enable: opt.model
+    arguments: {keras_pilot: part.pilot.model, model_path: opt.model}
+    inputs: [model/update]
+    outputs: [model/loaded]
+    threaded: true
+  # with a pilot, RC channel 3 switches the mode between pilot steering
+  # with user throttle (0) and pilot driving (1)
+  - type: actuator.ModeSwitch
+    enable: opt.model
+    arguments: {num_modes: 2, min_loops: 2}
+    inputs: [user/wiper_on]
+    outputs: [user/mode]
+  # who gives the throttle, which the speed control or the estop read: with
+  # a pilot the ControlSwitch chooses by user/mode between user and pilot
+  # throttle and scales the pilot steering; without one the user throttle
+  - type: transform.ControlSwitch
+    enable: opt.model
+    arguments: {cfg: = cfg}
+    inputs: [user/mode, user/throttle, pilot/throttle, pilot/angle]
+    outputs: [pilot/angle, throttle]
+  - type: pipe.Pipe
+    enable: not opt.model
+    inputs: [user/throttle]
+    outputs: [throttle]
+  # with --pid or a pilot, speed control: the throttle is rescaled to a
+  # speed and a PID controller turns it into the throttle that reaches that
+  # speed, measured by the odometer
+  - type: transform.SpeedRescaler
+    enable: val.use_pid
+    arguments: {cfg: = cfg}
+    inputs: [throttle]
+    outputs: [speed]
+  - type: transform.SimplePidController
+    enable: val.use_pid
+    arguments: {p: cfg.SPEED_PID_P, i: cfg.SPEED_PID_I,
+                d: cfg.SPEED_PID_D}
+    inputs: [speed, car/inst_speed, user/estop]
+    outputs: [pid/throttle]
+  # the estop overwrites the throttle that drives the ESC
+  - type: actuator.EStop
+    arguments: {car_freq: val.loop_hz}
+    inputs: [val.throttle_key, user/mode]
+    outputs: [val.throttle_key, user/estop]
+  # the steering servo and the ESC on the PCA9685 board, on
+  # STEERING_CHANNEL and THROTTLE_CHANNEL at PCA9685_I2C_ADDR and
+  # PCA9685_I2C_BUSNUM
+  - type: actuator.PWMSteering
+    name: steering
+    arguments:
+      controller:
+        type: actuator.PCA9685
+        arguments:
+          channel: cfg.STEERING_CHANNEL
+          address: cfg.PCA9685_I2C_ADDR
+          busnum: cfg.PCA9685_I2C_BUSNUM
+      left_pulse: cfg.STEERING_LEFT_PWM
+      right_pulse: cfg.STEERING_RIGHT_PWM
+    inputs: [val.steering_key]
+    threaded: true
+  - type: actuator.PWMThrottle
+    name: throttle
+    arguments:
+      controller:
+        type: actuator.PCA9685
+        arguments:
+          channel: cfg.THROTTLE_CHANNEL
+          address: cfg.PCA9685_I2C_ADDR
+          busnum: cfg.PCA9685_I2C_BUSNUM
+      max_pulse: cfg.THROTTLE_FORWARD_PWM
+      zero_pulse: cfg.THROTTLE_STOPPED_PWM
+      min_pulse: cfg.THROTTLE_REVERSE_PWM
+    inputs: [val.throttle_key]
+    threaded: true
+  # without a pilot record while the user throttle is forward; with one
+  # (RECORD_DURING_AI) the inputs are keys that no part writes, as before
+  - type: transform.RecordingCondition
+    enable: val.record
+    arguments:
+      static_condition: "= cfg.RECORD_DURING_AI if opt.model else None"
+    inputs: [{enable: not opt.model,
+              items: [user/throttle_on, user/throttle]},
+             {enable: opt.model, items: [dummy, pilot_or_user/speed]}]
+    outputs: [recording]
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path: cfg.DATA_PATH
+      inputs: &tub_inputs
+        [cam/image_array, user/angle, user/throttle, pilot/angle,
+         pilot/throttle, {enable: not opt.old, items: [user/wiper_on]},
+         user/mode, car/speed, car/inst_speed, car/distance, car/m_in_lap,
+         car/lap, car/accel, car/gyro]
+      types: [image_array, float, float, float, float,
+              {enable: not opt.old, items: [bool]}, int, float, float, float,
+              float, int, vector, vector]
+      lap_timer: part.lap_timer
+    enable: val.record
+    inputs: *tub_inputs
+    outputs: [tub/num_records]
+    run_condition: recording
+  # without a pilot, RC channel 3 wipes the last second
+  - type: tub_v2.TubWiper
+    enable: val.can_record and not opt.model
+    arguments: {tub: part.tub_writer.tub, num_records: val.loop_hz}
+    inputs: [user/wiper_on]
+    outputs: [user/wiper_triggered]
+  # recording while the pilot drives (RECORD_DURING_AI): switching back to
+  # user mode by RC channel 3 wipes the last two seconds, where the pilot
+  # made a mistake
+  - type: transform.Combiner
+    enable: val.pilot_wipe
+    inputs: [user/wiper_on, user/mode]
+    outputs: [user/clean]
+  - type: tub_v2.TubWiper
+    enable: val.pilot_wipe
+    arguments: {tub: part.tub_writer.tub, num_records: = 2 * val.loop_hz}
+    inputs: [user/clean]
+    outputs: [user/wiper_triggered]
+  # full brake for one second stops the car
+  - type: actuator.ThrottleOffSwitch
+    arguments: {min_loops: val.loop_hz}
+    inputs: [user/throttle]
+    outputs: [user/stop]
+  - type: led_status.LEDStatus
+    inputs: [user/mode, car/lap_updated, user/wiper_triggered]
+    threaded: true
+  - type: sensor.IsThrottledChecker
+    outputs: [car/throttled]
+    threaded: true

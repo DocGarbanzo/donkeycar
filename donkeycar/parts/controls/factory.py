@@ -20,6 +20,7 @@ from donkeycar.parts.controls.device import (
     MockInputController,
 )
 from donkeycar.parts.controls.events import (
+    AXIS_STATE,
     BUTTON_DOWN,
     BUTTON_UP,
     format_axis_event,
@@ -272,22 +273,6 @@ DEFAULT_BEHAVIOR_MAPS: dict[str, BehaviorMap] = {
         **_BOTH_TRIGGERS_STOP,
     },
     #
-    # The RC receivers the templates read directly.  Each reports its
-    # channels as the axes steering and throttle, already positive for
-    # forward; get_control_scaling keeps the gamepad inversion off them.
-    # pigpio_rc's third channel, the switch, is left unbound: legacy held
-    # the pilot mode at 'local' while it was up, and an axis state bound
-    # straight to a toggle would toggle on every pass.
-    #
-    'MM1': {
-        STEERING: format_axis_event('steering'),
-        THROTTLE: format_axis_event('throttle'),
-    },
-    'pigpio_rc': {
-        STEERING: format_axis_event('steering'),
-        THROTTLE: format_axis_event('throttle'),
-    },
-    #
     # A DualShock 4 through PyGame.  PyGame numbers the controls itself, so
     # this pad's names come from a different map to the evdev one, but the
     # names are the same and so this map reads the same.
@@ -327,16 +312,44 @@ DEFAULT_BEHAVIOR_MAPS.update({
 })
 
 
-def get_input_controller(cfg: Any) -> AbstractInputController:
+#: RC receivers, by the name a configuration uses.  They report what the
+#: transmitter is asking for, already the right way round and already
+#: limited by the transmitter's endpoints, so the gamepad settings for
+#: direction and scale do not apply to them.  make_input_controller makes
+#: them through the from_config of their class.
+RC_RECEIVER_TYPES: dict[str, type[RCReceiver] | type[RoboHATController]] = {
+    'MM1': RoboHATController,
+    'pigpio_rc': RCReceiver,
+}
+
+#
+# The RC receivers report their channels as the axes steering and
+# throttle, already positive for forward; get_control_scaling keeps the
+# gamepad inversion off them.  pigpio_rc's third channel, the switch, is
+# left unbound: legacy held the pilot mode at 'local' while it was up, and
+# an axis state bound straight to a toggle would toggle on every pass.
+#
+_RC_CHANNELS: BehaviorMap = {
+    STEERING: format_axis_event('steering'),
+    THROTTLE: format_axis_event('throttle'),
+}
+DEFAULT_BEHAVIOR_MAPS.update({name: dict(_RC_CHANNELS)
+                              for name in RC_RECEIVER_TYPES})
+
+
+def get_input_controller(cfg: Any, controller_type: str | None = None
+                         ) -> AbstractInputController:
     """
     The controller a configuration asks for.
 
-    Reads CONTROLLER_TYPE, and JOYSTICK_DEVICE_FILE for the device node.
+    Reads CONTROLLER_TYPE, unless controller_type is given, and
+    JOYSTICK_DEVICE_FILE for the device node.
     JOYSTICK_BUTTON_NAMES and JOYSTICK_AXIS_NAMES, if set, are layered over
     whatever the controller class declares, so one control can be renamed
     without restating the map or forking a class.
     """
-    controller_type = getattr(cfg, 'CONTROLLER_TYPE', None)
+    if controller_type is None:
+        controller_type = getattr(cfg, 'CONTROLLER_TYPE', None)
     if controller_type not in CONTROLLER_TYPES:
         raise ValueError(
             f'Unknown CONTROLLER_TYPE {controller_type!r}. '
@@ -367,6 +380,27 @@ def get_input_controller(cfg: Any) -> AbstractInputController:
     )
 
 
+def make_input_controller(cfg: Any, controller_type: str | None = None
+                          ) -> AbstractInputController:
+    """
+    The physical controller of a car: an RC receiver of RC_RECEIVER_TYPES,
+    made by the from_config of its class, a controller on another computer
+    with USE_NETWORKED_JS, else the gamepad of the controller type.  The
+    type is CONTROLLER_TYPE unless the car passes another, like basic.yaml
+    with USE_RC.
+    """
+    controller_type = controller_type or cfg.CONTROLLER_TYPE
+    receiver = RC_RECEIVER_TYPES.get(controller_type)
+    if receiver:
+        return receiver.from_config(cfg)
+    if cfg.USE_NETWORKED_JS:
+        from donkeycar.parts.controls.network import (
+            NetworkedController, ZmqSubscriber)
+        return NetworkedController(
+            subscriber=ZmqSubscriber(address=cfg.NETWORK_JS_SERVER_IP))
+    return get_input_controller(cfg, controller_type)
+
+
 def get_behavior_map(cfg: Any) -> BehaviorMap:
     """
     The behavior bindings a configuration asks for.
@@ -391,16 +425,19 @@ def get_behavior_map(cfg: Any) -> BehaviorMap:
     return behavior_map
 
 
-#: RC receivers, by the name a configuration uses.  The templates build
-#: these themselves, since each needs its own settings, rather than through
-#: get_input_controller.  They report what the transmitter is asking for,
-#: already the right way round and already limited by the transmitter's
-#: endpoints, so the gamepad settings for direction and scale do not apply
-#: to them.
-RC_RECEIVER_TYPES: dict[str, type[AbstractInputController]] = {
-    'MM1': RoboHATController,
-    'pigpio_rc': RCReceiver,
-}
+def is_bound_to_axis(behavior_map: BehaviorMap, behavior: str) -> bool:
+    """
+    True if the first control a behavior map binds to a behavior is an
+    axis state, like a trigger or a dpad reported as an axis.  An axis
+    state is a position rather than a press, so a part bound to it needs an
+    edge detector or a chord first.  False for an unbound behavior.
+    """
+    controls = behavior_map.get(behavior)
+    if controls is None:
+        return False
+    control = controls if isinstance(controls, str) \
+        else next(iter(controls), '')
+    return control.startswith(AXIS_STATE)
 
 
 class ControlScaling(NamedTuple):

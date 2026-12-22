@@ -27,6 +27,7 @@ from donkeycar.parts.controls.events import (
     BUTTON_CLICK,
     BUTTON_EVENT,
     BUTTON_STATE,
+    PUBLISHED_PREFIXES,
 )
 
 logger = logging.getLogger(__name__)
@@ -167,6 +168,11 @@ class BehaviorEventMapper:
     persists with it.  Either way a behavior never outlives what caused it.
     """
 
+    # memory key prefixes this part writes and reads directly rather than
+    # through outputs and inputs, for the car loop analyzer
+    MEMORY_WRITES = (BEHAVIOR,)
+    MEMORY_READS = PUBLISHED_PREFIXES
+
     def __init__(self, memory: Memory, behavior_map: BehaviorMap) -> None:
         self._memory = memory
         self._bindings = self._normalize(behavior_map)
@@ -275,3 +281,28 @@ class BehaviorEventMapper:
 
     def shutdown(self) -> None:
         self._one_shot.clear()
+
+
+class ShowBehaviorMap:
+    """
+    The on_ready callback of an InputControllerEvents that prints the
+    behavior map once the controller is found, naming that controller and
+    any others given, so a car yaml file needs no lambda for it:
+
+        on_ready:
+          type: controls.ShowBehaviorMap
+          arguments: {mapper: = res.mapper, others: [= res.web_buttons]}
+    """
+
+    def __init__(self, mapper: BehaviorEventMapper,
+                 others: Iterable[AbstractInputController] = ()) -> None:
+        """
+        mapper: the mapper whose map is printed
+        others: further controllers the map binds, shown after the one
+                found
+        """
+        self.mapper = mapper
+        self.others = tuple(others)
+
+    def __call__(self, found: AbstractInputController) -> None:
+        self.mapper.show_map(found, *self.others)

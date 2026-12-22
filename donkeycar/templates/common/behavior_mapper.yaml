@@ -1,0 +1,12 @@
+description: >
+  The behavior mapper, which turns controller events into the behaviors of
+  the behavior map (CONTROLLER_BEHAVIOR_MAP or the default map of
+  CONTROLLER_TYPE).  The including file puts it straight after the parts
+  that publish the events, so a behavior lands in the same pass as the
+  event that caused it; those parts name it as part.mapper.
+parts:
+  - type: controls.BehaviorEventMapper
+    name: mapper
+    arguments:
+      memory: = memory
+      behavior_map: {type: controls.get_behavior_map, arguments: {cfg: = cfg}}

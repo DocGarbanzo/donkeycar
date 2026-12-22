@@ -15,7 +15,9 @@ class LookAheadPilot:
     def __init__(self, lookahead=0.8, wheelbase=0.25, max_angle=30,
                  steering_sign=-1.0, throttle=0.5, heading_distance=0.12,
                  require_heading=False, steering_gain=1.0, max_error=0.75,
-                 corner_min_factor=0.7):
+                 corner_min_factor=0.7, report_stopped=False):
+        """ report_stopped: also return whether the pilot stopped the car,
+        as a fourth value, for PilotStopGate """
         if min(lookahead, wheelbase, max_angle, heading_distance) <= 0:
             raise ValueError('Look-ahead dimensions and angle must be positive')
         if not math.isfinite(max_error) or max_error <= 0:
@@ -35,6 +37,7 @@ class LookAheadPilot:
         self.throttle = throttle
         self.heading_distance = heading_distance
         self.require_heading = require_heading
+        self.report_stopped = report_stopped
         self.reset()
 
     def reset(self):
@@ -44,6 +47,14 @@ class LookAheadPilot:
         self.route = None
 
     def run(self, path, x, y, mode, closest, valid=True, heading=None):
+        """ :return: steering, throttle, the closest path index and, with
+        report_stopped, whether the pilot stopped the car """
+        result = self.steer(path, x, y, mode, closest, valid, heading)
+        if not self.report_stopped:
+            return result
+        return result + (self.stopped,)
+
+    def steer(self, path, x, y, mode, closest, valid=True, heading=None):
         if mode == 'user':
             self.reset()
             self.stopped = False
@@ -164,5 +175,17 @@ class OpenPathFinish:
                 self.finished = True
                 logging.info('Open path finished; stopping. Select manual mode to rearm.')
         if self.finished:
+            return 0.0, 0.0
+        return steering, throttle
+
+
+class PilotStopGate:
+    """
+    Stops the car while the LookAheadPilot has stopped it, also when the
+    drive mode uses the user throttle with the pilot steering; manual mode
+    passes steering and throttle through.
+    """
+    def run(self, mode, stopped, steering, throttle):
+        if mode != 'user' and stopped:
             return 0.0, 0.0
         return steering, throttle

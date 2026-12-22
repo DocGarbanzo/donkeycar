@@ -1,0 +1,54 @@
+description: >
+  Benchmark of a pilot on the donkey3 car: camera, odometer, lap timer and
+  web controller run with the pilot, which does not drive the car.
+options:
+  model: null           # the model file of the pilot
+  type: null            # the model type if the pilot database has none
+loop:
+  rate_hz: cfg.DRIVE_LOOP_HZ
+  max_loop_count: cfg.MAX_LOOPS
+parts:
+  - type: camera.PiCamera
+    arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H,
+                image_d: cfg.IMAGE_DEPTH}
+    outputs: [cam/image_array]
+    threaded: true
+  - type: sensor.Odometer
+    arguments: {gpio: cfg.ODOMETER_GPIO, tick_per_meter: cfg.TICK_PER_M,
+                weight: 0.025}
+    outputs: [car/speed, car/inst_speed, car/distance]
+  # the lap timer on LAP_TIMER_GPIO
+  # counts laps and the distance in the lap from car/distance
+  - type: sensor.LapTimer
+    name: lap_timer
+    arguments: {gpio: cfg.LAP_TIMER_GPIO}
+    inputs: [car/distance]
+    outputs: [car/lap, car/m_in_lap, car/lap_updated]
+  - type: web_controller.web.LocalWebController
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [ctr/user/angle, ctr/user/throttle, ctr/user/mode,
+              ctr/recording, ctr/buttons, ctr/sliders]
+    threaded: true
+  - type: transform.SliderSorter
+    enable: &lap_pct opt.model
+    arguments: {lap_pct: cfg.LAP_PCT}
+    inputs: [ctr/sliders]
+    outputs: [lap_pct]
+  # with --model, the pilot of the model file: its type and training
+  # settings from the pilot database, else of type --type; it passes on
+  # the lap percentages only if its model reads them
+  - type: pilot_loader.Pilot
+    name: pilot
+    arguments:
+      cfg: = cfg
+      model_path: opt.model
+      model_type: opt.type
+      inputs: &pilot_inputs
+        [cam/image_array, {enable: *lap_pct, items: [lap_pct]}]
+    enable: opt.model
+    inputs: *pilot_inputs
+    outputs: [pilot/angle, pilot/throttle]
+  - type: sensor.IsThrottledChecker
+    outputs: [car/throttled]
+    threaded: true

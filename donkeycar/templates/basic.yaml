@@ -1,0 +1,116 @@
+description: >
+  A minimal car: camera, web controller, an RC receiver (USE_RC) or a
+  physical controller (USE_JOYSTICK_AS_DEFAULT), an optional pilot, the
+  drivetrain and a tub that records the drive.  With USE_RC the web page
+  only sets the mode and recording, and the receiver's third channel
+  erases the last second of records.  The drive command of the basic
+  template; its calibrate command is basic_calibrate.yaml.
+options:
+  model: null       # --model PATH: drive with the pilot of this model file
+  type: null        # --type TYPE: the model type, default DEFAULT_MODEL_TYPE
+values:
+  # USE_RC reads an RC receiver whatever CONTROLLER_TYPE says
+  controller_type: "= 'pigpio_rc' if cfg.USE_RC else None"
+  rc: cfg.USE_RC
+  # USE_RC wins over USE_JOYSTICK_AS_DEFAULT
+  physical_controller: = not cfg.USE_RC and cfg.USE_JOYSTICK_AS_DEFAULT
+parts:
+  - include: common/simulator.yaml
+  - include: common/camera.yaml
+
+  # the RC receiver: its three channels, steering and throttle passed on
+  # as they are, as the transmitter's endpoints are their limits, and the
+  # third channel, a switch, as a press
+  - include: common/controller_events.yaml
+    enable: val.rc
+  - type: controls.UserSteering
+    name: user_steering
+    enable: val.rc
+    arguments: {scale: 1.0, dead_zone: cfg.JOYSTICK_DEADZONE}
+    inputs: [/event/axis/steering]
+    outputs: [user/angle]
+  - type: controls.UserThrottle
+    name: user_throttle
+    enable: val.rc
+    arguments: {direction: 1.0, scale: 1.0, dead_zone: cfg.JOYSTICK_DEADZONE}
+    inputs: [/event/axis/throttle]
+    outputs: [user/throttle]
+  - type: controls.AxisButton
+    name: wiper_switch
+    enable: val.rc
+    arguments: {direction: 1}
+    inputs: [/axis/switch]
+    outputs: [user/wiper_on]
+
+  # the physical controller: steering, throttle, pilot mode and recording
+  - include: common/physical_controller.yaml
+    enable: val.physical_controller
+  - type: controls.ToggleRecording
+    enable: val.physical_controller
+    inputs: [recording]
+    outputs: [recording]
+    run_condition: /behavior/toggle_recording
+
+  # the web page steers only when there is no other controller; with the
+  # physical controller it is given the mode and recording, so it adopts a
+  # value the controller changed rather than writing its own over it
+  - type: controller.LocalWebController
+    name: web_controller
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
+    inputs:
+      - cam/image_array
+      - enable: val.physical_controller
+        items: [tub/num_records, user/mode, recording]
+    outputs:
+      - enable: val.rc or val.physical_controller
+        items: [webcontroller/angle, webcontroller/throttle]
+      - enable: not (val.rc or val.physical_controller)
+        items: [user/angle, user/throttle]
+      - user/mode
+      - recording
+    threaded: true
+
+  - type: drive_mode.PilotCondition
+    inputs: [user/mode]
+    outputs: [run_pilot]
+  # the pilot of the model file: its type and training settings from the
+  # pilot database, else of type --type or DEFAULT_MODEL_TYPE; it applies
+  # crop, mask and the like of the training itself
+  - type: pilot_loader.Pilot
+    name: pilot
+    enable: opt.model
+    arguments:
+      cfg: = cfg
+      model_type: opt.type
+      model_path: opt.model
+      inputs: &pilot_inputs [cam/image_array]
+    inputs: *pilot_inputs
+    outputs: [pilot/angle, pilot/throttle]
+    run_condition: run_pilot
+  - type: drive_mode.DriveMode
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
+    inputs: [user/mode, user/angle, user/throttle, pilot/angle, pilot/throttle]
+    outputs: [steering, throttle]
+  - include: common/drivetrain.yaml
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path:
+        type: datastore.tub_base_path
+        arguments:
+          data_path: cfg.DATA_PATH
+          new_tub: cfg.AUTO_CREATE_NEW_TUB
+      inputs: &tub_inputs [cam/image_array, user/angle, user/throttle,
+                           user/mode]
+      types: [image_array, float, float, str]
+    enable: &record not opt.model or cfg.RECORD_DURING_AI
+    inputs: *tub_inputs
+    outputs: [tub/num_records]
+    run_condition: recording
+  # the receiver's switch throws away the last second of records; the
+  # switch is an edge, true for the one pass it is thrown
+  - type: controls.EraseLastNRecords
+    name: wiper
+    enable: not opt.model and val.rc
+    arguments: {tub: part.tub_writer.tub, num_records: cfg.DRIVE_LOOP_HZ}
+    run_condition: user/wiper_on

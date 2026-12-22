@@ -1,0 +1,35 @@
+description: >
+  The physical controller of the car (controls.make_input_controller)
+  without the web controller, for the cars that call their steering
+  user/angle (basic, simulator): the controller's events, the behavior
+  mapper of behavior_mapper.yaml, which prints the behavior map once the
+  controller is found, and the steering, throttle and pilot mode toggle
+  bound to its behaviors.  Writes user/angle, user/throttle and
+  user/mode; recording is left to the including car.
+parts:
+  - type: controls.InputControllerEvents
+    name: controller_events
+    arguments:
+      memory: = memory
+      controller:
+        type: controls.make_input_controller
+        arguments: {cfg: = cfg}
+      on_ready:
+        type: controls.ShowBehaviorMap
+        arguments: {mapper: part.mapper}
+    threaded: true
+  - include: behavior_mapper.yaml
+  - type: controls.behaviors.UserSteering.from_config
+    name: user_steering
+    arguments: {cfg: = cfg}
+    inputs: [/behavior/steering]
+    outputs: [user/angle]
+  - type: controls.behaviors.UserThrottle.from_config
+    name: user_throttle
+    arguments: {cfg: = cfg}
+    inputs: [/behavior/throttle]
+    outputs: [user/throttle]
+  - type: controls.TogglePilotMode
+    inputs: [user/mode]
+    outputs: [user/mode]
+    run_condition: /behavior/toggle_pilot_mode

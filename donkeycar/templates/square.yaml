@@ -1,0 +1,65 @@
+description: >
+  A car without hardware: a fake camera draws a square that the web
+  controller moves with its steering and throttle. A pilot of
+  DEFAULT_MODEL_TYPE can learn to follow it. Records go to a new tub
+  folder in cfg.DATA_PATH; train with `donkey train`.
+options:
+  model: null               # --model PATH, model the pilot loads
+memory:
+  square/angle: 100         # the square starts in the middle of the image
+  square/throttle: 100
+loop:
+  rate_hz: cfg.SQUARE_DRIVE_LOOP_HZ
+  max_loop_count: cfg.SQUARE_MAX_LOOPS
+parts:
+  - type: simulation.SquareBoxCamera
+    name: camera
+    arguments:
+      resolution: = (cfg.IMAGE_H, cfg.IMAGE_W)
+    inputs: [square/angle, square/throttle]
+    outputs: [cam/image_array]
+  - type: controller.LocalWebController
+    name: web_controller
+    arguments: {port: cfg.WEB_CONTROL_PORT}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [user/angle, user/throttle, user/mode, recording]
+    threaded: true
+  - type: drive_mode.PilotCondition
+    inputs: [user/mode]
+    outputs: [run_pilot]
+  - type: pilot_loader.Pilot
+    name: pilot
+    arguments:
+      model_type: cfg.DEFAULT_MODEL_TYPE
+      cfg: = cfg
+      model_path: opt.model
+      inputs: &pilot_inputs [cam/image_array]
+    inputs: *pilot_inputs
+    outputs: [pilot/angle, pilot/throttle]
+    run_condition: run_pilot
+  - type: drive_mode.DriveMode
+    name: drive_mode
+    inputs: [user/mode, user/angle, user/throttle, pilot/angle,
+             pilot/throttle]
+    outputs: [angle, throttle]
+  - type: simulation.SquarePosition
+    name: square_x
+    inputs: [user/angle]
+    outputs: [square/angle]
+  - type: simulation.SquarePosition
+    name: square_y
+    inputs: [user/throttle]
+    outputs: [square/throttle]
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path:
+        type: datastore.tub_base_path
+        arguments: {data_path: cfg.DATA_PATH, new_tub: true}
+      inputs: &recorded [cam/image_array, user/angle, user/throttle,
+                         pilot/angle, pilot/throttle, square/angle,
+                         square/throttle, user/mode]
+      types: [image_array, float, float, float, float, float, float, str]
+    inputs: *recorded
+    outputs: [tub/num_records]
+    run_condition: recording

@@ -1,0 +1,37 @@
+description: >
+  The donkey gym simulator in place of camera and drivetrain, when
+  DONKEY_GYM is set or the including car sets the value simulator to true
+  in its values block, like simulator.yaml, which always drives in it.  It
+  reads steering and throttle, which the including car writes later in the
+  loop, and writes the camera image and the simulator readings the
+  SIM_RECORD_* settings ask for.  Made by dgym.DonkeyGymEnv.at_host,
+  like the simulator of donkey3_gym.yaml; with DONKEY_GYM it hides the CUDA
+  devices from a pilot made after it.
+parts:
+  # starts a simulator only if none answers at SIM_HOST already
+  - type: dgym.DonkeyGymEnv.at_host
+    name: simulator
+    enable: cfg.DONKEY_GYM or getattr(val, 'simulator', False)
+    arguments:
+      # with DONKEY_GYM a pilot made after it must not use CUDA
+      hide_cuda: cfg.DONKEY_GYM
+      sim_path: cfg.DONKEY_SIM_PATH
+      host: cfg.SIM_HOST
+      env_name: cfg.DONKEY_GYM_ENV_NAME
+      conf: cfg.GYM_CONF
+      record_location: cfg.SIM_RECORD_LOCATION
+      record_gyroaccel: cfg.SIM_RECORD_GYROACCEL
+      record_velocity: cfg.SIM_RECORD_VELOCITY
+      record_lidar: cfg.SIM_RECORD_LIDAR
+      record_laps: cfg.SIM_RECORD_LAPS
+      delay: cfg.SIM_ARTIFICIAL_LATENCY
+    inputs: [steering, throttle]
+    outputs:
+      - cam/image_array
+      - {enable: cfg.SIM_RECORD_LOCATION, items: [pos/pos, pos/speed, pos/cte]}
+      - {enable: cfg.SIM_RECORD_GYROACCEL, items: [gyro/gyro, accel/accel]}
+      - {enable: cfg.SIM_RECORD_VELOCITY, items: [vel/vel]}
+      - {enable: cfg.SIM_RECORD_LIDAR, items: [lidar/dist_array]}
+      - enable: cfg.SIM_RECORD_LAPS
+        items: [last_lap_time, lap_count, game_over]
+    threaded: true

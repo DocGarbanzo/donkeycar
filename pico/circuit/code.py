@@ -365,13 +365,12 @@ def read(serial, input_pins, output_pins, led, is_setup, count):
     return is_setup
 
 
-def write(serial, input_pins, write_dict, led):
-    """ Return list if no error or return error as string"""
+def write(serial, input_pins, led):
+    """ Send the values of the input pins that are set up now, so a
+    removed pin is no longer reported. Return the number of bytes sent. """
     if input_pins:
         led.value = True
-    for name, pin in input_pins.items():
-        write_dict[name] = pin.get_value()
-
+    write_dict = {name: pin.get_value() for name, pin in input_pins.items()}
     byte_out = dict_to_bytes(write_dict)
     n = serial.write(byte_out)
     if input_pins:
@@ -392,7 +391,6 @@ def main():
 
     input_pins = {}
     output_pins = {}
-    write_dict = {}
     is_setup = False
     count = 0
     tic = time.monotonic()
@@ -404,7 +402,7 @@ def main():
                             is_setup, count)
             # sending output, catching number of bytes written
             if is_setup:
-                n = write(serial, input_pins, write_dict, led)
+                n = write(serial, input_pins, led)
             toc = time.monotonic()
             total_time += toc - tic
             tic = toc
