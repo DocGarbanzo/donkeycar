@@ -232,6 +232,19 @@ class ColorRGB:
 
 
 class LEDStatusPi:
+    """
+    The status LED of the donkey5 car. It blinks green in mode 0 (the user
+    drives) and white in mode 1 (a pilot drives), is off in mode -1, blinks
+    red three times at a lap and blue five times at a wipe. At shutdown it
+    shows the end signal twice, END_PAUSE seconds apart: END_ROUNDS times
+    through END_COLORS in short sharp blinks.
+    """
+    END_COLORS = (ColorRGB.RED, ColorRGB.GREEN, ColorRGB.BLUE, ColorRGB.WHITE)
+    END_ROUNDS = 3
+    END_ON_TIME = 0.08
+    END_OFF_TIME = 0.04
+    END_PAUSE = 0.5
+
     def __init__(self, r_pin='GPIO6', g_pin='GPIO13', b_pin='GPIO19'):
         from gpiozero import RGBLED
         self.led = RGBLED(red=r_pin, green=g_pin, blue=b_pin)
@@ -260,7 +273,7 @@ class LEDStatusPi:
         if mode == 0:
             self.pulse_color = ColorRGB.GREEN
         elif mode == 1:
-            self.pulse_color = ColorRGB.YELLOW
+            self.pulse_color = ColorRGB.WHITE
         else:
             logger.info(f"Unsupported mode {mode}; turning LED off")
             self.mode = -1
@@ -272,7 +285,7 @@ class LEDStatusPi:
     def run_threaded(self, mode=0, lap=False, wipe=False):
         self._update_continuous(mode)
         t = None
-        # 3 red blinks when lap or 1 violet blink when wiper
+        # 3 red blinks when lap or 5 blue blinks when wiper
         if lap:
             logger.info(f"Lap detected")
             t = dict(on_color=ColorRGB.RED, on_time=0.2, off_time=0.2, n=3)
@@ -284,8 +297,15 @@ class LEDStatusPi:
 
     def shutdown(self):
         self.run = False
-        self.led.blink(on_color=ColorRGB.WHITE, on_time=0.4,
-                       off_time=0.2, background=False, n=2)
+        self.end_signal()
+        time.sleep(self.END_PAUSE)
+        self.end_signal()
+
+    def end_signal(self):
+        """ Run END_ROUNDS times through END_COLORS in short blinks. """
+        for color in self.END_COLORS * self.END_ROUNDS:
+            self.led.blink(on_color=color, on_time=self.END_ON_TIME,
+                           off_time=self.END_OFF_TIME, n=1, background=False)
 
     def blink_continuous(self):
         if self.mode in (-1, None):

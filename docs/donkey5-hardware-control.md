@@ -112,9 +112,11 @@ led_thread.start()
 Confirmed behavior:
 
 - `mode=0` -> continuous green blink
-- `mode=1` -> continuous yellow blink
+- `mode=1` -> continuous white blink
 - `lap=True` -> red blink sequence
 - `wipe=True` -> blue blink sequence
+- `shutdown()` -> red, green, blue, white in short blinks (on 0.08 s,
+  off 0.04 s), three rounds, shown twice with a 0.5 s pause
 - repeated lap/wipe events queue correctly
 
 Exact test snippets:
