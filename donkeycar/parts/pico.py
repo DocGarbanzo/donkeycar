@@ -343,6 +343,8 @@ def create_pico(port: str | None = None):
 
 
 def get_pico():
+    """ The Pico, opened at the first call, so that importing this module
+    opens no serial port; None if no Pico is connected. """
     global instance
     if instance is None:
         instance = create_pico()
@@ -360,9 +362,6 @@ def reset_pico(port: str | None = None):
             logger.warning(f"Failed to stop old Pico instance: {e}")
     instance = create_pico(port=port)
     return instance
-
-
-instance = create_pico()
 
 
 class OdometerPico:

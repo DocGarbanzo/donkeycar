@@ -1325,9 +1325,9 @@ class InputPinPico(InputPin):
         :param pull: enable a pull up or down resistor on pin.  Default is
                         PinPull.PULL_NONE
         """
-        from donkeycar.parts.pico import instance as pico_instance
+        from donkeycar.parts.pico import get_pico
         super().__init__()
-        self.pico = pico_instance
+        self.pico = get_pico()
         self.pin_number = f'GP{pin_number}'
         self.pull = pull
         self._state = PinState.NOT_STARTED
@@ -1341,7 +1341,6 @@ class InputPinPico(InputPin):
         :param on_input: must be None because we don't have callbacks on Pico
         :param edge: must be None because we don't have callbacks on Pico
         """
-        from donkeycar.parts.pico import Pico
         if self.state() != PinState.NOT_STARTED:
             raise RuntimeError(f"Attempt to start InputPinPico("
                                f"{self.pin_number}) that is already started.")
@@ -1382,13 +1381,13 @@ class AnalogInputPinPico(AnalogInputPin):
         Analog input pin using Pi Pico
         :param pin_number: PICO.BCM pin number, only 26, 27 or 28 are working.
         """
-        from donkeycar.parts.pico import instance as pico_instance
+        from donkeycar.parts.pico import get_pico
 
         if pin_number not in (26, 27, 28):
             raise ValueError(f"Analog pin {pin_number} is not supported on Pico")
         super().__init__()
         self.pin_number = f'GP{pin_number}'
-        self.pico = pico_instance
+        self.pico = get_pico()
         self._state = PinState.NOT_STARTED
 
     def __del__(self):
@@ -1434,10 +1433,10 @@ class OutputPinPico(OutputPin):
         Input pin ttl HIGH/LOW using pico connection
         :param pin_number: PICO.BCM pin number, like 2 or 15.
         """
-        from donkeycar.parts.pico import instance as pico_instance
+        from donkeycar.parts.pico import get_pico
         super().__init__()
         self.pin_number = f'GP{pin_number}'
-        self.pico = pico_instance
+        self.pico = get_pico()
         self._state = PinState.NOT_STARTED
 
     def __del__(self):
@@ -1484,8 +1483,8 @@ class InputPwmPinPico(InputPwmPin):
     """
     def __init__(self, pin_number: int, duty: float = 0.09) -> None:
         super().__init__()
-        from donkeycar.parts.pico import instance as pico_instance
-        self.pico = pico_instance
+        from donkeycar.parts.pico import get_pico
+        self.pico = get_pico()
         self.pin_number = f'GP{pin_number}'
         self.duty = duty
         self._state = PinState.NOT_STARTED
@@ -1532,10 +1531,10 @@ class PwmPinPico(PwmPin):
     """
     def __init__(self, pin_number: int, frequency_hz: int = 60) -> None:
         super().__init__()
-        from donkeycar.parts.pico import instance as pico_instance
+        from donkeycar.parts.pico import get_pico
         self.pin_number: str = f'GP{pin_number}'
         self.frequency: int = frequency_hz
-        self.pico = pico_instance
+        self.pico = get_pico()
         self._state: int = PinState.NOT_STARTED
         logger.info(f"Creating PwmPinPico for pin {self.pin_number} "
                     f"with frequency {self.frequency}Hz")
@@ -1585,8 +1584,8 @@ class PulseInPinPico(PulseInPin):
     """
     def __init__(self, pin_number: int, maxlen: int = 2, auto_clear: bool = False) -> None:
         super().__init__()
-        from donkeycar.parts.pico import instance as pico_instance
-        self.pico = pico_instance
+        from donkeycar.parts.pico import get_pico
+        self.pico = get_pico()
         self.pin_number = f'GP{pin_number}'
         self.maxlen = maxlen
         self.auto_clear = auto_clear
@@ -1654,8 +1653,8 @@ class PulseInPinCounter(PulseInPin):
     """
     def __init__(self, pin_number: int, maxlen: int = 64, auto_clear: bool = False) -> None:
         super().__init__()
-        from donkeycar.parts.pico import instance as pico_instance
-        self.pico = pico_instance
+        from donkeycar.parts.pico import get_pico
+        self.pico = get_pico()
         self.pin_number = f'GP{pin_number}'
         self.maxlen = maxlen
         self.auto_clear = auto_clear
@@ -1886,5 +1885,7 @@ if __name__ == '__main__':
             ttl_out_pin.stop()
         if ttl_in_pin is not None:
             ttl_in_pin.stop()
-        donkeycar.parts.pico.instance.stop()
+        from donkeycar.parts import pico
+        if pico.instance is not None:
+            pico.instance.stop()
         print('End of script')
