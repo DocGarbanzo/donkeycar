@@ -32,7 +32,8 @@ Never use bare `pip` or `pip3` — they may resolve to the system Python.
 
 ## Working a plan
 
-The open plan is `docs/car_yaml_parts_only_plan.md` (one plan at a time).
+There is no open plan now; a plan lives in `docs/<name>_plan.md` (one
+plan at a time).
 "Run the plan" means: read its Status and Read first sections, run its
 unchecked steps in order, check each off when its verification passed,
 commit each step through the review and test gate, push to `docgarbanzo`,

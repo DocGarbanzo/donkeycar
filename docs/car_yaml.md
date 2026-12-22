@@ -107,6 +107,9 @@ parts:                    # the loop, in the order it runs
   type, with their arguments and the first paragraph of their docstring;
   a module that cannot be imported on this computer is listed as such.
   Functions that make parts are not listed.
+  Importing a module of `donkeycar.parts` touches no hardware (the Pico
+  is opened only when the first Pico pin is made), so `donkey parts`
+  can run on the car while another car command drives it.
 - **arguments** are the keyword arguments of the class, class method or
   function.
 - Before any part is made, the builder calls the class method `check(cfg)`
@@ -141,9 +144,12 @@ parts:                    # the loop, in the order it runs
   before the pilot is made, so donkey3, donkey3_bench, donkey5 and
   donkey3_gym make `lap_pct` (web controller sliders) with every model
   whose file name does not contain `imu`, and `car/imu` for those whose
-  name does. The pilot gives its model the same image as the former yaml
-  `ImageTransformations` part, so the cars have no such part in front of
-  the pilot; complete keeps one only for the web page's pilot image.
+  name does; complete makes `car/imu` only when its model type is
+  `imu` by `--type` or `DEFAULT_MODEL_TYPE`, not when only the pilot
+  database says `imu`. The pilot gives its model the same image as the
+  former yaml `ImageTransformations` part, so the cars have no such part
+  in front of the pilot; complete keeps one only for the web page's
+  pilot image.
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
   `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: cfg.PIN}}`.
