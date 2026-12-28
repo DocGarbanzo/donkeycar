@@ -15,11 +15,13 @@ from matplotlib.path import Path
 from donkeycar.assembly.analyzer import (
     DIRECT, PREVIOUS_LOOP, USED_BY, VEHICLE, CarLoopAnalyzer)
 from donkeycar.assembly.builder import CarBuilder
-from donkeycar.assembly.loop_plot import LEGEND, ROW, plot_loop, side
+from donkeycar.assembly.loop_plot import (
+    LEGEND, ROW, box_text, plot_loop, side)
 from donkeycar.tests.test_car_builder import THIS, write
 from donkeycar.tests.yaml_car_fakes import car_config, plan
 
-CARS = ['donkey5.yaml', 'complete.yaml', 'path_follow.yaml', 'donkey3.yaml']
+CARS = ['donkey5.yaml', 'complete.yaml', 'path_follow.yaml', 'donkey3.yaml',
+        'cv_control.yaml']
 PIXELS = 3     # how far an arrow end may be from the edge of its box
 SAMPLES = 50   # points per arrow when looking for crossings
 # a car whose last part writes memory directly for a part above it, so a
@@ -40,14 +42,28 @@ UPWARD_CAR = f"""
       - type: {THIS}.EventWriter
         arguments: {{memory: = memory}}
     """
+# a car whose first part reads what the second writes, so it gets it in the
+# next loop, and whose second part also reads a key that nothing writes
+LATER_WRITER_CAR = f"""
+    parts:
+      - type: {THIS}.Adder
+        name: first
+        inputs: [late]
+        outputs: [early]
+      - type: {THIS}.Adder
+        name: second
+        inputs: [early, nowhere]
+        outputs: [late]
+    """
 
 
 def shipped_car(tmp_path: Any, car_file: str) -> CarLoopAnalyzer:
     return CarLoopAnalyzer(plan(car_config(tmp_path), car_file))
 
 
-def upward_car(tmp_path: Any) -> CarLoopAnalyzer:
-    car = write(tmp_path / 'car.yaml', UPWARD_CAR)
+def built_car(tmp_path: Any, text: str) -> CarLoopAnalyzer:
+    """ The analyzer of a car written from the yaml text. """
+    car = write(tmp_path / 'car.yaml', text)
     return CarLoopAnalyzer(CarBuilder(car_config(tmp_path), car).plan())
 
 
@@ -55,7 +71,7 @@ def upward_car(tmp_path: Any) -> CarLoopAnalyzer:
 def drawn_car(tmp_path: Any, car_file: str) -> Iterator[tuple]:
     """ The analyzer of a car, its drawn figure and its renderer; the
     figure is closed afterwards. """
-    analyzer = upward_car(tmp_path) if car_file == 'upward' \
+    analyzer = built_car(tmp_path, UPWARD_CAR) if car_file == 'upward' \
         else shipped_car(tmp_path, car_file)
     figure = plot_loop(analyzer)
     figure.canvas.draw()
@@ -224,6 +240,67 @@ def test_longer_arcs_bulge_further(drawn, on):
     assert [(b1, b2) for b1, b2 in pairs if b2 <= b1] == []
 
 
+def offsets(arrow: Any) -> tuple[Any, Any]:
+    """ The heights of the points along an arc, from top to bottom, and
+    how far each bulges from the lane, in pixels. """
+    line = points(arrow)
+    order = np.argsort(line[:, 1])
+    return line[order, 1], np.abs(line[order, 0] - line[0][0])
+
+
+def inner_crosses(inner: Any, outer: Any) -> bool:
+    """ Whether an arc within the rows of another bulges past it. """
+    (y_in, x_in), (y_out, x_out) = offsets(inner), offsets(outer)
+    return bool(np.any(x_in > np.interp(y_in, y_out, x_out) + PIXELS))
+
+
+@pytest.mark.parametrize('on', [0, 1])
+def test_nested_arcs_do_not_cross(drawn, on):
+    """ Of two arcs on one side, one within the rows of the other, even
+    when both start or end at the same part, the inner never crosses the
+    outer, so the arcs of one key to several readers fan out. """
+    _, figure, _ = drawn
+    arcs = [(names, offsets(a), a) for names, a in arrows(figure, 'link')
+            if side(names[2]) == on]
+    crossing = [(n1, n2) for (n1, (y1, _), a1), (n2, (y2, _), a2)
+                in combinations(arcs, 2) for inner, outer, ys in
+                [(a1, a2, (y1, y2)), (a2, a1, (y2, y1))]
+                if ys[1][0] - PIXELS <= ys[0][0]
+                and ys[0][-1] <= ys[1][-1] + PIXELS
+                and ys[1][-1] - ys[1][0] > ys[0][-1] - ys[0][0] + PIXELS
+                and inner_crosses(inner, outer)]
+    assert crossing == []
+
+
+def test_a_box_names_the_writer_of_each_key_it_reads(tmp_path,
+                                                      monkeypatch):
+    """ donkey5: the IMU keys tub_writer reads carry the number of the
+    BNO055 part that writes them. """
+    monkeypatch.chdir(tmp_path)
+    analyzer = shipped_car(tmp_path, 'donkey5.yaml')
+    number = {p.name: i for i, p in enumerate(analyzer.parts)}
+    text = box_text(analyzer, number['tub_writer']).replace('\n', ' ')
+    imu = number['BNO055Ada']
+    for key in ('car/accel', 'car/gyro', 'car/euler', 'car/pos'):
+        assert f'{key}\u00a0({imu})' in text
+    assert f'cam/image_array\u00a0({number["PiCamera"]})' in text
+    assert 'pilot/angle,' in text and 'pilot/angle\u00a0(' not in text
+
+
+def test_a_key_read_in_the_next_loop_names_its_later_writer(tmp_path,
+                                                             monkeypatch):
+    """ first's box names second, the part below it that writes late,
+    which first reads in the next loop. An unwritten key has no number. """
+    monkeypatch.chdir(tmp_path)
+    analyzer = built_car(tmp_path, LATER_WRITER_CAR)
+    number = {p.name: i for i, p in enumerate(analyzer.parts)}
+    first = box_text(analyzer, number['first'])
+    second = box_text(analyzer, number['second'])
+    assert f'in: late\u00a0({number["second"]})\n' in first
+    assert number['second'] > number['first']
+    assert f'in: early\u00a0({number["first"]}), nowhere\nout:' in second
+
+
 def test_used_by_arrows_join_the_used_part_and_its_users(drawn):
     analyzer, figure, renderer = drawn
     boxes = extents(figure, renderer, 'part')
@@ -242,7 +319,7 @@ def test_used_by_arrows_join_the_used_part_and_its_users(drawn):
 
 def test_a_part_given_to_a_part_has_a_dashed_link(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    car = write(tmp_path / 'car.yaml', f"""
+    analyzer = built_car(tmp_path, f"""
         parts:
           - type: {THIS}.Adder
             name: shared
@@ -251,7 +328,6 @@ def test_a_part_given_to_a_part_has_a_dashed_link(tmp_path, monkeypatch):
             name: user
             arguments: {{item: = part.shared}}
         """)
-    analyzer = CarLoopAnalyzer(CarBuilder(car_config(tmp_path), car).plan())
     figure = plot_loop(analyzer)
     try:
         gids = {names: patch for names, patch in arrows(figure, 'link')}

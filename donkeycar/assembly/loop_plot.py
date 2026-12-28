@@ -2,18 +2,20 @@
 Draw the car loop analysis as a graph with matplotlib and networkx.
 
 The parts stand in one column in loop order, the first part at the top.
-Each box lists what the part reads and writes, wrapped to a few lines; keys
-that no part writes or reads are marked in red at the left edge.  An arrow
+Each box lists what the part reads, each key with the number of the part
+that writes it, and what it writes, wrapped to a few lines; keys that no
+part writes or reads are marked in red at the left edge.  An arrow
 joins the part that writes a key to each part that reads it: blue arrows
 run on the right and point down the loop (read in the same loop), green
 arrows run on the left and point up (read in the next loop), purple ones are
 keys written or read directly in memory.  Each arrow leaves its box by a
 straight line to a lane beside the widest box, bends along the lane, and
-joins its reader by a straight line, so no arc crosses a box; the arcs
-bulge no further than the red notes on the left and the legend on the
-right.  A dashed orange arrow on the right joins a part to each part that
-gets it as an argument.  The arrows are drawn last, from the edges the boxes
-have on the drawn page.
+joins its reader by a straight line, so no arc crosses a box.  An arc
+within the rows of another bulges less than it at every row, so the two do
+not cross; the arcs bulge no further than the red notes on the left and the
+legend on the right.  A dashed orange arrow on the right joins a part to
+each part that gets it as an argument.  The arrows are drawn last, from the
+edges the boxes have on the drawn page.
 """
 import textwrap
 from dataclasses import dataclass
@@ -21,6 +23,7 @@ from typing import Any
 
 import matplotlib
 import networkx as nx
+import numpy as np
 
 from donkeycar.assembly.analyzer import (
     COLORS, DIRECT, INITIAL, NOT_WRITTEN, PREVIOUS_LOOP, SAME_LOOP, USED_BY,
@@ -45,6 +48,8 @@ BULGE = 0.25           # inches an arc between neighbours bulges
 BULGE_PER_ROW = 0.08   # inches it bulges further per row of length
 MAX_BULGE = 2.0        # the furthest, in inches, an arc bulges
 MARGIN = 0.1           # inches an arc keeps from the notes and legend
+NEST = 1.03            # how much further an outer arc bulges than an inner
+NEST_SAMPLES = 40      # rows along an inner arc where nesting is checked
 FONT = 6.5
 LEGEND = 'legend'      # the gid of the legend
 
@@ -98,12 +103,23 @@ def listed(label: str, keys: list[str], width: int) -> str:
                          break_on_hyphens=False)
 
 
+def sources(analyzer: CarLoopAnalyzer, reader: str) -> dict[str, str]:
+    """ The number of the part that writes each key the reader reads. """
+    number = {name: str(row) for name, row in rows(analyzer).items()}
+    return {lk.key: number[lk.writer] for lk in analyzer.links
+            if lk.reader == reader and lk.writer in number}
+
+
 def box_text(analyzer: CarLoopAnalyzer, index: int) -> str:
-    """ The text of a part's box: name, keys read and written. """
+    """ The text of a part's box: name, keys read, each with the number of
+    the part that writes it, and keys written. """
     info = analyzer.parts[index]
     from_start = [lk.key for lk in analyzer.links
                   if lk.reader == info.name and lk.kind == INITIAL]
-    lists = [('in', info.reads), ('out', info.outputs),
+    writer = sources(analyzer, info.name)
+    reads = [f'{key}\u00a0({writer[key]})' if key in writer else key
+             for key in info.reads]
+    lists = [('in', reads), ('out', info.outputs),
              ('set before loop', from_start)]
     return '\n'.join([f'{index}: {info.name}'] + [
         listed(label, keys, BOX_CHARS) for label, keys in lists if keys])
@@ -232,19 +248,68 @@ def draw_links(analyzer: CarLoopAnalyzer, ax: Any, page: Page) -> None:
         draw_self_link(ax, page, height[writer], (writer, kind))
 
 
+def span(height: dict[str, float], link: Link) -> tuple[float, float]:
+    """ The top and bottom row of a link along its lane. """
+    top, bottom = sorted(-height[name] / ROW for name in link[:2])
+    return top, bottom
+
+
 def rows_apart(height: dict[str, float], link: Link) -> float:
     """ The number of rows between the writer and the reader of a link. """
-    return abs(height[link[1]] - height[link[0]]) / ROW
+    top, bottom = span(height, link)
+    return bottom - top
+
+
+def shape(ends: tuple[float, float], at: Any) -> Any:
+    """ How far an arc over the rows ends bulges at the rows at, for a
+    bulge of one: an arc3 arc is a parabola along its lane. """
+    top, bottom = ends
+    return 4 * (at - top) * (bottom - at) / (bottom - top) ** 2
+
+
+def nests(inner: tuple[float, float], outer: tuple[float, float]) -> bool:
+    """ Whether an arc over the rows inner lies within one over outer. """
+    return outer[0] <= inner[0] and inner[1] <= outer[1] and inner != outer
+
+
+def outside(inner: tuple[float, float], bulge: float,
+            outer: tuple[float, float]) -> float:
+    """ The least bulge of the outer arc that keeps it outside the inner
+    arc, which bulges bulge, along all the rows of the inner arc.  At an
+    end both share, the ratio of the shapes tends to that of the lengths. """
+    at = np.linspace(*inner, NEST_SAMPLES)[1:-1]
+    ratios = list(shape(inner, at) / shape(outer, at))
+    if inner[0] == outer[0] or inner[1] == outer[1]:
+        ratios.append((outer[1] - outer[0]) / (inner[1] - inner[0]))
+    return NEST * bulge * max(ratios)
+
+
+def nested(links: list[Link], height: dict[str, float]) -> dict[Link, float]:
+    """
+    The inches each arc wants to bulge: more the longer it is, and so far
+    that it stays outside every arc within its rows, even one that starts
+    or ends where it does.  It crosses only arcs that overlap it.
+    """
+    wanted: dict[Link, float] = {}
+    for link in sorted(links, key=lambda lk: rows_apart(height, lk)):
+        ends, length = span(height, link), rows_apart(height, link)
+        shorter = [(span(height, other), b) for other, b in wanted.items()
+                   if side(other[2]) == side(link[2])
+                   and rows_apart(height, other) < length]
+        least = [outside(inner, b, ends) for inner, b in shorter
+                 if nests(inner, ends)]
+        wanted[link] = max([BULGE + BULGE_PER_ROW * length] + least
+                           + [NEST * b for _, b in shorter])
+    return wanted
 
 
 def bulges(links: list[Link], height: dict[str, float],
            page: Page) -> dict[Link, float]:
     """
-    The inches each arc bulges from its lane: more the longer it is, so
-    arcs nest, and on each side scaled down together to fit the room.
+    The inches each arc bulges from its lane, as nested() wants it, on
+    each side scaled down together to fit the room.
     """
-    wanted = {link: BULGE + BULGE_PER_ROW * rows_apart(height, link)
-              for link in links}
+    wanted = nested(links, height)
     scale = {on: fit(page.room[on], [b for link, b in wanted.items()
                                      if side(link[2]) == on])
              for on in (0, 1)}

@@ -280,12 +280,16 @@ hardware. For every key a part reads it finds the part that wrote the value:
 
 Outputs that no part reads are reported as well. The PDF shows the parts in
 loop order, one box per part with the keys it reads and writes, and keys no
-part writes or reads in red at the left. One arrow joins a writer to each of
-its readers: it leaves the writer's box by a straight line to a lane beside
-the widest box, bends along the lane and enters the reader's box by a
-straight line, so it crosses no box. Links read in the same loop are blue
-and run on the right, links read in the next loop are green and run on the
-left, and keys written or read directly in memory are purple, on the right.
+part writes or reads in red at the left. Each key a box reads has the number
+of the part that writes it in brackets, e.g. `car/pos (6)`. One arrow joins
+a writer to each of its readers: it leaves the writer's box by a straight
+line to a lane beside the widest box, bends along the lane and enters the
+reader's box by a straight line, so it crosses no box. Of two arrows on one
+side, the one within the rows of the other bulges less, so the arrows of one
+writer to several readers fan out and do not cross. Links read in the same
+loop are blue and run on the right, links read in the next loop are green
+and run on the left, and keys written or read directly in memory are
+purple, on the right.
 A part that reads its own output has a small loop on its box. A dashed
 orange arrow on the right joins a part to each part that gets it as an
 argument.
