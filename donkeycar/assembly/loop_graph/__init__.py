@@ -26,6 +26,9 @@ from donkeycar.assembly.loop_graph.uncross import uncross
 
 logger = logging.getLogger(__name__)
 
+# newer Debian and Ubuntu ship each layout of graphviz as a package
+HINT = ('; a missing layout engine comes with its package, e.g. sudo apt '
+        'install libgvplugin-neato-layout8')
 NODESEPS = ('0.08', '0.1', '0.12')   # inches between boxes of one row
 SEEDS = range(4)                      # orders of the arrows, 0 as found
 PARALLEL = 0.94     # |cos| of the angle between directions: about 20 deg
@@ -40,9 +43,10 @@ def run(program: str, args: list[str], text: str) -> str:
                            f'or brew install graphviz')
     done = subprocess.run([program] + args, input=text, text=True,
                           capture_output=True)
-    if done.returncode:
-        raise RuntimeError(f'{program} failed: {done.stderr.strip()}')
-    return done.stdout
+    if done.returncode == 0:
+        return done.stdout
+    hint = HINT if 'no layout engine' in done.stderr else ''
+    raise RuntimeError(f'{program} failed: {done.stderr.strip()}{hint}')
 
 
 def laid_out(analyzer: CarLoopAnalyzer, layout: Layout) -> str:

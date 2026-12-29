@@ -280,7 +280,8 @@ hardware. For every key a part reads it finds the part that wrote the value:
 
 Outputs that no part reads are reported as well. The PDF is drawn with
 graphviz, whose programs `dot` and `neato` must be installed
-(`brew install graphviz`, `sudo apt install graphviz`). It shows one box
+(`brew install graphviz`, `sudo apt install graphviz`; newer Debian and
+Ubuntu need `libgvplugin-neato-layout8` as well). It shows one box
 per part in loop order, from the top. One arrow joins the part that writes
 keys to each part that reads them, with the keys as its label: blue when
 read in the same loop, green when read in the next loop, purple when

@@ -8,6 +8,7 @@ import copy
 import os
 import re
 import shutil
+import subprocess
 from collections import defaultdict
 from typing import Any
 
@@ -329,3 +330,20 @@ def test_the_layout_with_the_fewest_touching_points_wins(monkeypatch):
     assert loop_graph.best_layout(None) == best_narrow
     size[best_narrow] = wide + 1
     assert loop_graph.best_layout(None) == best_wide
+
+
+def test_a_missing_layout_engine_names_its_package(tmp_path, monkeypatch):
+    """ Newer Ubuntu ships neato's layout as a package of its own: without
+    it neato fails, and the error names that package. """
+    analyzer = analyzer_of(tmp_path, 'basic.yaml')
+    real = subprocess.run
+
+    def without_neato(args, **kwargs):
+        if args[0] != 'neato':
+            return real(args, **kwargs)
+        return subprocess.CompletedProcess(
+            args, 1, '', 'There is no layout engine support for "neato"')
+    monkeypatch.setattr('donkeycar.assembly.loop_graph.subprocess.run',
+                        without_neato)
+    with pytest.raises(RuntimeError, match='libgvplugin-neato-layout8'):
+        write_loop_pdf(analyzer, str(tmp_path / 'loop.pdf'))
