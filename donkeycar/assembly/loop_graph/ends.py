@@ -32,6 +32,7 @@ class End:
     color: str
     leaves: bool        # the drawn arrow leaves the box here
     line: np.ndarray    # the arrow from this end, a point per pt
+    at: np.ndarray      # where it touches the box: its arrowhead point
 
     def side(self, node: Node) -> str:
         """ The side of the box this end touches. """
@@ -49,13 +50,21 @@ def end_piece(line: np.ndarray) -> np.ndarray:
     return line[(run > 3) & (run < APPROACH)]
 
 
+def touching_point(heads: list[str], line: np.ndarray) -> np.ndarray:
+    """ Where an end touches its box: the point of its arrowhead, else
+    the end of its line. """
+    return point(heads[0][2:]) if heads else line[0]
+
+
 def edge_ends(i: int, edge: Edge, boxes: dict[str, Node]) -> list:
     """ The box and the end of an arrow at each of its two boxes. """
     line = dense(sample(np.array(edge.ctrl)))
     ends = [(name, End(i, start, end_piece(from_end), edge.color,
-                       edge.leaves_at(start), from_end))
-            for name, start, from_end in ((edge.tail, True, line),
-                                          (edge.head, False, line[::-1]))]
+                       edge.leaves_at(start), from_end,
+                       touching_point(heads, from_end)))
+            for name, start, from_end, heads in (
+                (edge.tail, True, line, edge.start),
+                (edge.head, False, line[::-1], edge.tip))]
     return [(name, end) for name, end in ends
             if name in boxes and len(end.piece)]
 
@@ -96,21 +105,56 @@ def offsets(count: int, spread: float) -> list[float]:
     return [(n - (count - 1) / 2) * spread for n in range(count)]
 
 
-def fewest_crossings(members: list[End], axis: int,
-                     spread: float) -> list[End]:
+@dataclass(frozen=True)
+class Side:
+    """ One side of a box along which ends move: the axis it runs along,
+    its centre on that axis, the room each way from the centre and the
+    spread between moved ends. """
+    axis: int
+    centre: float
+    room: float
+    spread: float
+
+    @classmethod
+    def of(cls, node: Node, side: str, count: int) -> 'Side':
+        axis = 0 if side in ('top', 'bottom') else 1
+        centre, half = (node.x, node.half_width) if axis == 0 else \
+            (node.y, node.half_height)
+        room = max(half - CORNER, 0.0)
+        return cls(axis, centre, room,
+                   min(SPREAD, 2 * room / max(count - 1, 1)))
+
+    def targets(self, order: list[End]) -> list[float]:
+        """ Where the ends go, in this order: spread around the middle of
+        where they are now, moved as little as needed to lie within room
+        of the centre; on a side shorter than 2 CORNER all go to its
+        centre.  Ends that clash through a chain move as one group, and
+        may come close to an end that does not clash. """
+        offs = offsets(len(order), self.spread)
+        low = self.centre - self.room - offs[0]
+        high = self.centre + self.room - offs[-1]
+        now = float(np.mean([end.at[self.axis] for end in order]))
+        return [min(max(now, low), high) + off for off in offs]
+
+    def shifts(self, order: list[End]) -> list[float]:
+        """ How far each end moves along the side, in this order. """
+        return [place - end.at[self.axis]
+                for end, place in zip(order, self.targets(order))]
+
+
+def fewest_crossings(members: list[End], span: Side) -> list[End]:
     """ The order of the ends along the side in which the arrows, moved
-    apart, cross each other the least; first the given order. """
+    to their places, cross each other the least; first the given order. """
     if len(members) > MOST_ORDERS:
         return members
     return list(min(permutations(members),
-                    key=lambda order: order_crossings(order, axis, spread)))
+                    key=lambda order: order_crossings(list(order), span)))
 
 
-def order_crossings(order: tuple, axis: int, spread: float) -> int:
-    """ How often the arrows cross with their ends moved apart in this
-    order. """
-    lines = [moved_line(end.line[::3], off, axis) for end, off in
-             zip(order, offsets(len(order), spread))]
+def order_crossings(order: list[End], span: Side) -> int:
+    """ How often the arrows cross with their ends moved in this order. """
+    lines = [moved_line(end.line[::3], shift, span.axis)
+             for end, shift in zip(order, span.shifts(order))]
     return sum(crossings(a, b) for i, a in enumerate(lines)
                for b in lines[i + 1:])
 
@@ -138,15 +182,18 @@ def moves_on_side(node: Node, members: list[End], side: str) -> dict:
     """ The moves of the ends on one side of a box that lie together. """
     if len(members) < 2:
         return {}
-    axis = 0 if side in ('top', 'bottom') else 1
+    span = Side.of(node, side, len(members))
     # in the order of where the arrows go, so moving does not cross
-    members.sort(key=lambda end: end.line[min(len(end.line) - 1,
-                                              AWAY)][axis])
-    room = (node.half_width if axis == 0 else node.half_height) - CORNER
-    spread = min(SPREAD, 2 * room / max(len(members) - 1, 1))
-    members = fewest_crossings(members, axis, spread)
-    return {(end.edge, end.start): (off, 0) if axis == 0 else (0, off)
-            for end, off in zip(members, offsets(len(members), spread))}
+    members = sorted(members, key=lambda end: end.line[
+        min(len(end.line) - 1, AWAY)][span.axis])
+    order = fewest_crossings(members, span)
+    return {(end.edge, end.start): shift_along(span.axis, shift)
+            for end, shift in zip(order, span.shifts(order))}
+
+
+def shift_along(axis: int, shift: float) -> tuple[float, float]:
+    """ A move by shift along an axis. """
+    return (shift, 0.0) if axis == 0 else (0.0, shift)
 
 
 def move(edge: Edge, start: bool, shift: tuple[float, float]) -> None:

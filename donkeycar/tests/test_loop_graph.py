@@ -21,7 +21,7 @@ from donkeycar.assembly.analyzer import (
 from donkeycar.assembly.loop_graph import (
     NODESEPS, SEEDS, best_layout, finished, write_loop_pdf)
 from donkeycar.assembly.loop_graph.ends import (
-    SPREAD, clashing, ends_at, shift_ends)
+    CORNER, SPREAD, clashing, ends_at, shift_ends, touching_point)
 from donkeycar.assembly.loop_graph.labels import (
     FONT, GAP, LINE, label_box, overlap)
 from donkeycar.assembly.loop_graph.laid import (
@@ -29,6 +29,8 @@ from donkeycar.assembly.loop_graph.laid import (
 from donkeycar.assembly.loop_graph.source import (
     COLOR, Layout, dot_source)
 from donkeycar.assembly.loop_graph.uncross import first_crossing, uncross
+from donkeycar.assembly.builder import CarBuilder
+from donkeycar.tests.test_car_builder import THIS, write
 from donkeycar.tests.yaml_car_fakes import car_config, plan
 
 CARS = ['donkey5.yaml', 'cv_control.yaml', 'complete.yaml']
@@ -309,6 +311,27 @@ def test_ends_moves_on_shipped_cars_only_ends_that_clash(drawn, car):
                 for k in clashing(ends, [e.side(boxes[name]) for e in ends])}
     assert moved(before, found) <= together
     assert moved(before, found)
+    assert outside_their_side(found, boxes, moved(before, found)) == []
+
+
+def outside_their_side(found: list, boxes: dict, ends: set) -> list:
+    """ The moved ends that touch their box closer than CORNER to the end
+    of its side, or off it. """
+    return [(found[i].tail, found[i].head, start) for i, start in ends
+            if off_side(found[i], start, boxes)]
+
+
+def off_side(edge: Edge, start: bool, boxes: dict) -> bool:
+    """ Whether an end touches its box closer than CORNER to the end of
+    its side, or off it. """
+    box = boxes[edge.tail if start else edge.head]
+    line = np.array(edge.ctrl if start else edge.ctrl[::-1])
+    at = touching_point(edge.start if start else edge.tip, line)
+    dx, dy = abs(at[0] - box.x), abs(at[1] - box.y)
+    on_top_or_bottom = dy / box.half_height >= dx / box.half_width
+    along, half = (dx, box.half_width) if on_top_or_bottom else \
+        (dy, box.half_height)
+    return along > half - CORNER + 0.01
 
 
 def test_the_layout_with_the_fewest_touching_points_wins(monkeypatch):
@@ -347,3 +370,54 @@ def test_a_missing_layout_engine_names_its_package(tmp_path, monkeypatch):
                         without_neato)
     with pytest.raises(RuntimeError, match='libgvplugin-neato-layout8'):
         write_loop_pdf(analyzer, str(tmp_path / 'loop.pdf'))
+
+
+def built_analyzer(car_dir: Any, text: str) -> CarLoopAnalyzer:
+    """ The analyzer of a car written from yaml text. """
+    car = write(car_dir / 'car.yaml', text)
+    return CarLoopAnalyzer(CarBuilder(car_config(car_dir), car).plan())
+
+
+def test_a_car_without_arrows_is_drawn(tmp_path):
+    """ A car of one part that reads and writes nothing has no arrow. """
+    analyzer = built_analyzer(tmp_path, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: alone
+        """)
+    path = write_loop_pdf(analyzer, str(tmp_path / 'loop.pdf'))
+    with open(path, 'rb') as f:
+        assert f.read(4) == b'%PDF'
+
+
+def test_keys_with_brackets_and_invis_keep_their_labels(tmp_path):
+    """ A ] in a key does not end the attributes of its arrow, and a key
+    with 'invis' in its name does not hide its arrow. """
+    analyzer = built_analyzer(tmp_path, f"""
+        parts:
+          - type: {THIS}.Adder
+            name: imu
+            outputs: ["imu[0]"]
+          - type: {THIS}.Adder
+            name: camera
+            outputs: [camera/invisible]
+          - type: {THIS}.Adder
+            name: reader
+            inputs: ["imu[0]", camera/invisible]
+        """)
+    text = finished(best_layout(analyzer))
+    shown = {e.ends(): label for e, label, _ in labelled(text)}
+    assert shown[('imu', 'reader')] == 'imu[0]'
+    assert shown[('camera', 'reader')] == 'camera/invisible'
+
+
+def test_ends_near_a_corner_stay_on_their_side():
+    """ Two arrows leave the top of a box together near its right corner:
+    moved apart, both ends stay within the side, CORNER from its end. """
+    corner = BOX.half_width - 1
+    found = [arrow('box', 'l', [(corner, TOP), (corner - 20, FAR)]),
+             arrow('box', 'r', [(corner, TOP), (corner + 20, FAR)])]
+    assert shift_ends(found, {'box': BOX}) == 2
+    xs = sorted(e.ctrl[0][0] for e in found)
+    assert xs[1] == pytest.approx(BOX.half_width - CORNER)
+    assert xs[1] - xs[0] == pytest.approx(SPREAD)

@@ -13,7 +13,8 @@ import re
 import numpy as np
 
 from donkeycar.assembly.loop_graph.laid import (
-    ATTRIBUTES, attribute, curve_points, edges, flat, nodes, point, value)
+    ATTRIBUTES, attribute, curve_points, edges, flat, matched_value, nodes,
+    point, value)
 from donkeycar.assembly.loop_graph.source import EDGE, KEYS
 
 FONT = float(EDGE['fontsize'])  # the font size of the arrow labels
@@ -94,16 +95,17 @@ class LabelPlacer:
     def place(self, m: re.Match) -> str:
         """ The attributes of an arrow with its keys as a placed label. """
         attrs = m.group(0)
-        keys = value(attrs, KEYS)
+        found = attribute(attrs, KEYS)
         pts = self.curves.get(m.start())
-        if not pts:
+        if not (found and pts):
             return attrs
-        if 'labelend=head' in attrs:
+        keys = matched_value(found)
+        if value(attrs, 'labelend') == 'head':
             pts = pts[::-1]
         others = [p for k, p in self.points if k != m.start()]
         _, box, x, y = self.best(keys, pts, others)
         self.labels.append(box)
-        return attrs.replace(attribute(attrs, KEYS).group(0),
+        return attrs.replace(found.group(0),
                              f'label="{keys}", lp="{x:.2f},{y:.2f}"')
 
     def best(self, keys: str, pts: list, others: list) -> tuple:
@@ -170,4 +172,4 @@ def place_labels(laid: str) -> str:
     """ The laid out graph with a label for every arrow with keys. """
     text = flat(laid)
     placer = LabelPlacer(text)
-    return re.sub(rf'\[[^\]]*\b{KEYS}=[^\]]*\]', placer.place, text)
+    return re.sub(ATTRIBUTES, placer.place, text)

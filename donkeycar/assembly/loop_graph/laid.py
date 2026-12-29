@@ -1,7 +1,7 @@
 """
 Read a graph that dot has laid out (dot -Tdot): the boxes and the arrows
 with the points of their curves, and write changed curves back; and the
-geometry of those curves.  Names and keys must not contain ']'.
+geometry of those curves.
 """
 import re
 from dataclasses import dataclass, field
@@ -10,10 +10,13 @@ import numpy as np
 
 from donkeycar.assembly.loop_graph.source import NODE
 
-NAME = r'("[^"]*"|[\w.]+)(?::\w+)?'
-EDGE = NAME + r'\s*->\s*' + NAME + r'\s*\[([^\]]*)\]'
-NODE_LINE = r'^\s*' + NAME + r'\s*\[([^\]]*)\]'
-ATTRIBUTES = r'\[[^\]]*\]'
+QUOTED = r'"(?:[^"\\]|\\.)*"'
+NAME = rf'({QUOTED}|[\w.]+)(?::\w+)?'
+# the attributes in brackets; a ] in a quoted value does not end them
+INSIDE = rf'(?:[^\]"]|{QUOTED})*'
+ATTRIBUTES = rf'\[({INSIDE})\]'
+EDGE = NAME + r'\s*->\s*' + NAME + r'\s*' + ATTRIBUTES
+NODE_LINE = r'^\s*' + NAME + r'\s*' + ATTRIBUTES
 SAMPLES = 24        # points on each cubic piece of a curve
 NEAR = 3.0          # pt: closer than this counts as touching
 POINTS_PER_INCH = 72
@@ -26,20 +29,28 @@ def flat(laid: str) -> str:
 
 def attribute(attrs: str, name: str) -> re.Match | None:
     """ An attribute and its value, quoted or a plain word. """
-    return re.search(rf'\b{name}=("([^"]*)"|[^,\]\s]+)', attrs)
+    return re.search(rf'\b{name}=("((?:[^"\\]|\\.)*)"|[^,\]\s]+)', attrs)
+
+
+def matched_value(found: re.Match) -> str:
+    """ The value of a found attribute, without its quotes. """
+    return found.group(2) if found.group(2) is not None else found.group(1)
 
 
 def value(attrs: str, name: str) -> str | None:
     """ The value of an attribute, or None. """
     found = attribute(attrs, name)
-    if not found:
-        return None
-    return found.group(2) if found.group(2) is not None else found.group(1)
+    return matched_value(found) if found else None
 
 
 def point(text: str) -> np.ndarray:
     """ A point written as x,y. """
     return np.array(tuple(map(float, text.split(','))))
+
+
+def invisible(attrs: str) -> bool:
+    """ Whether the style of a box or an arrow makes it invisible. """
+    return 'invis' in (value(attrs, 'style') or '').split(',')
 
 
 def control_points(pos: str) -> list[np.ndarray]:
@@ -67,7 +78,7 @@ def nodes(text: str) -> dict[str, Node]:
     for m in re.finditer(NODE_LINE, text, re.M):
         attrs = m.group(2)
         pos, width = value(attrs, 'pos'), value(attrs, 'width')
-        if not (pos and width) or 'invis' in attrs or ' ' in pos:
+        if not (pos and width) or invisible(attrs) or ' ' in pos:
             continue
         x, y = point(pos)
         height = float(value(attrs, 'height') or NODE['height'])
@@ -110,12 +121,12 @@ def edges(text: str) -> list[Edge]:
     for m in re.finditer(EDGE, text):
         attrs = m.group(3)
         pos = value(attrs, 'pos')
-        if 'invis' in attrs or not pos:
+        if invisible(attrs) or not pos:
             continue
         tokens = pos.split()
         found.append(Edge(
             m.group(1).strip('"'), m.group(2).strip('"'), m.span(3), attrs,
-            pos, value(attrs, 'color') or '', 'dir=back' in attrs,
+            pos, value(attrs, 'color') or '', value(attrs, 'dir') == 'back',
             control_points(pos), [t for t in tokens if t.startswith('s,')],
             [t for t in tokens if t.startswith('e,')]))
     return found

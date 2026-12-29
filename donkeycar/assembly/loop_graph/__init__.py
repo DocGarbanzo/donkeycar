@@ -85,6 +85,8 @@ def touching(laid: str) -> float:
     same direction.  Arrows into the same part are not counted: where
     they meet, it is clear where they end. """
     found = edges(flat(laid))
+    if not found:
+        return 0.0
     readers = np.array([e.ends()[1] for e in found])
     parts = [inner(sample(np.array(e.ctrl))) for e in found]
     owner = np.concatenate([np.full(len(p), i)

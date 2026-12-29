@@ -302,7 +302,7 @@ rules hold:
   label; only if no such spot is found near its arrow it does.
 - Arrows that leave a part together, or arrows of different colours that
   reach the same part, have their ends moved apart along the side of the
-  box.
+  box; the moved ends stay on the side, 4 pt or more from its corners.
 - Two arrows of one colour that leave or reach the same part and cross
   exchange their pieces up to the crossing, so they join the same parts
   but do not cross, as long as each label stays with its arrow.
