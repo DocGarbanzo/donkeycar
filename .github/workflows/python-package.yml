@@ -29,5 +29,12 @@ jobs:
       - name: Install a virtual display for the UI tests
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libmtdev1
+      # the car loop graph is drawn by the dot and neato programs
+      - name: Install graphviz on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y graphviz
+      - name: Install graphviz on macOS
+        if: runner.os == 'macOS'
+        run: brew install graphviz
       - name: Run tests
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}uv run --no-sync pytest

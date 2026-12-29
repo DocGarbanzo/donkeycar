@@ -17,7 +17,6 @@ MEMORY_READS.
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any
 
 from donkeycar.assembly import factory
 from donkeycar.assembly.builder import CarPlan, PartPlan
@@ -30,14 +29,8 @@ DIRECT = 'written directly'
 INITIAL = 'initial memory'
 VEHICLE = 'vehicle'
 NOT_WRITTEN = 'not written'
-NOT_READ = 'not read'
 # keys that the vehicle loop itself reads
 VEHICLE_INPUTS = ('user/stop',)
-# a part given to another part as an argument
-USED_BY = 'used by'
-COLORS = {SAME_LOOP: 'tab:blue', PREVIOUS_LOOP: 'tab:green',
-          DIRECT: 'tab:purple', INITIAL: 'tab:gray', NOT_WRITTEN: 'tab:red',
-          NOT_READ: 'tab:red', USED_BY: 'tab:orange'}
 
 
 @dataclass(frozen=True)
@@ -166,10 +159,9 @@ class CarLoopAnalyzer:
         :param path: the PDF file to write
         :return:     the path written
         """
-        from donkeycar.assembly.loop_plot import plot_loop
-        figure = plot_loop(self)
+        from donkeycar.assembly.loop_graph import write_loop_pdf
         directory = os.path.dirname(os.path.abspath(path))
         os.makedirs(directory, exist_ok=True)
-        figure.savefig(path)
+        write_loop_pdf(self, path)
         logger.info(f'Wrote car loop graph to {path}')
         return path
