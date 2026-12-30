@@ -278,18 +278,31 @@ hardware. For every key a part reads it finds the part that wrote the value:
 - else a part that writes it directly, or the `memory` block,
 - else nobody: the input is reported as not written.
 
-Outputs that no part reads are reported as well. The PDF shows the parts in
-loop order, one box per part with the keys it reads and writes, and keys no
-part writes or reads in red at the left. Each key a box reads has the number
-of the part that writes it in brackets, e.g. `car/pos (6)`. One arrow joins
-a writer to each of its readers: it leaves the writer's box by a straight
-line to a lane beside the widest box, bends along the lane and enters the
-reader's box by a straight line, so it crosses no box. Of two arrows on one
-side, the one within the rows of the other bulges less, so the arrows of one
-writer to several readers fan out and do not cross. Links read in the same
-loop are blue and run on the right, links read in the next loop are green
-and run on the left, and keys written or read directly in memory are
-purple, on the right.
-A part that reads its own output has a small loop on its box. A dashed
-orange arrow on the right joins a part to each part that gets it as an
-argument.
+Outputs that no part reads are reported as well. The PDF is drawn with
+graphviz, whose programs `dot` and `neato` must be installed
+(`brew install graphviz`, `sudo apt install graphviz`; newer Debian and
+Ubuntu need `libgvplugin-neato-layout8` as well). It shows one box
+per part in loop order, from the top. One arrow joins the part that writes
+keys to each part that reads them, with the keys as its label: blue when
+read in the same loop, green when read in the next loop, purple when
+written or read directly in memory and grey from the memory set before the
+loop. A dashed orange arrow joins a part to each part that gets it as an
+argument. Red boxes beside a part list its keys that no part writes (left)
+or reads (right).
+
+The graph is laid out by `dot` several times, with other gaps between
+boxes and other orders of the arrows (`NODESEPS` and `SEEDS` in
+`donkeycar/assembly/loop_graph/__init__.py`); the layout in which arrows
+run along each other the least, then the narrowest, is kept. Then these
+rules hold:
+
+- A label sits to the left of its arrow, just before the line, or above a
+  line that runs sideways: a label belongs to the arrow that starts just
+  right of its end. A label is placed where it covers no box and no other
+  label; only if no such spot is found near its arrow it does.
+- Arrows that leave a part together, or arrows of different colours that
+  reach the same part, have their ends moved apart along the side of the
+  box; the moved ends stay on the side, 4 pt or more from its corners.
+- Two arrows of one colour that leave or reach the same part and cross
+  exchange their pieces up to the crossing, so they join the same parts
+  but do not cross, as long as each label stays with its arrow.

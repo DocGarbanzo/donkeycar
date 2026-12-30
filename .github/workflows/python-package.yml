@@ -29,5 +29,18 @@ jobs:
       - name: Install a virtual display for the UI tests
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libmtdev1
+      # the car loop graph is drawn by the dot and neato programs
+      # newer Ubuntu ships the neato layout as a package of its own
+      - name: Install graphviz on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y graphviz
+          if apt-cache show libgvplugin-neato-layout8 > /dev/null 2>&1; then
+            sudo apt-get install -y libgvplugin-neato-layout8
+          fi
+          echo 'digraph { a -> b }' | neato -Tpdf > /dev/null
+      - name: Install graphviz on macOS
+        if: runner.os == 'macOS'
+        run: brew install graphviz
       - name: Run tests
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}uv run --no-sync pytest
