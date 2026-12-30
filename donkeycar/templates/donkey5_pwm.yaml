@@ -6,7 +6,7 @@ loop:
   max_loop_count: cfg.MAX_LOOPS
 parts:
   - type: actuator.RCReceiver
-    arguments: {gpio: cfg.THROTTLE_RC_GPIO}
+    arguments: {gpio: cfg.PICO_THROTTLE_RC_GPIO}
     outputs: [user/throttle, user/throttle_on]
   - type: actuator.DigitalOutput
     arguments: {gpio: cfg.PWM_COMMAND_OUTPUT_GPIO}

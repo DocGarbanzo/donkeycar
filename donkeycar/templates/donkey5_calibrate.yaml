@@ -10,11 +10,11 @@ parts:
   # and channel 3, each with its value and whether it is on
   - type: actuator.RCReceiver
     name: rc_steering
-    arguments: {gpio: cfg.STEERING_RC_GPIO}
+    arguments: {gpio: cfg.PICO_STEERING_RC_GPIO}
     outputs: [user/angle, user/angle_on]
   - type: actuator.RCReceiver
     name: rc_throttle
-    arguments: {gpio: cfg.THROTTLE_RC_GPIO}
+    arguments: {gpio: cfg.PICO_THROTTLE_RC_GPIO}
     outputs: [user/throttle, user/throttle_on]
   - type: actuator.RCReceiver
     name: rc_ch3

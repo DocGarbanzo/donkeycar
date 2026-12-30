@@ -416,6 +416,12 @@ def test_central_config_has_the_renamed_settings():
     assert central.SPEED_PID_P == 0.05
     assert central.CV_THROTTLE_STEP == 0.05
     assert central.THROTTLE_STEP == 0.01
+    # donkey5 drives and reads the RC receiver through the Pico; the
+    # other cars use PCA9685 channels and pigpio pins
+    assert (central.PICO_STEERING_GPIO, central.PICO_THROTTLE_GPIO,
+            central.PICO_STEERING_RC_GPIO, central.PICO_THROTTLE_RC_GPIO) \
+        == ('PICO.BCM.16', 'PICO.BCM.17', 'PICO.BCM.18', 'PICO.BCM.19')
+    assert (central.STEERING_CHANNEL, central.STEERING_RC_GPIO) == (1, 26)
 
 
 def test_migration_moves_differing_settings(car_dir):
@@ -525,6 +531,82 @@ def test_migration_keeps_the_pid_of_a_path_follow_car(car_dir):
     migrated, text = migrated_config(car_dir, "PID_P = -0.7\n")
     assert migrated.PID_P == -0.7
     assert 'CV_' not in text and 'SPEED_' not in text
+
+
+def test_migration_keeps_data_and_models_paths_outside_the_car(car_dir):
+    migrated, text = migrated_config(car_dir, """
+        import os
+        CAR_PATH = PACKAGE_PATH = os.path.dirname(os.path.realpath(__file__))
+        DATA_PATH = '/media/usb/data'
+        MODELS_PATH = os.path.join(CAR_PATH, 'models')
+        """)
+    assert migrated.DATA_PATH == '/media/usb/data'
+    # the models path is the default one of the car, so it is not moved
+    assert migrated.MODELS_PATH == os.path.join(str(car_dir), 'models')
+    assert 'MODELS_PATH' not in text and 'CAR_PATH' not in text
+
+
+def test_migration_keeps_a_setting_set_in_an_if_block(car_dir):
+    migrated, text = migrated_config(car_dir, """
+        import os
+        if os.path.sep:
+            IMAGE_W = 192
+        """)
+    assert migrated.IMAGE_W == 192
+    assert 'IMAGE_W = 192' in text
+
+
+def test_migration_refuses_a_setting_it_cannot_move(car_dir):
+    # a setting with no top level statement and no literal value
+    config = write(car_dir / 'config.py', """
+        if True:
+            def triple(x):
+                return 3 * x
+            FIELD_AGGREGATIONS = [{'output_key': 'x', 'transform': triple}]
+        """)
+    with pytest.raises(ValueError, match='FIELD_AGGREGATIONS'):
+        migrate_car_config(str(car_dir))
+    # nothing changed
+    assert os.path.exists(config)
+    assert not os.path.exists(config + '.bak')
+
+
+def test_migration_keeps_a_personal_setting_of_a_statement_of_two(car_dir):
+    migrated, text = migrated_config(car_dir, "IMAGE_W = IMAGE_H = 192\n",
+                                     myconfig='IMAGE_W = 160\n')
+    assert (migrated.IMAGE_W, migrated.IMAGE_H) == (160, 192)
+
+
+def test_migration_refuses_to_set_a_personal_setting_again(car_dir):
+    # the source of a value that is no literal also sets TRANSFORM_A,
+    # which myconfig.py sets
+    write(car_dir / 'myconfig.py', 'TRANSFORM_A = None\n')
+    config = write(car_dir / 'config.py', """
+        def triple(x):
+            return 3 * x
+        TRANSFORM_A = TRANSFORM_B = triple
+        """)
+    with pytest.raises(ValueError, match='TRANSFORM_A'):
+        migrate_car_config(str(car_dir))
+    assert os.path.exists(config)
+
+
+def test_migration_renames_the_pico_pins_of_a_donkey5_car(car_dir):
+    central = dk.load_config(car_path=str(car_dir))
+    # CH3_RC_GPIO and BATTERY_GPIO mark a donkey5 config
+    migrated, text = migrated_config(car_dir, """
+        CH3_RC_GPIO = "PICO.BCM.20"
+        STEERING_CHANNEL = "PICO.BCM.6"
+        THROTTLE_CHANNEL = "PICO.BCM.7"
+        STEERING_RC_GPIO = "PICO.BCM.8"
+        THROTTLE_RC_GPIO = "PICO.BCM.9"
+        """)
+    assert (migrated.PICO_STEERING_GPIO, migrated.PICO_THROTTLE_GPIO,
+            migrated.PICO_STEERING_RC_GPIO, migrated.PICO_THROTTLE_RC_GPIO) \
+        == ('PICO.BCM.6', 'PICO.BCM.7', 'PICO.BCM.8', 'PICO.BCM.9')
+    # the PCA9685 channels and pigpio pins of the other cars stay
+    assert (migrated.STEERING_CHANNEL, migrated.STEERING_RC_GPIO) == \
+        (central.STEERING_CHANNEL, central.STEERING_RC_GPIO)
 
 
 def test_update_renames_the_settings_of_a_car_migrated_before(car_dir):

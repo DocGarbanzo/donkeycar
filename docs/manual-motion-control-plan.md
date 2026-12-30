@@ -79,7 +79,7 @@ Do not:
 - `PWMSteering`
 - `PulseController`
 - `PwmPinPico`
-- `STEERING_CHANNEL = "PICO.BCM.16"`
+- `PICO_STEERING_GPIO = "PICO.BCM.16"`
 
 Steering will stay centered for initial motion-control work.
 
@@ -88,7 +88,7 @@ Steering will stay centered for initial motion-control work.
 - `PWMThrottle`
 - `PulseController`
 - `PwmPinPico`
-- `THROTTLE_CHANNEL = "PICO.BCM.17"`
+- `PICO_THROTTLE_GPIO = "PICO.BCM.17"`
 - `THROTTLE_STOPPED_PWM = 370`
 
 ### Odometer

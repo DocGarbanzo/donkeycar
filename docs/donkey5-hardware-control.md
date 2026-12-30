@@ -51,7 +51,7 @@ From the vehicle perspective, steering accepts a normalized angle in
 
 Settings of the donkey5 car:
 
-- `STEERING_CHANNEL = "PICO.BCM.16"`
+- `PICO_STEERING_GPIO = "PICO.BCM.16"`
 - `STEERING_LEFT_PWM = 220`
 - `STEERING_RIGHT_PWM = 500`
 
@@ -74,7 +74,7 @@ Throttle path in `donkey5.yaml`:
 
 Settings of the donkey5 car:
 
-- `THROTTLE_CHANNEL = "PICO.BCM.17"`
+- `PICO_THROTTLE_GPIO = "PICO.BCM.17"`
 - `THROTTLE_FORWARD_PWM = 460`
 - `THROTTLE_STOPPED_PWM = 370`
 - `THROTTLE_REVERSE_PWM = 280`
@@ -178,7 +178,7 @@ Exact setup snippet:
 from donkeycar.config import load_config
 cfg = load_config(car_path='~/mycar')
 STEERING_CHANNEL, STEERING_LEFT_PWM, STEERING_RIGHT_PWM = (
-    cfg.STEERING_CHANNEL, cfg.STEERING_LEFT_PWM, cfg.STEERING_RIGHT_PWM)
+    cfg.PICO_STEERING_GPIO, cfg.STEERING_LEFT_PWM, cfg.STEERING_RIGHT_PWM)
 from donkeycar.parts.pins import pwm_pin_by_id
 from donkeycar.parts.actuator import PulseController, PWMSteering
 
@@ -234,7 +234,7 @@ Exact setup snippet:
 from donkeycar.config import load_config
 cfg = load_config(car_path='~/mycar')
 THROTTLE_CHANNEL, THROTTLE_FORWARD_PWM = (
-    cfg.THROTTLE_CHANNEL, cfg.THROTTLE_FORWARD_PWM)
+    cfg.PICO_THROTTLE_GPIO, cfg.THROTTLE_FORWARD_PWM)
 THROTTLE_STOPPED_PWM, THROTTLE_REVERSE_PWM = (
     cfg.THROTTLE_STOPPED_PWM, cfg.THROTTLE_REVERSE_PWM)
 from donkeycar.parts.pins import pwm_pin_by_id

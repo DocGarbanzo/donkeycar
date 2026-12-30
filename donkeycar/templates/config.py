@@ -1275,6 +1275,17 @@ SPEED_PID_I = 0.3
 
 SPEED_PID_D = 0.0010  # 0.0005
 
+# Pico pins of the steering servo and the ESC, and of the steering and
+# throttle channels of the RC receiver; the other cars use STEERING_CHANNEL,
+# THROTTLE_CHANNEL, STEERING_RC_GPIO and THROTTLE_RC_GPIO
+PICO_STEERING_GPIO = "PICO.BCM.16"
+
+PICO_THROTTLE_GPIO = "PICO.BCM.17"
+
+PICO_STEERING_RC_GPIO = "PICO.BCM.18"
+
+PICO_THROTTLE_RC_GPIO = "PICO.BCM.19"
+
 CH3_RC_GPIO = "PICO.BCM.20"
 
 ODOMETER_GPIO = "PICO.BCM.2"

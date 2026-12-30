@@ -25,11 +25,8 @@ def signals(monkeypatch):
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    return car_config(tmp_path, DRIVE_LOOP_HZ=HZ,
-                      STEERING_CHANNEL='PICO.BCM.16',
-                      THROTTLE_CHANNEL='PICO.BCM.17',
-                      STEERING_RC_GPIO='PICO.BCM.18',
-                      THROTTLE_RC_GPIO='PICO.BCM.19')
+    # the pins of the central config, as in a car of donkey createcar
+    return car_config(tmp_path, DRIVE_LOOP_HZ=HZ)
 
 
 # --- inputs that no part writes ------------------------------------------
@@ -69,8 +66,8 @@ def test_other_commands_write_all_their_inputs(cfg, signals):
 # --- driving the built car ------------------------------------------------
 
 def test_rc_driving_reaches_the_pwm_and_the_tub(cfg, signals):
-    signals.update({cfg.STEERING_RC_GPIO: RC_MAX,
-                    cfg.THROTTLE_RC_GPIO: RC_MAX, cfg.CH3_RC_GPIO: RC_MIN})
+    signals.update({cfg.PICO_STEERING_RC_GPIO: RC_MAX,
+                    cfg.PICO_THROTTLE_RC_GPIO: RC_MAX, cfg.CH3_RC_GPIO: RC_MIN})
     car = build(cfg, 'donkey5.yaml')
     run_loops(car, 5)
     assert part(car, 'PWMSteering').pulse == cfg.STEERING_RIGHT_PWM
@@ -84,6 +81,17 @@ def test_rc_driving_reaches_the_pwm_and_the_tub(cfg, signals):
     assert (first['car/speed'], first['car/voltage']) == (SPEED, VOLTAGE)
     assert (first['car/pos'], first['car/gyro']) == (POS, GYRO)
     assert car.loop == {'rate_hz': HZ, 'max_loop_count': cfg.MAX_LOOPS}
+
+
+def test_a_new_car_drives_and_reads_the_rc_receiver_on_the_pico(cfg,
+                                                               signals):
+    car = build(cfg, 'donkey5.yaml', no_cam=True)
+    steering = part(car, 'PWMSteering').controller.pwm_pin
+    throttle = part(car, 'PWMThrottle').controller.pwm_pin
+    shut_down(car)
+    assert (steering.pin_id, throttle.pin_id) == ('PICO.BCM.16',
+                                                  'PICO.BCM.17')
+    assert set(signals) == {'PICO.BCM.18', 'PICO.BCM.19', 'PICO.BCM.20'}
 
 
 def test_rc_channel_3_wipes_the_last_second(cfg, signals):
@@ -103,7 +111,7 @@ def test_rc_channel_3_wipes_the_last_second(cfg, signals):
 
 
 def test_full_brake_for_a_second_stops_the_car(cfg, signals):
-    signals[cfg.THROTTLE_RC_GPIO] = RC_MIN
+    signals[cfg.PICO_THROTTLE_RC_GPIO] = RC_MIN
     car = build(cfg, 'donkey5.yaml', no_cam=True)
     run_loops(car, HZ - 1)
     assert not car.vehicle.mem['user/stop']
@@ -115,7 +123,7 @@ def test_pilot_of_the_database_steers_with_its_transformations(cfg,
                                                                signals):
     model = add_model(cfg, 'sq_mem_lap', TRANSFORMATIONS=['CROP'],
                       ROI_CROP_TOP=20)
-    signals[cfg.THROTTLE_RC_GPIO] = RC_MAX
+    signals[cfg.PICO_THROTTLE_RC_GPIO] = RC_MAX
     car = build(cfg, 'donkey5.yaml', model=model)
     run_loops(car, 3)
     pilot = part(car, 'pilot')
@@ -134,7 +142,7 @@ def test_pilot_of_the_database_steers_with_its_transformations(cfg,
 
 def test_rc_channel_3_toggles_pilot_throttle_and_estop(cfg, signals):
     model = add_model(cfg, model_type='linear')
-    signals.update({cfg.THROTTLE_RC_GPIO: RC_MAX, cfg.CH3_RC_GPIO: RC_MIN})
+    signals.update({cfg.PICO_THROTTLE_RC_GPIO: RC_MAX, cfg.CH3_RC_GPIO: RC_MIN})
     car = build(cfg, 'donkey5.yaml', model=model, no_cam=True)
     mem = car.vehicle.mem
     run_loops(car, 2)
@@ -212,8 +220,8 @@ def test_verbose_is_a_drive_option_of_the_car():
 # --- the other commands ---------------------------------------------------
 
 def test_calibrate_prints_the_rc_values(cfg, signals, capsys):
-    signals.update({cfg.STEERING_RC_GPIO: RC_MAX,
-                    cfg.THROTTLE_RC_GPIO: RC_MIN, cfg.CH3_RC_GPIO: RC_MAX})
+    signals.update({cfg.PICO_STEERING_RC_GPIO: RC_MAX,
+                    cfg.PICO_THROTTLE_RC_GPIO: RC_MIN, cfg.CH3_RC_GPIO: RC_MAX})
     car = build(cfg, 'donkey5_calibrate.yaml')
     run_loops(car, 1)
     assert capsys.readouterr().out.splitlines()[-1] == \
@@ -236,16 +244,16 @@ def test_led_shows_the_test_signal(cfg, signals):
 
 
 def test_pwm_sets_the_output_while_throttle_is_forward(cfg, signals):
-    signals[cfg.THROTTLE_RC_GPIO] = RC_MAX
+    signals[cfg.PICO_THROTTLE_RC_GPIO] = RC_MAX
     car = build(cfg, 'donkey5_pwm.yaml')
     run_loops(car, 1)
-    signals[cfg.THROTTLE_RC_GPIO] = RC_CENTER
+    signals[cfg.PICO_THROTTLE_RC_GPIO] = RC_CENTER
     run_loops(car, 1)
     assert part(car, 'DigitalOutput').pin.states == [True, False]
 
 
 def test_pulsein_outputs_the_rc_steering(cfg, signals):
-    signals[cfg.STEERING_RC_GPIO] = RC_MIN
+    signals[cfg.PICO_STEERING_RC_GPIO] = RC_MIN
     car = build(cfg, 'donkey5_pulsein.yaml')
     run_loops(car, 1)
     assert part(car, 'PWMSteering').pulse == cfg.STEERING_LEFT_PWM

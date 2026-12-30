@@ -38,7 +38,12 @@ A car made before the central config still has a `config.py`. Run
 `donkey update` in its folder once: it appends the settings of `config.py`
 that differ from the central config to `myconfig.py`, keeps both old files as
 `*.bak` and removes `config.py`. `donkey drive` refuses to start while a
-`config.py` is there.
+`config.py` is there. `DATA_PATH` and `MODELS_PATH` move only when they
+name another folder than `data` and `models` of the car. A setting that
+`config.py` sets inside an `if` or `try` block moves as its value. `donkey
+update` stops before it changes a file when a setting cannot move this
+way: a value that is no Python literal outside a top level statement, or
+a statement that is no literal and also sets a setting of `myconfig.py`.
 
 Some settings were renamed because templates used one name for different
 things:
@@ -53,10 +58,17 @@ things:
 |---|---|
 | `PID_P`, `PID_I`, `PID_D` | `SPEED_PID_P`, `SPEED_PID_I`, `SPEED_PID_D` |
 
-`PID_P`, `PID_I` and `PID_D` keep their meaning of the path_follow car.
-`donkey update` moves these settings under their new names: from a
-`config.py` with `SCAN_Y` and `TARGET_PIXEL` (cv_control) or with
-`ODOMETER_GPIO` or `LAP_TIMER_GPIO` (donkey3, donkey5). Where the car's
+| Old name in donkey5 | New name |
+|---|---|
+| `STEERING_CHANNEL`, `THROTTLE_CHANNEL` | `PICO_STEERING_GPIO`, `PICO_THROTTLE_GPIO` |
+| `STEERING_RC_GPIO`, `THROTTLE_RC_GPIO` | `PICO_STEERING_RC_GPIO`, `PICO_THROTTLE_RC_GPIO` |
+
+`PID_P`, `PID_I` and `PID_D` keep their meaning of the path_follow car;
+the old donkey5 pin names keep the PCA9685 channels and pigpio pins of the
+other cars. `donkey update` moves these settings under their new names:
+from a `config.py` with `SCAN_Y` and `TARGET_PIXEL` (cv_control), with
+`ODOMETER_GPIO` or `LAP_TIMER_GPIO` (donkey3, donkey5), or with
+`CH3_RC_GPIO` or `BATTERY_GPIO` (donkey5). Where the car's
 `myconfig.py` sets an old name and not the new one, it appends
 `NEW_NAME = OLD_NAME`. A car whose `config.py` was moved before these
 renames gets the same lines from `donkey update`, which reads the kind of
@@ -127,7 +139,8 @@ parts:                    # the loop, in the order it runs
   (the options of this run), `val.model_type` (the `values` block: values
   derived once from `cfg` and `opt`, so each is written in one place),
   `part.tub_writer.tub` (a part of this car by its `name`, or a member of
-  it) and `memory.NAME`. Any other string stays as it is.
+  it) and `memory.NAME`. Any other string stays as it is. The values of
+  the `memory` block are resolved the same way.
 - A string that starts with `=` is a Python expression, for calculations
   like `= 2 * val.loop_hz`; `enable` is always an expression. Expressions
   see the same names and the vehicle `memory`.

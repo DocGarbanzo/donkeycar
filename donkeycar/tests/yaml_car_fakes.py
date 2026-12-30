@@ -133,6 +133,8 @@ class FakeInputPin:
 class FakeOutput:
     """ A pwm pin, digital pin or PCA9685 board that keeps what it got. """
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        # the pin id of a pin made by pins.pwm_pin_by_id
+        self.pin_id = kwargs.get('pin_id', args[0] if args else None)
         self.duties: list[float] = []
         self.pulses: list[int] = []
         self.states: list[Any] = []

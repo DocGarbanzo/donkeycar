@@ -22,8 +22,10 @@ from donkeycar.config import CAR_CONFIG, CENTRAL_CONFIG, MYCONFIG, Config
 
 logger = logging.getLogger(__name__)
 
-# path settings follow the car directory, which load_config() sets
-PATH_KEYS = {'CAR_PATH', 'PACKAGE_PATH', 'DATA_PATH', 'MODELS_PATH'}
+# the car directory, which load_config() sets: never moved
+ROOT_PATH_KEYS = {'CAR_PATH', 'PACKAGE_PATH'}
+# folders of the car directory: moved only if they are elsewhere
+CAR_FOLDER_KEYS = {'DATA_PATH', 'MODELS_PATH'}
 BACKUP_SUFFIX = '.bak'
 
 
@@ -57,6 +59,13 @@ RENAMINGS = (
     # donkey3 and donkey5 used them for their speed control
     Renaming(renames={n: 'SPEED_' + n for n in PID_NAMES},
              any_of=frozenset({'ODOMETER_GPIO', 'LAP_TIMER_GPIO'})),
+    # donkey5 has its steering, throttle and RC receiver on the Pico, the
+    # other cars on PCA9685 channels and pigpio pins
+    Renaming(renames={'STEERING_CHANNEL': 'PICO_STEERING_GPIO',
+                      'THROTTLE_CHANNEL': 'PICO_THROTTLE_GPIO',
+                      'STEERING_RC_GPIO': 'PICO_STEERING_RC_GPIO',
+                      'THROTTLE_RC_GPIO': 'PICO_THROTTLE_RC_GPIO'},
+             any_of=frozenset({'CH3_RC_GPIO', 'BATTERY_GPIO'})),
 )
 
 
@@ -140,6 +149,18 @@ def differs(a: object, b: object) -> bool:
         return True
 
 
+def differs_from_central(key: str, value: object, central: dict) -> bool:
+    """ True if a setting of config.py differs from the central config; a
+    folder of the car counts as the same if it is the same folder. """
+    if key not in central:
+        return True
+    default = central[key]
+    if key in CAR_FOLDER_KEYS and isinstance(value, str) \
+            and isinstance(default, str):
+        return os.path.realpath(value) != os.path.realpath(default)
+    return differs(default, value)
+
+
 def literal_text(name: str, value: object) -> str | None:
     """ `NAME = value` if the value can be written as a python literal. """
     text = repr(value)
@@ -168,7 +189,10 @@ def differing_statements(config_path: str, myconfig_path: str,
     renamed.  A value that is a python literal is written as such, so it
     does not depend on other settings of config.py; other values keep their
     source, with the functions they use, followed by the new names.  A
-    renamed setting that myconfig.py sets gets its new name too.
+    renamed setting that myconfig.py sets gets its new name too.  A setting
+    set in no top level statement, like in an if block, is written as a
+    literal.  Raises ValueError, before any file is changed, for a setting
+    that cannot be moved this way.
     """
     own = settings(load_file(config_path))
     renames = renames_of(set(own))
@@ -178,22 +202,49 @@ def differing_statements(config_path: str, myconfig_path: str,
         if os.path.exists(myconfig_path) else set()
     aliases = personal_aliases(renames, personal)
     personal = {renames.get(k, k) for k in personal}
-    changed = {k for k, v in own.items() if k not in PATH_KEYS
-               and k not in personal
-               and (k not in central or differs(central[k], v))}
+    changed = {k for k, v in own.items() if k not in ROOT_PATH_KEYS
+               and k not in personal and differs_from_central(k, v, central)}
     sources = statement_sources(config_path)
     picked = [(names, text, node) for names, text, node in sources
               if new_names(names, renames) & changed
-              and not set(names) & PATH_KEYS]
-    literals = [literal_texts(new_names(names, renames), own)
+              and not set(names) & ROOT_PATH_KEYS]
+    literals = [literal_texts(new_names(names, renames) & changed, own)
                 for names, _, _ in picked]
+    sources_kept = [(names, node) for (names, _, node), lit
+                    in zip(picked, literals) if lit is None]
+    check_personal(sources_kept, renames, personal)
     texts = [moved_text(text, lit, names, renames)
              for (names, text, _), lit in zip(picked, literals)]
-    needed = set().union(*(used_names(node) for (_, _, node), lit
-                           in zip(picked, literals) if lit is None))
+    needed = set().union(*(used_names(node) for _, node in sources_kept))
     functions = [text for names, text, node in sources
                  if isinstance(node, ast.FunctionDef) and names[0] in needed]
-    return functions + texts + aliases
+    moved = set().union(*(new_names(names, renames)
+                          for names, _, _ in picked))
+    return functions + texts + unsourced_literals(changed - moved, own) \
+        + aliases
+
+
+def check_personal(sources_kept: list[tuple[list[str], ast.AST]],
+                   renames: dict[str, str], personal: set[str]) -> None:
+    """ Refuse a statement whose source is moved and that also sets a
+    setting myconfig.py sets: it would set that setting again. """
+    clashes = sorted(set().union(*(new_names(names, renames) & personal
+                                   for names, _ in sources_kept)))
+    if clashes:
+        raise ValueError(f'{CAR_CONFIG}: a statement that is no literal '
+                         f'also sets {clashes}, which {MYCONFIG} sets: '
+                         f'move it by hand')
+
+
+def unsourced_literals(names: set[str], own: dict) -> list[str]:
+    """ `NAME = value` for settings set in no top level statement of
+    config.py, like in an if block; refuses a value that is no literal. """
+    texts = {name: literal_text(name, own[name]) for name in sorted(names)}
+    missing = [name for name, text in texts.items() if text is None]
+    if missing:
+        raise ValueError(f'{CAR_CONFIG}: {missing} are set in no top level '
+                         f'statement and are no literals: move them by hand')
+    return list(texts.values())
 
 
 def personal_aliases(renames: dict[str, str],

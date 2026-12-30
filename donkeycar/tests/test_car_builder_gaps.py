@@ -99,6 +99,26 @@ def plan_of(cfg, car_dir, text, options=None):
     return CarBuilder(cfg, car, options).plan()
 
 
+def test_memory_values_are_resolved_like_arguments(cfg, car_dir):
+    # a run condition key set from a config setting gets its value, not
+    # the text of the lookup
+    cfg.RECORD_DURING_AI = False
+    plan = plan_of(cfg, car_dir, f"""
+        options:
+          start: 2
+        memory:
+          recording: cfg.RECORD_DURING_AI
+          count: = opt.start + 1
+          user/mode: user
+        parts:
+          - type: {THIS}.Adder
+            inputs: [count, count]
+            outputs: [total]
+        """)
+    assert plan.initial_memory == {'recording': False, 'count': 3,
+                                   'user/mode': 'user'}
+
+
 def error_of(cfg, car_dir, text, options=None):
     with pytest.raises(ValueError) as info:
         plan_of(cfg, car_dir, text, options)

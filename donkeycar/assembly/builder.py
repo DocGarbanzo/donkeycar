@@ -271,8 +271,9 @@ class CarBuilder:
         check_uses(parts, self.car_file)
         for part in parts:
             self._check_class(part)
-        plan = CarPlan(self.car_file, parts,
-                       dict(self.spec.get('memory') or {}))
+        memory = {key: self.resolve(value) for key, value
+                  in (self.spec.get('memory') or {}).items()}
+        plan = CarPlan(self.car_file, parts, memory)
         plan.build_order()
         return plan
 
