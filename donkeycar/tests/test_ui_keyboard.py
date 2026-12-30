@@ -3,11 +3,15 @@ A screen of the UI binds the keyboard once only, so that a click on the top
 bar of a screen that has the keyboard does not make every key arrive twice
 (space then starts and at once stops the tub replay), and it gets the
 keyboard back after a file chooser popup closes.
+
+The tests make no kivy widget: without a display, as on the macOS CI
+runner, kivy has no window, and a widget stops the tests when it asks for
+one.  The screens below use the keyboard methods of AppScreen itself.
 """
 from types import SimpleNamespace
 
 import pytest
-from kivy.uix.widget import Widget
+from kivy.event import EventDispatcher
 
 from donkeycar.management.ui import common
 from donkeycar.management.ui.common import (AppScreen, ControlPanel,
@@ -31,24 +35,50 @@ class FakeKeyboard:
             handler(self, (32, 'spacebar'), text, [])
 
 
-class KeyScreen(AppScreen):
+class KeyboardScreen:
+    """ A screen with the keyboard methods of AppScreen, without a kivy
+    widget. """
+    bind_keyboard = AppScreen.bind_keyboard
+    keyboard_close = AppScreen.keyboard_close
+
+    def __init__(self):
+        # as AppScreen.__init__ sets it
+        self._keyboard = None
+
+
+class KeyScreen(KeyboardScreen):
     """ A screen that counts the key presses it gets. """
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(self):
+        super().__init__()
         self.pressed = []
 
     def on_keyboard(self, keyboard, scancode, text=None, modifier=None):
         self.pressed.append(text)
 
 
-class Chooser(Widget, FileChooserBase):
-    """ A widget with a file chooser, like the tub loader. """
+class Chooser(EventDispatcher, FileChooserBase):
+    """ A file chooser, like the tub loader, without a kivy widget. """
+
+
+class FakePopup:
+    """ The file chooser popup: it calls its bound handlers when it is
+    dismissed. """
+    def __init__(self, **kwargs):
+        self.handlers = {}
+
+    def bind(self, **handlers):
+        self.handlers.update(handlers)
+
+    def open(self):
+        pass
+
+    def dispatch(self, event):
+        self.handlers[event](self)
 
 
 @pytest.fixture
 def keyboard(monkeypatch):
-    """ A fake keyboard from a fake window: without a display, as on the
-    macOS CI runner, kivy has no window at all. """
+    """ A fake keyboard from a fake window, which there may not be. """
     fake = FakeKeyboard()
     window = SimpleNamespace(
         request_keyboard=lambda close, target, input_type: fake)
@@ -72,7 +102,7 @@ def test_screen_gets_the_keyboard_back_after_a_file_chooser(keyboard,
     app = SimpleNamespace(root=SimpleNamespace(ids=SimpleNamespace(
         sm=SimpleNamespace(current_screen=screen))))
     monkeypatch.setattr(common.App, 'get_running_app', lambda: app)
-    monkeypatch.setattr(common.FileChooserPopup, 'open', lambda self: None)
+    monkeypatch.setattr(common, 'FileChooserPopup', FakePopup)
     chooser = Chooser(title="Choose a tub")
     chooser.open_popup()
     chooser.popup.dispatch('on_dismiss')
@@ -109,11 +139,11 @@ class FakePanel:
         pass
 
 
-class PanelScreen(AppScreen):
+class PanelScreen(KeyboardScreen):
     """ A screen that passes its keys to a control panel, like the tub
     screen. """
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(self):
+        super().__init__()
         self.panel = FakePanel()
 
     def on_keyboard(self, keyboard, scancode, text=None, modifier=None):
