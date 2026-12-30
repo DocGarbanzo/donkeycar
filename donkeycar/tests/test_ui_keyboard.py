@@ -47,9 +47,12 @@ class Chooser(Widget, FileChooserBase):
 
 @pytest.fixture
 def keyboard(monkeypatch):
+    """ A fake keyboard from a fake window: without a display, as on the
+    macOS CI runner, kivy has no window at all. """
     fake = FakeKeyboard()
-    monkeypatch.setattr(common.Window, 'request_keyboard',
-                        lambda close, target, input_type: fake)
+    window = SimpleNamespace(
+        request_keyboard=lambda close, target, input_type: fake)
+    monkeypatch.setattr(common, 'Window', window)
     return fake
 
 
