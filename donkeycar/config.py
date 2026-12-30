@@ -74,21 +74,27 @@ class Config:
             f.writelines(lines)
 
 
-def find_legacy_config():
+def find_legacy_config(car_path=None):
     """
-    The config.py of a car created before the central config, in the
-    directory of the running script or in the current directory, or None.
+    The config.py of a car created before the central config, or None: in
+    car_path if given, else in the directory of the running script or in
+    the current directory.
     """
+    paths = [os.path.join(directory, CAR_CONFIG)
+             for directory in legacy_config_directories(car_path)]
+    return next((path for path in paths if os.path.exists(path)), None)
+
+
+def legacy_config_directories(car_path):
+    """ The directories to look for a car's own config.py in: car_path if
+    given, else the directory of the running script and the current one. """
+    if car_path:
+        return [os.path.expanduser(car_path)]
     import __main__ as main
     main_file = getattr(main, '__file__', None)
-    directories = [os.path.curdir]
-    if main_file:
-        directories.insert(0, os.path.dirname(os.path.realpath(main_file)))
-    for directory in directories:
-        path = os.path.join(directory, CAR_CONFIG)
-        if os.path.exists(path):
-            return path
-    return None
+    if not main_file:
+        return [os.path.curdir]
+    return [os.path.dirname(os.path.realpath(main_file)), os.path.curdir]
 
 
 def base_config(config_path, car_path, myconfig):
@@ -117,15 +123,16 @@ def load_config(config_path=None, myconfig=MYCONFIG, car_path=None):
     before the central config has its own config.py, which is then loaded
     instead of the central config.
 
-    :param config_path: a car's own config.py; None looks for one next to
-                        the running script and in the current directory
+    :param config_path: a car's own config.py; None looks for one in
+                        car_path, or without car_path next to the running
+                        script and in the current directory
     :param myconfig:    file name or path of the personal settings
     :param car_path:    the car directory; defaults to the directory of
                         config_path, or the current directory
     :return:            the Config
     """
     if config_path is None:
-        config_path = find_legacy_config()
+        config_path = find_legacy_config(car_path)
     if car_path is None:
         car_path = os.path.dirname(os.path.abspath(config_path)) \
             if config_path else os.getcwd()

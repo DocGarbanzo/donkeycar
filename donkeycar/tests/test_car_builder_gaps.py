@@ -616,6 +616,22 @@ def test_load_config_finds_a_legacy_config_in_the_current_folder(
     assert cfg.IMAGE_W == LEGACY_IMAGE_W
 
 
+def test_load_config_looks_for_a_legacy_config_only_in_the_car_path(
+        tmp_path, monkeypatch):
+    # a script that loads the config of ~/mycar finds that car's config.py
+    # wherever it runs, and never the config.py of the current folder
+    car, other = tmp_path / 'car', tmp_path / 'other'
+    car.mkdir()
+    other.mkdir()
+    monkeypatch.setitem(sys.modules, '__main__', types.SimpleNamespace())
+    monkeypatch.chdir(other)
+    central_image_w = dk.load_config(car_path=str(car)).IMAGE_W
+    write(other / 'config.py', f'IMAGE_W = {LEGACY_IMAGE_W}\n')
+    assert dk.load_config(car_path=str(car)).IMAGE_W == central_image_w
+    write(car / 'config.py', f'IMAGE_W = {LEGACY_IMAGE_W + 1}\n')
+    assert dk.load_config(car_path=str(car)).IMAGE_W == LEGACY_IMAGE_W + 1
+
+
 def test_config_body_skips_the_docstring(tmp_path):
     with_doc = write(tmp_path / 'a.py', '"""\nDoc\nstring\n"""\nimport os\n'
                                         'A = 1\n')

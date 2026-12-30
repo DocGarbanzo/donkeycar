@@ -13,7 +13,10 @@ parts:
       enable_depth: cfg.REALSENSE_D435_DEPTH
       enable_imu: cfg.REALSENSE_D435_IMU
       device_id: cfg.REALSENSE_D435_ID
-    outputs: [cam/image_array, cam/depth_array, imu/accel, imu/gyro, imu/temp]
+      width: cfg.IMAGE_W
+      height: cfg.IMAGE_H
+      channels: cfg.IMAGE_DEPTH
+    outputs: [cam/image_array, cam/depth_array, imu/accel, imu/gyro]
     threaded: true
   - type: oak_d.OakD
     name: camera
@@ -27,6 +30,8 @@ parts:
       enable_rgb: cfg.OAKD_RGB
       enable_depth: cfg.OAKD_DEPTH
       device_id: cfg.OAKD_ID
+      width: cfg.IMAGE_W
+      height: cfg.IMAGE_H
     outputs: [cam/image_array, cam/depth_array]
     threaded: true
   - type: camera.PiCamera

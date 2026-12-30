@@ -43,8 +43,9 @@ class BehaviorPart(object):
                           the state changes on the next run
         :return: tuple of (state index, state label, one hot state array)
         """
+        # a copy, as the increment below changes the array
         state = (self.active_state, self.states[self.active_state],
-                 self.one_hot_state_array)
+                 list(self.one_hot_state_array))
         if increment:
             self.increment_state()
         return state

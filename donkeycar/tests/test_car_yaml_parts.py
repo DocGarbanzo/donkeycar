@@ -86,6 +86,13 @@ def test_behavior_part_increments_after_the_run():
     assert part.run(None)[:2] == (1, 'right')
 
 
+def test_behavior_part_returns_the_one_hot_array_of_its_state():
+    # the increment after the run must not change the array it returned
+    part = BehaviorPart(['left', 'right'])
+    assert part.run(increment=True) == (0, 'left', [1.0, 0.0])
+    assert part.run() == (1, 'right', [0.0, 1.0])
+
+
 def test_ai_launch_enable_takes_effect_on_the_next_run():
     launch = AiLaunch(launch_duration=10, launch_throttle=0.9)
     assert launch.run('local', 0.2, enable=1.0) == 0.2
@@ -265,6 +272,28 @@ def test_rgb_led_shows_the_color_it_is_given():
         assert led.on is True
         led.run(0, None)
         assert led.rgb == (5, 6, 7) and led.on is False
+
+
+def test_rgb_led_stays_dark_in_the_off_half_of_a_blink():
+    # the status LED gets its color every loop, also while it blinks
+    with led_status_module() as led_status:
+        led = led_status.RGB_LED(1, 2, 3)
+        # the mock GPIO.PWM gives all three pins one object, so the last
+        # duty is the blue one
+        duty = led.pwm_b.ChangeDutyCycle
+        with mock.patch.object(led_status.time, 'time', return_value=100):
+            led.run(0.5, (5, 6, 7))
+        assert led.on is True and duty.call_args == mock.call(7)
+        with mock.patch.object(led_status.time, 'time', return_value=100.6):
+            led.run(0.5, (5, 6, 7))
+        assert led.on is False and duty.call_args == mock.call(0)
+        with mock.patch.object(led_status.time, 'time', return_value=100.7):
+            led.run(0.5, (8, 9, 10))
+        assert led.on is False and duty.call_args == mock.call(0)
+        assert led.rgb == (8, 9, 10)
+        with mock.patch.object(led_status.time, 'time', return_value=101.2):
+            led.run(0.5, (8, 9, 10))
+        assert led.on is True and duty.call_args == mock.call(10)
 
 
 def test_tub_telemetry_refuses_to_publish_a_key_it_does_not_read():

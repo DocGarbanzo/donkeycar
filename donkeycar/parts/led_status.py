@@ -114,7 +114,9 @@ class RGB_LED:
         g = g if not self.invert else 100-g
         b = b if not self.invert else 100-b
         self.rgb = (r, g, b)
-        self.set_rgb_duty(r, g, b)
+        # an LED in the off half of a blink stays dark
+        if self.on:
+            self.set_rgb_duty(r, g, b)
 
     def set_rgb_duty(self, r, g, b):
         self.pwm_r.ChangeDutyCycle(r)
@@ -341,7 +343,8 @@ if __name__ == "__main__":
         iter += 1
     
     delay = 0.1
-
+    # set_rgb changes the duty of a lit LED only
+    p.toggle(True)
     iter = 0
     while iter < 100:
         p.set_rgb(iter, 100-iter, 0)

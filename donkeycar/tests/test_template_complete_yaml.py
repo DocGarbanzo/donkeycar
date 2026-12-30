@@ -8,6 +8,7 @@ test_stop_vehicle_wiring.py run their tests on this car as well.
 """
 import io
 import logging
+import sys
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -19,8 +20,8 @@ from donkeycar.parts.controls.device import ControlChange
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.tests.drive_harness import (
-    COMPLETE_YAML, CONTROLLER_FACTORY, driving, load_template_config,
-    plan_yaml, set_web_mode, unwritten)
+    COMPLETE_YAML, CONTROLLER_FACTORY, central_config, driving,
+    load_template_config, plan_yaml, set_web_mode, unwritten)
 from donkeycar.tests.fake_js import FakeInputController
 
 #: JOYSTICK_MAX_THROTTLE of the central config
@@ -92,6 +93,46 @@ def test_the_camera_of_camera_type(car_dir, camera_type, camera_option,
                or p.name == 'StereoPair']
     assert [part_types(plan)[plan.parts.index(p)] for p in cameras] \
         == expected
+
+
+def made_camera(car_dir, module, hardware, **settings):
+    """ The camera part of complete.yaml, made with a mock of the hardware
+    module its part module imports, and the camera's plan. """
+    cfg = central_config(car_dir, **settings)
+    builder = CarBuilder(cfg, COMPLETE_YAML, {})
+    camera = next(p for p in builder.plan().parts if p.name == 'camera')
+    device = mock.MagicMock()
+    # one connected device, for the OAK-D's device lookup
+    device.Device.getAllAvailableDevices.return_value = [mock.MagicMock()]
+    with mock.patch.dict(sys.modules, {hardware: device}):
+        sys.modules.pop(f'donkeycar.parts.{module}', None)
+        arguments = builder.resolve(camera.entry['arguments'])
+        part = factory.make(camera.entry['type'], arguments)
+    return cfg, camera, part
+
+
+def test_the_d435_writes_image_depth_and_two_imu_vectors(car_dir):
+    cfg, camera, part = made_camera(car_dir, 'realsense435i', 'pyrealsense2',
+                                    CAMERA_TYPE='D435',
+                                    REALSENSE_D435_IMU=True)
+    part.color_image, part.depth_image = 'image', 'depth'
+    part.acceleration_x, part.acceleration_y, part.acceleration_z = 1, 2, 3
+    part.gyroscope_x, part.gyroscope_y, part.gyroscope_z = 4, 5, 6
+    values = part.run_threaded()
+    assert len(values) == len(camera.outputs)
+    assert dict(zip(camera.outputs, values)) == {
+        'cam/image_array': 'image', 'cam/depth_array': 'depth',
+        'imu/accel': (1, 2, 3), 'imu/gyro': (4, 5, 6)}
+    # the pilot gets images of the size it was trained with
+    assert (part.width, part.height, part.channels) \
+        == (cfg.IMAGE_W, cfg.IMAGE_H, cfg.IMAGE_DEPTH)
+    assert part.resize
+
+
+def test_the_oakd_makes_images_of_the_configured_size(car_dir):
+    cfg, camera, part = made_camera(car_dir, 'oak_d', 'depthai',
+                                    CAMERA_TYPE='OAKD')
+    assert (part.width, part.height) == (cfg.IMAGE_W, cfg.IMAGE_H)
 
 
 def test_the_simulator_replaces_camera_and_drivetrain(car_dir):
