@@ -239,6 +239,14 @@ HARDWARE = {
 }
 
 
+def fake_types(monkeypatch: Any, fakes: dict[str, Any]) -> None:
+    """ Make the part factory build the fakes for their yaml type names
+    and the real part for any other type. """
+    resolve = factory.resolve_type
+    monkeypatch.setattr(factory, 'resolve_type',
+                        lambda name: fakes.get(name) or resolve(name))
+
+
 def fake_hardware(monkeypatch: Any, signals: RcSignals,
                   extra: dict[str, Any] | None = None) -> None:
     """
@@ -247,10 +255,7 @@ def fake_hardware(monkeypatch: Any, signals: RcSignals,
 
     :param extra: more types to replace, by yaml type name
     """
-    fakes = {**HARDWARE, **(extra or {})}
-    resolve = factory.resolve_type
-    monkeypatch.setattr(factory, 'resolve_type',
-                        lambda name: fakes.get(name) or resolve(name))
+    fake_types(monkeypatch, {**HARDWARE, **(extra or {})})
     monkeypatch.setattr('donkeycar.parts.actuator.input_pwm_pin_by_id',
                         signals.pin)
     monkeypatch.setattr('donkeycar.parts.actuator.output_pin_by_id',

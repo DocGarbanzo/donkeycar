@@ -158,3 +158,12 @@ def test_train_test_split():
     print(val_set)
     assert(len(train_set)==8)
     assert(len(val_set)==2)
+
+
+def test_rgb2gray_of_a_uint8_image_is_a_uint8_image():
+    # the cameras convert their uint8 frames for IMAGE_DEPTH = 1
+    image = np.zeros((2, 3, 3), np.uint8)
+    image[..., 0] = 255
+    grey = rgb2gray(image)
+    assert grey.dtype == np.uint8 and grey.shape == (2, 3)
+    assert (grey == 76).all()

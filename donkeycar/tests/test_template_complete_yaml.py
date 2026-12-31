@@ -12,17 +12,20 @@ import sys
 from contextlib import redirect_stdout
 from unittest import mock
 
+import numpy as np
 import pytest
 
 from donkeycar.assembly import factory
 from donkeycar.assembly.builder import CarBuilder
 from donkeycar.parts.controls.device import ControlChange
+from donkeycar.parts.image import STEREO_CAMERA_TYPES
 from donkeycar.parts.tub_v2 import TubWriter
 from donkeycar.parts.web_controller.web import LocalWebController
 from donkeycar.tests.drive_harness import (
     COMPLETE_YAML, CONTROLLER_FACTORY, central_config, driving,
     load_template_config, plan_yaml, set_web_mode, unwritten)
 from donkeycar.tests.fake_js import FakeInputController
+from donkeycar.tests.yaml_car_fakes import fake_types
 
 #: JOYSTICK_MAX_THROTTLE of the central config
 SCALE = 0.5
@@ -93,6 +96,50 @@ def test_the_camera_of_camera_type(car_dir, camera_type, camera_option,
                or p.name == 'StereoPair']
     assert [part_types(plan)[plan.parts.index(p)] for p in cameras] \
         == expected
+
+
+def test_a_stereo_camera_needs_two_webcams_or_cvcams(car_dir):
+    # with the central CAMERA_TYPE PICAM no camera would write the images
+    # of the pair, and the car would drive without an image
+    with pytest.raises(ValueError, match='StereoPair.*WEBCAM or CVCAM'):
+        plan_of(car_dir, {'camera': 'stereo'}, CAMERA_TYPE='PICAM')
+
+
+class FakeBgrWebcam:
+    """ A webcam that sees one colour: blue for camera 0, red for camera
+    1, in BGR order as an OpenCV camera gives it. """
+    def __init__(self, image_w, image_h, image_d, camera_index):
+        bgr = (255, 0, 0) if camera_index == 0 else (0, 0, 255)
+        self.image = np.full((image_h, image_w, image_d), bgr, np.uint8)
+
+    def update(self):
+        pass
+
+    def run_threaded(self):
+        return self.image
+
+
+@pytest.mark.parametrize('camera_type', STEREO_CAMERA_TYPES)
+def test_each_stereo_camera_type_writes_both_images(car_dir, camera_type):
+    plan = plan_of(car_dir, {'camera': 'stereo'}, CAMERA_TYPE=camera_type)
+    outputs = [p.outputs for p in plan.parts
+               if p.name in ('camera_a', 'camera_b')]
+    assert outputs == [['cam/image_array_a'], ['cam/image_array_b']]
+
+
+def test_the_stereo_pair_is_made_of_the_rgb_images(car_dir, monkeypatch):
+    cfg = load_template_config(str(car_dir), CAMERA_TYPE='WEBCAM',
+                               BGR2RGB=True, CONTROLLER_TYPE='xbox')
+    fake_types(monkeypatch, {'camera.Webcam': FakeBgrWebcam})
+    pad = FakeInputController()
+    with mock.patch(CONTROLLER_FACTORY, return_value=pad):
+        assembly = CarBuilder(cfg, COMPLETE_YAML, {'camera': 'stereo'}).build()
+    assembly.vehicle.update_parts()
+    tub_of([e['part'] for e in assembly.vehicle.parts]).close()
+    pair = assembly.vehicle.mem['cam/image_array']
+    # red in channel 0 and green in channel 1 are the grey values of the
+    # blue and the red image, by the weights 0.114 and 0.299 of rgb2gray
+    assert (pair[0, 0, 0], pair[0, 0, 1]) == (29, 76)
 
 
 def made_camera(car_dir, module, hardware, **settings):

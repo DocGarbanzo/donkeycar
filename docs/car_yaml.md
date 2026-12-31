@@ -198,7 +198,7 @@ to have and which car options it reads:
 |---|---|
 | `simulator.yaml` | the donkey gym simulator, with `DONKEY_GYM` or the car value `simulator`, which hides the CUDA devices from the pilot with `DONKEY_GYM`; made by `dgym.DonkeyGymEnv.at_host`, which starts a simulator only if none answers at `SIM_HOST` |
 | `odometry.yaml` | encoders and pose estimation, with `HAVE_ODOM` |
-| `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`) |
+| `camera.yaml` | the camera of `CAMERA_TYPE`; option `camera` `single` or `stereo` (`single_camera.yaml`, `stereo_camera.yaml`; `stereo` needs `CAMERA_TYPE` `WEBCAM` or `CVCAM`) |
 | `imu.yaml` | the IMU, with `HAVE_IMU` |
 | `user_controller.yaml` | web controller, web buttons, behavior mapper and, with option `js` or `USE_JOYSTICK_AS_DEFAULT`, the physical controller; the car value `web_image` (default `ui/image_array`) names the image the web page shows |
 | `behavior_mapper.yaml` | the part `mapper`, the behavior mapper of the behavior map, which the controller events parts print |

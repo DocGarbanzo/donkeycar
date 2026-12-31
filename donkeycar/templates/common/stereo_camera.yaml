@@ -1,8 +1,7 @@
 description: >
   Two cameras, CAMERA_TYPE WEBCAM or CVCAM, combined by StereoPair into
-  cam/image_array.  With BGR2RGB the two images are converted after the
-  pair is made, so the pair is made of the unconverted images of this
-  loop.
+  cam/image_array; StereoPair refuses another CAMERA_TYPE.  With BGR2RGB
+  the two images are converted before the pair is made of them.
 parts:
   - type: camera.Webcam
     name: camera_a
@@ -36,9 +35,6 @@ parts:
     arguments: {<<: *cvcam_a, iCam: 1}
     outputs: [cam/image_array_b]
     threaded: true
-  - type: image.StereoPair
-    inputs: [cam/image_array_a, cam/image_array_b]
-    outputs: [cam/image_array]
   - type: cv.ImgBGR2RGB
     enable: cfg.BGR2RGB
     inputs: [cam/image_array_a]
@@ -47,3 +43,6 @@ parts:
     enable: cfg.BGR2RGB
     inputs: [cam/image_array_b]
     outputs: [cam/image_array_b]
+  - type: image.StereoPair
+    inputs: [cam/image_array_a, cam/image_array_b]
+    outputs: [cam/image_array]
