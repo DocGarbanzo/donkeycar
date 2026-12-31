@@ -16,9 +16,9 @@ values:
   # the default controller LineFollower, whose class method check refuses
   # a monochrome camera; CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS may
   # name another one
-  line_follower: "= cfg.CV_CONTROLLER_MODULE ==
+  line_follower: = cfg.CV_CONTROLLER_MODULE ==
     'donkeycar.parts.line_follower' and
-    cfg.CV_CONTROLLER_CLASS == 'LineFollower'"
+    cfg.CV_CONTROLLER_CLASS == 'LineFollower'
 parts:
   - include: common/simulator.yaml
   - include: common/camera.yaml

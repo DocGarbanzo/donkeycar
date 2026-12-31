@@ -165,12 +165,12 @@ parts:
                     arguments: {pin_id: cfg.PICO_STEERING_GPIO}}
       left_pulse: cfg.STEERING_LEFT_PWM
       right_pulse: cfg.STEERING_RIGHT_PWM
-    inputs: ["= 'pilot/angle' if opt.model else 'user/angle'"]
+    inputs: [= 'pilot/angle' if opt.model else 'user/angle']
     threaded: true
   # the estop turns the throttle into the final throttle
   - type: actuator.EStop
     arguments: {car_freq: val.loop_hz}
-    inputs: ["= 'pid/throttle' if opt.pid else 'throttle'", user/mode]
+    inputs: [= 'pid/throttle' if opt.pid else 'throttle', user/mode]
     outputs: [final_throttle, user/estop]
   - type: actuator.PWMThrottle
     arguments:

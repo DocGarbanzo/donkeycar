@@ -16,14 +16,15 @@ parts:
           pwm_pin:
             type: pins.pwm_pin_by_id
             arguments:
-              pin_id: "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_PIN']"
+              pin_id: = getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_PIN']
           pwm_scale:
-            "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_SCALE']"
+            = getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_SCALE']
           pwm_inverted:
-            "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_INVERTED']"
-      left_pulse: "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['STEERING_LEFT_PWM']"
-      right_pulse: "= getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['STEERING_RIGHT_PWM']"
-    inputs: ["= getattr(val, 'steering_key', 'steering')"]
+            = getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['PWM_STEERING_INVERTED']
+      left_pulse: = getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['STEERING_LEFT_PWM']
+      right_pulse: = getattr(cfg, cfg.DRIVE_TRAIN_TYPE)['STEERING_RIGHT_PWM']
+    inputs:
+      - = getattr(val, 'steering_key', 'steering')
     threaded: &threaded = getattr(val, 'servo_esc_threaded', True)
   - type: actuator.PWMThrottle
     name: throttle
@@ -34,12 +35,13 @@ parts:
           pwm_pin:
             type: pins.pwm_pin_by_id
             arguments:
-              pin_id: "= cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_PIN']"
-          pwm_scale: "= cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_SCALE']"
-          pwm_inverted: "= cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_INVERTED']"
-      max_pulse: "= cfg.PWM_STEERING_THROTTLE['THROTTLE_FORWARD_PWM']"
-      zero_pulse: "= cfg.PWM_STEERING_THROTTLE['THROTTLE_STOPPED_PWM']"
-      min_pulse: "= cfg.PWM_STEERING_THROTTLE['THROTTLE_REVERSE_PWM']"
+              pin_id: = cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_PIN']
+          pwm_scale: = cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_SCALE']
+          pwm_inverted: = cfg.PWM_STEERING_THROTTLE['PWM_THROTTLE_INVERTED']
+      max_pulse: = cfg.PWM_STEERING_THROTTLE['THROTTLE_FORWARD_PWM']
+      zero_pulse: = cfg.PWM_STEERING_THROTTLE['THROTTLE_STOPPED_PWM']
+      min_pulse: = cfg.PWM_STEERING_THROTTLE['THROTTLE_REVERSE_PWM']
     enable: cfg.DRIVE_TRAIN_TYPE == 'PWM_STEERING_THROTTLE'
-    inputs: ["= getattr(val, 'throttle_key', 'throttle')"]
+    inputs:
+      - = getattr(val, 'throttle_key', 'throttle')
     threaded: *threaded

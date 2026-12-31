@@ -25,10 +25,12 @@ parts:
     arguments:
       pin_forward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['LEFT_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_STEER_THROTTLE['LEFT_DUTY_PIN']
       pin_backward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['RIGHT_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_STEER_THROTTLE['RIGHT_DUTY_PIN']
     inputs: [steering]
   - type: actuator.L298N_HBridge_2pin
     name: throttle
@@ -36,10 +38,12 @@ parts:
     arguments:
       pin_forward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['FWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_STEER_THROTTLE['FWD_DUTY_PIN']
       pin_backward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_STEER_THROTTLE['BWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_STEER_THROTTLE['BWD_DUTY_PIN']
     inputs: [throttle]
 
   # differential drive, 2 pin H-bridge per wheel
@@ -49,10 +53,12 @@ parts:
     arguments:
       pin_forward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['LEFT_FWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL['LEFT_FWD_DUTY_PIN']
       pin_backward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['LEFT_BWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL['LEFT_BWD_DUTY_PIN']
     inputs: [left/throttle]
   - type: actuator.L298N_HBridge_2pin
     name: right_motor
@@ -60,10 +66,12 @@ parts:
     arguments:
       pin_forward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['RIGHT_FWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL['RIGHT_FWD_DUTY_PIN']
       pin_backward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL['RIGHT_BWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL['RIGHT_BWD_DUTY_PIN']
     inputs: [right/throttle]
 
   # differential drive, 3 pin L298N H-bridge per wheel
@@ -73,13 +81,16 @@ parts:
     arguments:
       pin_forward:
         type: pins.output_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['LEFT_FWD_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL_L298N['LEFT_FWD_PIN']
       pin_backward:
         type: pins.output_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['LEFT_BWD_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL_L298N['LEFT_BWD_PIN']
       pwm_pin:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['LEFT_EN_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL_L298N['LEFT_EN_DUTY_PIN']
     inputs: [left/throttle]
   - type: actuator.L298N_HBridge_3pin
     name: right_motor
@@ -87,13 +98,16 @@ parts:
     arguments:
       pin_forward:
         type: pins.output_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['RIGHT_FWD_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL_L298N['RIGHT_FWD_PIN']
       pin_backward:
         type: pins.output_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['RIGHT_BWD_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL_L298N['RIGHT_BWD_PIN']
       pwm_pin:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.DC_TWO_WHEEL_L298N['RIGHT_EN_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.DC_TWO_WHEEL_L298N['RIGHT_EN_DUTY_PIN']
     inputs: [right/throttle]
 
   # SERVO_HBRIDGE_2PIN: 2 pin H-bridge for the motor
@@ -103,10 +117,12 @@ parts:
     arguments:
       pin_forward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_2PIN['FWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.SERVO_HBRIDGE_2PIN['FWD_DUTY_PIN']
       pin_backward:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_2PIN['BWD_DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.SERVO_HBRIDGE_2PIN['BWD_DUTY_PIN']
     inputs: [throttle]
 
   # SERVO_HBRIDGE_3PIN: 3 pin H-bridge for the motor
@@ -116,13 +132,16 @@ parts:
     arguments:
       pin_forward:
         type: pins.output_pin_by_id
-        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_3PIN['FWD_PIN']"}
+        arguments:
+          pin_id: = cfg.SERVO_HBRIDGE_3PIN['FWD_PIN']
       pin_backward:
         type: pins.output_pin_by_id
-        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_3PIN['BWD_PIN']"}
+        arguments:
+          pin_id: = cfg.SERVO_HBRIDGE_3PIN['BWD_PIN']
       pwm_pin:
         type: pins.pwm_pin_by_id
-        arguments: {pin_id: "= cfg.SERVO_HBRIDGE_3PIN['DUTY_PIN']"}
+        arguments:
+          pin_id: = cfg.SERVO_HBRIDGE_3PIN['DUTY_PIN']
     inputs: [throttle]
 
   # deprecated: servo on ServoBlaster and a mini H-bridge; these classes are

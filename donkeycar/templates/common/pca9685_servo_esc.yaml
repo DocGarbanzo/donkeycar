@@ -18,7 +18,8 @@ parts:
           busnum: cfg.PCA9685_I2C_BUSNUM
       left_pulse: cfg.STEERING_LEFT_PWM
       right_pulse: cfg.STEERING_RIGHT_PWM
-    inputs: ["= getattr(val, 'steering_key', 'steering')"]
+    inputs:
+      - = getattr(val, 'steering_key', 'steering')
     threaded: &threaded = getattr(val, 'servo_esc_threaded', True)
   - type: actuator.PWMThrottle
     name: throttle
@@ -32,5 +33,6 @@ parts:
       max_pulse: cfg.THROTTLE_FORWARD_PWM
       zero_pulse: cfg.THROTTLE_STOPPED_PWM
       min_pulse: cfg.THROTTLE_REVERSE_PWM
-    inputs: ["= getattr(val, 'throttle_key', 'throttle')"]
+    inputs:
+      - = getattr(val, 'throttle_key', 'throttle')
     threaded: *threaded

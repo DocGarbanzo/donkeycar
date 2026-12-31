@@ -139,11 +139,24 @@ parts:                    # the loop, in the order it runs
   (the options of this run), `val.model_type` (the `values` block: values
   derived once from `cfg` and `opt`, so each is written in one place),
   `part.tub_writer.tub` (a part of this car by its `name`, or a member of
-  it) and `memory.NAME`. Any other string stays as it is. The values of
-  the `memory` block are resolved the same way.
+  it) and `memory.NAME`. Any other string stays as it is, but see the
+  next point for a Python expression without `=`. The values of the
+  `memory` block are resolved the same way.
 - A string that starts with `=` is a Python expression, for calculations
-  like `= 2 * val.loop_hz`; `enable` is always an expression. Expressions
-  see the same names and the vehicle `memory`.
+  like `= 2 * val.loop_hz`; `enable` is always an expression, with or
+  without `=`. Expressions see the same names and the vehicle `memory`.
+  A Python expression that uses a lookup but does not start with `=`,
+  like `2 * val.loop_hz` or `-cfg.STEP`, is an error: without the `=` it
+  would stay text. A lookup right after `/`, `:` or a letter and `-`, as
+  in `1/cfg.X`, is not found, so that paths and file names stay text.
+  The plan finds it, so `--analyze` does too. A path or a URL with a
+  lookup name in it, like `data/val.csv`, is no expression and stays text;
+  text that is a valid expression is written as a Python string:
+  `= 'cfg.yaml and opt.txt'`. The `=` needs no quotes in block style
+  (`key: = ...` or `- = ...`); in flow style (`[...]` or `{...}`) a value
+  with `,`, `[`, `]`, `{` or `}` must be quoted, so the templates write
+  such expressions in block style. In any style, a value with `: ` or ` #`
+  must be quoted.
   `enable`, `inputs`, `outputs`, `threaded` and `run_condition` cannot use
   `part`, because they are known before any part is made.
 - The pilot part `pilot_loader.Pilot` knows its model: it reads the model
@@ -171,7 +184,14 @@ parts:                    # the loop, in the order it runs
   `inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]`.
   The items may also be an expression that gives a list, like the keys of a
   comma separated setting:
-  `inputs: [{enable: true, items: "= cfg.KEYS.split(',')"}, cam/image_array]`.
+
+  ```yaml
+  inputs:
+    - enable: true
+      items: = cfg.KEYS.split(',')
+    - cam/image_array
+  ```
+
   Use a yaml anchor to give the same list to a part's arguments and inputs,
   like the keys a tub writer records. Because of this, a dictionary in a
   list must not have a key `enable` or `items` for any other purpose.

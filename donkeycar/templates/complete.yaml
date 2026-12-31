@@ -13,8 +13,8 @@ options:
   meta: ''          # --meta 'key:value,key:value': tub metadata, comma
                     # separated, added to METADATA
 values:
-  model_type: "= opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
-    'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)"
+  model_type: = opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
+    'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)
 parts:
   # the Sombrero hat enables its pwm outputs when it is made
   - type: sombrero.Sombrero
@@ -221,7 +221,7 @@ parts:
         - {enable: *sim_lidar, items: [nparray]}
         - {enable: *during_ai, items: [float, float]}
         - {enable: *perfmon, items: [float, float, float]}
-      metadata: "= (opt.meta.split(',') if opt.meta else []) + cfg.METADATA"
+      metadata: = (opt.meta.split(',') if opt.meta else []) + cfg.METADATA
     inputs: *tub_inputs
     outputs: [tub/num_records]
     run_condition: recording
@@ -229,7 +229,8 @@ parts:
   - type: telemetry.TubTelemetry
     enable: cfg.HAVE_MQTT_TELEMETRY
     inputs: &telemetry_inputs
-      - {enable: true, items: "= cfg.TELEMETRY_DEFAULT_INPUTS.split(',')"}
+      - enable: true
+        items: = cfg.TELEMETRY_DEFAULT_INPUTS.split(',')
       - {enable: true, items: *tub_inputs}
     arguments:
       cfg: = cfg

@@ -70,6 +70,7 @@ The items may also be an expression that gives a list:
 
     inputs: [{enable: true, items: "= cfg.KEYS.split(',')"}, cam/image_array]
 """
+import ast
 import inspect
 import logging
 import os
@@ -96,7 +97,15 @@ INCLUDE_KEYS = {'include', 'enable'}
 NESTED_KEYS = {'type', 'arguments'}
 LOOP_KEYS = {'rate_hz', 'max_loop_count'}
 CONDITIONAL_KEYS = {'enable', 'items'}
-LOOKUP = re.compile(r'(cfg|opt|val|part|memory)(\.[A-Za-z_]\w*)+')
+# the names a lookup or an expression of a car yaml file starts with
+LOOKUP_NAMES = ('cfg', 'opt', 'val', 'part', 'memory')
+LOOKUP_NAME_PATTERN = '|'.join(LOOKUP_NAMES)
+LOOKUP = re.compile(rf"({LOOKUP_NAME_PATTERN})(\.[A-Za-z_]\w*)+")
+# a lookup inside a longer string, but not in a path or a file name, where
+# it follows a letter, digit, '.', '/', '\\', '~', ':', or a '-' after a
+# letter or digit; a '-' that makes a value negative, as in -cfg.X, counts
+LOOKUP_IN_TEXT = re.compile(
+    rf"(?<![\w./\\~:])(?<!\w-)({LOOKUP_NAME_PATTERN})\.[A-Za-z_]")
 PART_NAME = re.compile(r'\bpart\.([A-Za-z_]\w*)')
 SAFE_BUILTINS = {f.__name__: f for f in (
     abs, all, any, bool, dict, float, getattr, hasattr, int, isinstance,
@@ -181,6 +190,7 @@ class CarBuilder:
         self.memory = Memory()
         self.parts = SimpleNamespace()
         self.val = SimpleNamespace()
+        # the keys are LOOKUP_NAMES
         self.names = {'cfg': cfg, 'opt': SimpleNamespace(**self.options),
                       'val': self.val, 'memory': self.memory,
                       'part': self.parts}
@@ -244,9 +254,8 @@ class CarBuilder:
         return list(items)
 
     def _resolve_string(self, value: str) -> Any:
-        if LOOKUP.fullmatch(value):
-            return self.evaluate(value)
-        if not value.startswith(EXPRESSION_PREFIX):
+        check_marked(value, self.car_file)
+        if not is_marked(value):
             return value
         return self.evaluate(expression_text(value))
 
@@ -283,6 +292,10 @@ class CarBuilder:
         if 'type' not in entry:
             raise ValueError(f"{self.car_file}: a part needs a 'type': "
                              f"{entry}")
+        # the arguments are resolved, and so checked again, when the part
+        # is made; they are checked now, so --analyze finds a missing '='
+        for text in argument_texts(entry.get('arguments')):
+            check_marked(text, self.car_file)
         return PartPlan(
             name=unique_name(planned, part_name(entry)), entry=entry,
             inputs=self.resolve(entry.get('inputs') or []),
@@ -332,6 +345,48 @@ class CarBuilder:
                     'max_loop_count': self.cfg.MAX_LOOPS}
         settings.update({k: self.resolve(v) for k, v in loop.items()})
         return settings
+
+
+def is_marked(text: str) -> bool:
+    """ True for a text the builder evaluates: a plain lookup, or a text
+    that starts with '='. """
+    return text.startswith(EXPRESSION_PREFIX) or bool(LOOKUP.fullmatch(text))
+
+
+def is_unmarked_expression(text: str) -> bool:
+    """ True for a text without '=' that is a Python expression using a
+    lookup, like `2 * cfg.X`; a path or a URL is not. """
+    if is_marked(text) or not LOOKUP_IN_TEXT.search(text):
+        return False
+    try:
+        ast.parse(text, mode='eval')
+    except SyntaxError:
+        return False
+    return True
+
+
+def check_marked(text: str, car_file: str) -> None:
+    """ Refuse a Python expression that uses a lookup but does not start
+    with '=': it would stay text instead of being evaluated. """
+    if not is_unmarked_expression(text):
+        return
+    raise ValueError(f'{car_file}: "{text}" uses a lookup but does not '
+                     f'start with "=": write "= {text}" for a Python '
+                     f'expression, or "= {text!r}" for this text')
+
+
+def argument_texts(value: Any) -> list[str]:
+    """ The strings of a part's arguments, nested ones too, but not the
+    `enable` of a conditional item, which is always an expression. """
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict) and set(value) == CONDITIONAL_KEYS:
+        value = [value['items']]
+    if isinstance(value, dict):
+        value = list(value.values())
+    if not isinstance(value, list):
+        return []
+    return [text for item in value for text in argument_texts(item)]
 
 
 def expression_text(value: str) -> str:
@@ -391,9 +446,12 @@ def with_name(part: PartPlan, arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def parts_used(entry: dict[str, Any]) -> list[str]:
-    """ The parts the arguments of an entry name as part.NAME, in the order
-    they first appear. """
-    names = PART_NAME.findall(str(entry.get('arguments', '')))
+    """ The parts the lookups and expressions of an entry's arguments name
+    as part.NAME, in the order they first appear; not a text like a path
+    with part.NAME in it. """
+    texts = [text for text in argument_texts(entry.get('arguments'))
+             if is_marked(text)]
+    names = [name for text in texts for name in PART_NAME.findall(text)]
     return list(dict.fromkeys(names))
 
 

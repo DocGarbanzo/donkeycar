@@ -22,8 +22,8 @@ values:
   # a pilot always drives by speed
   use_pid: = bool(opt.pid or opt.model)
   # the keys the servo and the ESC read
-  steering_key: "= 'pilot/angle' if opt.model else 'user/angle'"
-  throttle_key: "= 'pid/throttle' if val.use_pid else 'throttle'"
+  steering_key: = 'pilot/angle' if opt.model else 'user/angle'
+  throttle_key: = 'pid/throttle' if val.use_pid else 'throttle'
   # the camera is on and recording is not switched off
   can_record: = not (opt.no_cam or opt.no_tub)
   # the tub records, a pilot drive only with RECORD_DURING_AI
@@ -195,7 +195,7 @@ parts:
   - type: transform.RecordingCondition
     enable: val.record
     arguments:
-      static_condition: "= cfg.RECORD_DURING_AI if opt.model else None"
+      static_condition: = cfg.RECORD_DURING_AI if opt.model else None
     inputs: [{enable: not opt.model,
               items: [user/throttle_on, user/throttle]},
              {enable: opt.model, items: [dummy, pilot_or_user/speed]}]

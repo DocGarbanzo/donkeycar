@@ -10,7 +10,7 @@ options:
   type: null        # --type TYPE: the model type, default DEFAULT_MODEL_TYPE
 values:
   # USE_RC reads an RC receiver whatever CONTROLLER_TYPE says
-  controller_type: "= 'pigpio_rc' if cfg.USE_RC else None"
+  controller_type: = 'pigpio_rc' if cfg.USE_RC else None
   rc: cfg.USE_RC
   # USE_RC wins over USE_JOYSTICK_AS_DEFAULT
   physical_controller: = not cfg.USE_RC and cfg.USE_JOYSTICK_AS_DEFAULT

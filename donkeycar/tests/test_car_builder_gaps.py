@@ -17,7 +17,7 @@ from donkeycar import config as config_module
 from donkeycar.assembly.analyzer import (
     DIRECT, INITIAL, NOT_WRITTEN, PREVIOUS_LOOP, SAME_LOOP, CarLoopAnalyzer,
     Link)
-from donkeycar.assembly.builder import CarBuilder
+from donkeycar.assembly.builder import LOOKUP_NAMES, CarBuilder
 from donkeycar.assembly.drive import option_type, parse_bool, parse_options
 from donkeycar.config import CENTRAL_CONFIG
 from donkeycar.management import base
@@ -60,9 +60,6 @@ class Named:
 
     def run(self):
         return None
-
-
-GAPS = 'donkeycar.tests.test_car_builder_gaps'
 
 
 def built_parts(cfg, car_dir, text):
@@ -123,6 +120,58 @@ def error_of(cfg, car_dir, text, options=None):
     with pytest.raises(ValueError) as info:
         plan_of(cfg, car_dir, text, options)
     return str(info.value)
+
+
+def test_a_value_that_uses_a_lookup_needs_the_expression_sign(cfg, car_dir):
+    # without '=' the expression would silently stay text
+    message = error_of(cfg, car_dir, """
+        memory:
+          keys: (opt.meta.split(',') if opt.meta else []) + cfg.METADATA
+        parts: []
+        """)
+    assert 'does not start with "="' in message
+    assert "= (opt.meta.split(',')" in message
+
+
+def test_an_argument_without_the_expression_sign_stops_the_plan(cfg,
+                                                                car_dir):
+    # found by the plan, so by --analyze too, before any part is made
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item: {{nested: [2 * cfg.DRIVE_LOOP_HZ]}}
+        """)
+    assert '"2 * cfg.DRIVE_LOOP_HZ" uses a lookup' in message
+    # a negative value, as the templates write it with '='
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments: {{item: -cfg.DRIVE_LOOP_HZ}}
+        """)
+    assert '"-cfg.DRIVE_LOOP_HZ" uses a lookup' in message
+
+
+def test_text_without_a_lookup_and_enable_need_no_sign(cfg, car_dir):
+    # paths and URLs with a lookup name in them stay text
+    texts = ['TRANSFORMATIONS', 'data/val.csv', '~/models/part.tflite',
+             '/var/log/memory.log', 'http://part.local:8080',
+             'my-part.tflite']
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Holder
+            enable: cfg.DRIVE_LOOP_HZ > 0 and cfg.DRIVE_LOOP_HZ < 1000
+            arguments:
+              item:
+                - {{enable: cfg.DRIVE_LOOP_HZ > 0, items: {texts}}}
+            inputs:
+              - {{enable: cfg.DRIVE_LOOP_HZ > 0, items: [a]}}
+        """)
+    builder = CarBuilder(cfg, car)
+    plan = builder.plan()
+    assert plan.parts[0].inputs == ['a']
+    assert builder.build().vehicle.parts[0]['part'].item == texts
+    assert set(builder.names) == set(LOOKUP_NAMES)
 
 
 def test_analyzer_links_outputs_to_parts_that_read_memory(cfg, car_dir):

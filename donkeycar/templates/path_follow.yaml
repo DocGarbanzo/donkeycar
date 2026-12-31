@@ -19,8 +19,8 @@ values:
     not cfg.HAVE_MIGHTY)
   fusion: = bool(cfg.HAVE_GPS and cfg.USE_FUSION)
   # an MPU-class IMU has no quaternion, so the fusion gets the identity
-  quaternion: "= 'imu/quat' if cfg.IMU_SENSOR.lower() == 'bno08x'
-    else 'imu/quat_identity'"
+  quaternion: = 'imu/quat' if cfg.IMU_SENSOR.lower() == 'bno08x'
+    else 'imu/quat_identity'
   pid_p_delta: cfg.PID_P_DELTA
   pid_d_delta: cfg.PID_D_DELTA
 parts:
@@ -161,7 +161,7 @@ parts:
     name: path
     arguments: {min_dist: cfg.PATH_MIN_DIST}
     inputs:
-      - "= 'path/recording' if cfg.HAVE_MIGHTY else 'recording'"
+      - = 'path/recording' if cfg.HAVE_MIGHTY else 'recording'
       - pos/x
       - pos/y
       - user/throttle

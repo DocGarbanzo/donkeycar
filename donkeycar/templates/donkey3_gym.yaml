@@ -11,7 +11,7 @@ options:
 values:
   # lap percentages for a pilot whose model file name does not contain
   # 'imu'; the pilot passes them on only if its model reads them
-  lap_pct: "= bool(opt.model) and 'imu' not in opt.model"
+  lap_pct: = bool(opt.model) and 'imu' not in opt.model
 loop:
   rate_hz: cfg.DRIVE_LOOP_HZ
   max_loop_count: cfg.MAX_LOOPS

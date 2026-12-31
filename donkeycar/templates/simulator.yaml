@@ -14,8 +14,8 @@ options:
   meta: ''          # --meta 'key:value,key:value': tub metadata, comma
                     # separated
 values:
-  model_type: "= opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
-    'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)"
+  model_type: = opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
+    'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)
   simulator: true   # common/simulator.yaml drives without DONKEY_GYM, too
   physical_controller: = opt.js or cfg.USE_JOYSTICK_AS_DEFAULT
 memory:
@@ -153,7 +153,7 @@ parts:
         - str
         - {enable: *behaviors, items: [int, str, vector]}
         - {enable: *during_ai, items: [float, float]}
-      metadata: "= opt.meta.split(',') if opt.meta else []"
+      metadata: = opt.meta.split(',') if opt.meta else []
     inputs: *tub_inputs
     outputs: [tub/num_records]
     run_condition: recording
