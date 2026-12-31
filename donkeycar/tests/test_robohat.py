@@ -5,8 +5,13 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 from donkeycar.parts.robohat import RoboHATController, RoboHATDriver
-import donkeycar.templates.cfg_complete as cfg
+from donkeycar.config import CENTRAL_CONFIG
+from donkeycar.config_migration import load_file
+import os
 import donkeycar as dk
+
+# the shipped defaults, from the central config
+cfg = load_file(CENTRAL_CONFIG, os.getcwd())
 
 def have_robohat():
     # todo - detect that we have a robohat so we can run the tests.

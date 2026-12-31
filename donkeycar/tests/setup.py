@@ -65,13 +65,8 @@ def d2_path(temp_path):
     return str(path)
 
 
-def default_template(car_dir):
-    c = CreateCar()
-    c.create_car(car_dir, template='donkey5', overwrite=True)
-    return car_dir
-
-
 def custom_template(car_dir, template):
+    """ A car folder made by createcar from the car yaml template. """
     c = CreateCar()
     c.create_car(car_dir, template=template, overwrite=True)
     return car_dir

@@ -1,0 +1,8 @@
+description: >
+  The drivetrain of DRIVE_TRAIN_TYPE, reading steering and throttle.  None
+  in the simulator (DONKEY_GYM), which drives itself, and none for MOCK.
+  The DC_TWO_WHEEL types first split the throttle between the wheels by
+  the steering.
+parts:
+  - include: drivetrain_types.yaml
+    enable: not cfg.DONKEY_GYM

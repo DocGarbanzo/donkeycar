@@ -24,8 +24,9 @@ BUTTON_UP = 'release'    # button changed to the up state
 BUTTON_CLICK = 'click'   # button completed one or more down-up cycles
 BUTTON_HOLD = 'hold'     # button has been held down past the long-press time
 
-BUTTON_EVENT = '/event/button/'
-AXIS_EVENT = '/event/axis/'
+EVENT = '/event/'
+BUTTON_EVENT = f'{EVENT}button/'
+AXIS_EVENT = f'{EVENT}axis/'
 BUTTON_STATE = '/button/'
 AXIS_STATE = '/axis/'
 
@@ -34,7 +35,9 @@ AXIS_STATE = '/axis/'
 #: gone to sleep -- and polling stops.  Not published by an ordinary
 #: shutdown.  A template binds it to stopping the car, since otherwise the
 #: last thing the controller asked for goes on being asked for.
-CONTROLLER_LOST = '/event/controller/lost'
+CONTROLLER_LOST = f'{EVENT}controller/lost'
+#: every key this module publishes starts with one of these
+PUBLISHED_PREFIXES = (EVENT, BUTTON_STATE, AXIS_STATE)
 
 
 def format_button_event(button: str, event: str) -> str:
@@ -136,6 +139,10 @@ class InputControllerEvents:
     With DONKEY_CONTROLLER_DEBUG set, every event is also logged as it is
     buffered -- see donkeycar.parts.controls.trace.
     """
+
+    # memory key prefixes this part writes directly rather than through
+    # outputs, for the car loop analyzer
+    MEMORY_WRITES = PUBLISHED_PREFIXES
 
     def __init__(
         self,

@@ -30,6 +30,18 @@ Never use bare `pip` or `pip3` — they may resolve to the system Python.
 - `pytest donkeycar/tests/test_specific.py` - Run a single test file
 - `pytest -k "test_name"` - Run specific test by name
 
+## Working a plan
+
+There is no open plan now; a plan lives in `docs/<name>_plan.md` (one
+plan at a time).
+"Run the plan" means: read its Status and Read first sections, run its
+unchecked steps in order, check each off when its verification passed,
+commit each step through the review and test gate, push to `docgarbanzo`,
+decide by the plan's decision rules without stopping to ask, and run to the
+end. Stop only when the plan is finished, the same step failed twice for
+the same cause, or a fault needs a person. When the plan is finished, move
+its lasting findings into `docs/car_yaml.md` and delete the plan file.
+
 ## Testing Guidelines
 
 **CRITICAL**: When testing UI features or user workflows, you MUST test the complete end-to-end scenario, not isolated components.
@@ -185,8 +197,22 @@ def test_segment_assignment_with_2_lap_mean_course():
 - `pip install -e .` - Install in development mode
 
 ### Application Commands
-- `donkey createcar --template <template_name>` - Create new car configuration
-- `donkey drive --model <model_path>` - Run car with trained model
+- `donkey createcar --path ~/mycar --template <template_name>` - Create a car
+  folder: copies `donkeycar/templates/<name>.yaml` to `car.yaml`, each
+  `<name>_<command>.yaml` to `<command>.yaml`, and writes `myconfig.py`
+- `donkey drive --template car.yaml [car options]` - Run the car of a car
+  yaml file in its folder (e.g. `--model <model_path>`); `--help` lists the
+  car options, `--analyze [file.pdf]` prints the car loop analysis and
+  writes the loop graph instead of driving, `--verbose` sets the donkeycar
+  logger to DEBUG, `--myconfig FILE` reads another
+  personal config
+- `donkey drive --template calibrate.yaml` - Run another command of the car
+- `donkey parts [module]` - List the part classes of `donkeycar.parts`
+  (and the class methods that make parts) by their car yaml type, with
+  arguments and docstring summary; e.g. `donkey parts camera`
+- `donkey update [--template <name>]` - In a car folder: move the settings of
+  an old `config.py` into `myconfig.py` (renamed settings under their new
+  names) and, with `--template`, copy the car yaml files again
 - `donkey calibrate` - Calibrate steering/throttle
 - `donkey train --tub <data_path>` - Train model on collected data
 
@@ -201,7 +227,11 @@ The core architecture uses a modular **parts-based system**:
 
 ### Key Directories
 - `donkeycar/parts/` - 70+ modular components (cameras, actuators, sensors, ML)
-- `donkeycar/templates/` - Pre-configured car setups (basic.py, complete.py, etc.)
+- `donkeycar/templates/` - Car yaml templates (basic.yaml, complete.yaml,
+  donkey5.yaml, ...), shared includes in `common/`, and the central config
+  `config.py`
+- `donkeycar/assembly/` - Builds a car from a car yaml file (builder,
+  part factory, loop analyzer, `donkey drive`)
 - `donkeycar/management/` - CLI tools and utilities
 - `donkeycar/pipeline/` - Data processing for model training
 
@@ -276,9 +306,14 @@ car.add(part, inputs=['input'], outputs=['output'], threaded=True)
 ```
 
 ### Configuration System
-- Use `cfg_*.py` files in templates for different car configurations
-- Template system allows easy switching between setups (basic, complete, simulator)
-- Configuration-driven approach for different hardware setups
+- Cars are car yaml files (see `docs/car_yaml.md`); there are no Python car
+  templates, `cfg_*.py` files or `manage.py` any more
+- The central config `donkeycar/templates/config.py` holds the defaults of
+  all settings of all templates; a car folder has only `myconfig.py` with
+  the settings that differ. Car yaml files read settings as `cfg.NAME`; a
+  new setting is added to the central config, never as a literal in yaml
+- A test checks that every `cfg.NAME` a yaml file reads is in the central
+  config
 
 ### ML Framework Support
 Supports multiple ML frameworks:
@@ -494,9 +529,10 @@ courses, and segments courses into geometric features.
 
 **Segment stats:** For Tub data, imupath computes segment performance on the
 fly using `FIELD_AGGREGATIONS` (the single source of truth for both field
-aggregation and ranking). It loads `./config.py` by default; pass `--config`
-to use another config and include custom tub fields in the Segment Stats
-selector.
+aggregation and ranking). By default it loads the car's config in the current
+folder (the central config and `myconfig.py`, or an old `config.py`); pass
+`--config` to use another config and include custom tub fields in the
+Segment Stats selector.
 Web UI segment stats use TubStatistics session rankings from manifest
 metadata, so `donkey segment` must have stored segmentation data for the
 session.
@@ -547,7 +583,7 @@ cd ~/cars/hyper && source /opt/miniconda3/etc/profile.d/conda.sh && \
 - ✅ Correct: `cd ~/cars/hyper && donkey imupath --web data` (with env active)
 
 **Server details:**
-- Default port: `8887` (configurable via `WEB_CONTROL_PORT` in config.py)
+- Default port: `8887` (configurable via `WEB_CONTROL_PORT` in myconfig.py)
 - Access at: `http://localhost:8887/imupath`
 - Or: `http://<hostname>.local:8887/imupath`
 
@@ -615,7 +651,7 @@ lap" that outperforms any single recorded lap.
    SEGMENT_PCT_MODE = True
    ```
    ```bash
-   python manage.py train --tub ./data/tub_1
+   donkey train --tub ./data/tub_1
    ```
 
 ### How It Works
@@ -652,8 +688,8 @@ segment!
 
 ### Configuration
 
-**Primary config:** `donkeycar/templates/cfg_donkey5.py` (cfg_complete.py uses
-deprecated LAP_SORTING_CRITERIA for backward compatibility)
+**Primary config:** the central `donkeycar/templates/config.py` (section
+SETTINGS OF THE DONKEY5 CAR) and the car's `myconfig.py`
 
 ```python
 # Enable segment-based training
@@ -741,7 +777,7 @@ When developing for Raspberry Pi deployment, use this workflow:
 
 1. **Local Development:**
    ```bash
-   # Make changes to donkey5.py or other files
+   # Make changes to donkey5.yaml or other files
    git add . && git commit -m "description"
    git push
    ```
@@ -759,8 +795,9 @@ When developing for Raspberry Pi deployment, use this workflow:
 
 3. **Test on Pi:**
    ```bash
-   # Run car application
-   ./manage.py drive
+   # Run car application built from donkey5.yaml, copied as car.yaml;
+   # the other commands are calibrate.yaml, stream.yaml, led.yaml, ...
+   donkey drive --template car.yaml
    
    # Observe logging output and adjust logging.conf if needed
    # The logging.conf file should be in ~/mycar directory
@@ -797,8 +834,8 @@ When developing for Raspberry Pi deployment, use this workflow:
 
 **Key Points:**
 - **CRITICAL:** Never use `handlers=` lines in logger sections - they override console/file output
-- **CRITICAL:** donkey5.py uses configparser, not fileConfig(), to avoid handler disruption
-- The `donkey update` command copies template files to car directory
+- **CRITICAL:** `donkey drive` (donkeycar/assembly/drive.py) uses configparser, not fileConfig(), to avoid handler disruption
+- The `donkey update --template donkey5` command copies the car yaml files to the car directory
 - Changes to core library require git pull + update cycle
 - Working logging shows: `2025-07-12 12:47:40,939 [INFO] donkeycar.parts.actuator __init__: RCReceiver created`
 - Documentation at docs.donkeycar.com covers main branch; new_dev may differ

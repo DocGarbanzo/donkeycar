@@ -1,0 +1,82 @@
+description: >
+  Drives on a computer vision autopilot: by default LineFollower, which
+  steers along a coloured line with a PID controller and slows down in
+  turns; CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS name another one.
+  The user drives with the web page or the physical controller, the tub
+  records the camera image with steering and throttle, and the behaviors
+  increase_pid_p, decrease_pid_p, increase_pid_d and decrease_pid_d tune
+  the PID controller while driving.  The drive command of the cv_control
+  template.
+options:
+  js: false         # --js: use the physical controller
+  camera: single    # --camera single|stereo
+values:
+  pid_p_delta: cfg.CV_PID_P_DELTA
+  pid_d_delta: cfg.CV_PID_D_DELTA
+  # the default controller LineFollower, whose class method check refuses
+  # a monochrome camera; CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS may
+  # name another one
+  line_follower: "= cfg.CV_CONTROLLER_MODULE ==
+    'donkeycar.parts.line_follower' and
+    cfg.CV_CONTROLLER_CLASS == 'LineFollower'"
+parts:
+  - include: common/simulator.yaml
+  - include: common/camera.yaml
+  # the controllers, and straight after them what they drive
+  - include: common/user_controller.yaml
+  - include: common/driving_behaviors.yaml
+  # the web page shows the controller's image while the pilot drives, with
+  # OVERLAY_IMAGE
+  - type: drive_mode.UserPilotCondition
+    arguments: {show_pilot_image: cfg.OVERLAY_IMAGE}
+    inputs: [user/mode, cam/image_array, cv/image_array]
+    outputs: [run_user, run_pilot, ui/image_array]
+  # the cv controller, with the steering PID controller that the PID
+  # tuning behaviors adjust while driving: LineFollower, or the controller
+  # the config names
+  - type: line_follower.LineFollower
+    name: pilot
+    enable: val.line_follower
+    arguments: &cv_arguments
+      cfg: = cfg
+      pid:
+        type: simple_pid.PID
+        arguments: {Kp: cfg.CV_PID_P, Ki: cfg.CV_PID_I, Kd: cfg.CV_PID_D}
+    inputs: &cv_inputs cfg.CV_CONTROLLER_INPUTS
+    outputs: &cv_outputs cfg.CV_CONTROLLER_OUTPUTS
+    run_condition: &cv_condition cfg.CV_CONTROLLER_CONDITION
+  - type: line_follower.cv_controller
+    name: pilot
+    enable: not val.line_follower
+    arguments:
+      <<: *cv_arguments
+      module: cfg.CV_CONTROLLER_MODULE
+      class_name: cfg.CV_CONTROLLER_CLASS
+    inputs: *cv_inputs
+    outputs: *cv_outputs
+    run_condition: *cv_condition
+  - include: common/auto_record.yaml
+  - include: common/pid_tuning.yaml
+  - type: drive_mode.DriveMode
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
+    inputs: [user/mode, user/steering, user/throttle, pilot/steering,
+             pilot/throttle]
+    outputs: [steering, throttle]
+  - include: common/drivetrain.yaml
+  - include: common/oled.yaml
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path:
+        type: datastore.tub_base_path
+        arguments:
+          data_path: cfg.DATA_PATH
+          new_tub: cfg.AUTO_CREATE_NEW_TUB
+      inputs: &tub_inputs [cam/image_array, steering, throttle]
+      types: [image_array, float, float]
+      metadata: cfg.METADATA
+    inputs: *tub_inputs
+    outputs: [tub/num_records]
+    run_condition: recording
+  # the controller's record keeping, which needs the tub
+  - include: common/record_behaviors.yaml

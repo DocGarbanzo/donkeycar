@@ -1,4 +1,5 @@
 import os
+import socket
 import time
 try:
     import gymnasium as gym
@@ -15,33 +16,76 @@ from numpy.linalg import norm
 
 logger = logging.getLogger(__name__)
 
+SIM_HOST = '127.0.0.1'
+SIM_PORT = 9091
+# the loop rate the simulator needs
+SIM_LOOP_HZ = 20
+
 
 def is_exe(fpath):
     return os.path.isfile(fpath) and os.access(fpath, os.X_OK)
 
 
+def is_listening(host, port):
+    """ True if a server accepts connections at the host and port. """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        return sock.connect_ex((host, port)) == 0
+
+
+def check_sim_path(sim_path):
+    """ Raise if a local simulator path is missing or not executable. """
+    if sim_path == 'remote':
+        return
+    if not os.path.exists(sim_path):
+        raise Exception("The path you provided for the sim does not exist.")
+    if not is_exe(sim_path):
+        raise Exception("The path you provided is not an executable.")
+
+
 class DonkeyGymEnv(object):
 
-    def __init__(self, sim_path, host="127.0.0.1", port=9091,
+    @classmethod
+    def at_host(cls, loop_hz=None, hide_cuda=False,
+                **arguments) -> 'DonkeyGymEnv':
+        """
+        A DonkeyGymEnv that starts a new simulator only if none answers at
+        the host already.
+
+        :param loop_hz:   the rate of the vehicle loop, if the car needs the
+                          simulator rate of SIM_LOOP_HZ; None to not check
+        :param hide_cuda: hide the CUDA devices first: the simulator uses
+                          CUDA, and a pilot that uses it as well runs out of
+                          resources; the cars list the simulator before
+                          their pilot, so it is made first
+        :param arguments: the arguments of DonkeyGymEnv except new_sim
+        :return:          the gym environment
+        """
+        from donkeycar.utils import hide_cuda_devices
+        if loop_hz is not None and loop_hz != SIM_LOOP_HZ:
+            raise ValueError(f'Sim needs {SIM_LOOP_HZ}Hz, not {loop_hz}')
+        if hide_cuda:
+            hide_cuda_devices()
+        host = arguments.get('host', SIM_HOST)
+        port = arguments.get('port', SIM_PORT)
+        return cls(new_sim=not is_listening(host, port), **arguments)
+
+    def __init__(self, sim_path, host=SIM_HOST, port=SIM_PORT,
                  headless=0, env_name="donkey-generated-track-v0",
-                 sync="asynchronous", conf={}, record_location=False,
+                 sync="asynchronous", conf=None, record_location=False,
                  record_gyroaccel=False, record_velocity=False,
                  record_lidar=False, record_laps=False, delay=0, new_sim=True,
                  respawn_on_game_over=False):
-
-        if sim_path != "remote":
-            if not os.path.exists(sim_path):
-                raise Exception(
-                    "The path you provided for the sim does not exist.")
-
-            if not is_exe(sim_path):
-                raise Exception("The path you provided is not an executable.")
-
+        """
+        :param conf: the settings of the gym environment, like GYM_CONF; the
+                     level of the donkeycar logger, which --verbose sets to
+                     DEBUG, is added as log_level
+        """
+        level = logging.getLogger('donkeycar').getEffectiveLevel()
+        # a new dictionary: the conf of the config must not change
+        conf = dict(conf or {}, log_level=level)
+        check_sim_path(sim_path)
         if new_sim or sim_path == 'remote':
-            conf["exe_path"] = sim_path
-            conf["host"] = host
-            conf["port"] = port
-            conf['guid'] = 0
+            conf.update(exe_path=sim_path, host=host, port=port, guid=0)
         self.env = gym.make(env_name, conf=conf)
         self.frame, _ = self.env.reset()
         self.action = [0.0, 0.0, 0.0]

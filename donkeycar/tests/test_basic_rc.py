@@ -1,37 +1,41 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-basic.py's RC receiver path, through a real drive loop.
+The RC receiver path of basic.yaml (USE_RC), through a real drive loop,
+with gamepad settings that would scale and flip a gamepad.
 """
 
-import types
+import logging
+import os
+import tempfile
 import unittest
 
-import pytest
+from donkeycar.config import TEMPLATES_PATH
+from donkeycar.tests.drive_harness import (
+    driving, load_template_config, rc_receiver_patch)
+from donkeycar.tests.fake_rc import FakePigpioDevice
 
-import donkeycar as dk
-from donkeycar.parts.controls.events import format_axis_event
-
-# basic.py imports the training augmentations at module level
-pytest.importorskip('albumentations')
-from donkeycar.templates.basic import add_rc_behaviors  # noqa: E402
-
-
-def car_with(**settings) -> dk.vehicle.Vehicle:
-    cfg = types.SimpleNamespace(JOYSTICK_STEERING_SCALE=0.8,
-                                JOYSTICK_MAX_THROTTLE=0.5,
-                                JOYSTICK_THROTTLE_DIR=-1.0,
-                                JOYSTICK_DEADZONE=0.01, **settings)
-    car = dk.vehicle.Vehicle()
-    add_rc_behaviors(car, cfg)
-    return car
+CAR_FILE = os.path.join(TEMPLATES_PATH, 'basic.yaml')
+#: gamepad settings that must not touch what the receiver reads
+GAMEPAD = dict(JOYSTICK_STEERING_SCALE=0.8, JOYSTICK_MAX_THROTTLE=0.5,
+               JOYSTICK_THROTTLE_DIR=-1.0, JOYSTICK_DEADZONE=0.01)
 
 
-def one_pass(car, steering, throttle) -> tuple[float, float]:
-    car.mem[format_axis_event('steering')] = steering
-    car.mem[format_axis_event('throttle')] = throttle
-    car.update_parts()
-    return car.mem['user/angle'], car.mem['user/throttle']
+def one_pass(steering: float, throttle: float) -> tuple[float, float]:
+    """ What the drivetrain receives for one pass at a stick position. """
+    device = FakePigpioDevice()
+    device.set_position(2, -1.0)  # switch down
+
+    def move() -> None:
+        device.set_position(0, steering)
+        device.set_position(1, throttle)
+
+    patch = rc_receiver_patch(device)
+    with tempfile.TemporaryDirectory() as car_dir:
+        cfg = load_template_config(car_dir, USE_RC=True, WEB_CONTROL_PORT=0,
+                                   **GAMEPAD)
+        with driving(CAR_FILE, cfg, [move], [patch]) as (drivetrain, _):
+            return drivetrain.received[0]
 
 
 class TestRCReceiverIsPassedThrough(unittest.TestCase):
@@ -40,11 +44,15 @@ class TestRCReceiverIsPassedThrough(unittest.TestCase):
     transmitter, so the gamepad settings must not flip or scale it.
     """
 
+    def setUp(self) -> None:
+        logging.disable(logging.WARNING)
+        self.addCleanup(logging.disable, logging.NOTSET)
+
     def test_forward_is_forward_at_full_value(self):
-        assert one_pass(car_with(), 0.5, 0.5) == (0.5, 0.5)
+        assert one_pass(0.5, 0.5) == (0.5, 0.5)
 
     def test_reverse_is_reverse(self):
-        assert one_pass(car_with(), -0.5, -0.5) == (-0.5, -0.5)
+        assert one_pass(-0.5, -0.5) == (-0.5, -0.5)
 
 
 if __name__ == '__main__':

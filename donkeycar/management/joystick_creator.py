@@ -189,7 +189,7 @@ class CreateJoystick:
             self.format_dict('JOYSTICK_AXIS_NAMES', self.axis_names),
             '',
             '# What each control does is CONTROLLER_BEHAVIOR_MAP, which',
-            '# takes the names above.  See cfg_complete.py.',
+            '# takes the names above.  See donkeycar/templates/config.py.',
         ]
         text = '\n'.join(lines)
         print(text)

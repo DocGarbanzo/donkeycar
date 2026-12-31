@@ -95,7 +95,13 @@ class RGB_LED:
             self.toggle(not self.on)
             self.blink_changed = time.time()
 
-    def run(self, blink_rate):
+    def run(self, blink_rate, rgb=None):
+        """
+        :param blink_rate: 0 for off, -1 for on, else the blink period
+        :param rgb:        (r, g, b) to show, or None to keep the color
+        """
+        if rgb is not None:
+            self.set_rgb(*rgb)
         if blink_rate == 0:
             self.toggle(False)
         elif blink_rate > 0:
@@ -108,7 +114,9 @@ class RGB_LED:
         g = g if not self.invert else 100-g
         b = b if not self.invert else 100-b
         self.rgb = (r, g, b)
-        self.set_rgb_duty(r, g, b)
+        # an LED in the off half of a blink stays dark
+        if self.on:
+            self.set_rgb_duty(r, g, b)
 
     def set_rgb_duty(self, r, g, b):
         self.pwm_r.ChangeDutyCycle(r)
@@ -224,7 +232,9 @@ class ColorRGB:
     RED = (1, 0, 0)
     GREEN = (0, 1, 0)
     BLUE = (0, 0, 1)
-    YELLOW = (1, 1, 0)
+    # less green than red: the green of the car's RGB LED outshines its red, so
+    # equal parts look green rather than yellow
+    YELLOW = (1, 0.4, 0)
     ORANGE = (1, 0.1, 0.)
     PURPLE = (0.75, 0, 1)
     WHITE = (1, 1, 1)
@@ -333,7 +343,8 @@ if __name__ == "__main__":
         iter += 1
     
     delay = 0.1
-
+    # set_rgb changes the duty of a lit LED only
+    p.toggle(True)
     iter = 0
     while iter < 100:
         p.set_rgb(iter, 100-iter, 0)

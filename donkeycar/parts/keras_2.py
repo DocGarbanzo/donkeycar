@@ -287,6 +287,9 @@ class KerasSquarePlusImu(KerasSquarePlus):
         self.gyro_norm = kwargs['gyro_norm']
         super().__init__(interpreter, input_shape, *args, **kwargs)
 
+    def use_imu(self) -> bool:
+        return True
+
     def create_model(self):
         model = linear_square_plus_imu(self.input_shape,
                                        imu_dim=self.imu_dim,
@@ -360,6 +363,9 @@ class KerasSquarePlusImuLstm(KerasSquarePlusLstm):
         self.imu_dim = kwargs.get('imu_dim', 6)
         self.imu_seq = []
         super().__init__(interpreter, input_shape, *args, **kwargs)
+
+    def use_imu(self) -> bool:
+        return True
 
     def create_model(self):
         return linear_square_plus_imu(self.input_shape,

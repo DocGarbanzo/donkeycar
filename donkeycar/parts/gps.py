@@ -91,6 +91,28 @@ class GpsPosition:
         return self.line_reader.shutdown()
 
 
+class GpsPlayerControl:
+    """
+    Keeps the NMEA sentences a GpsPlayer plays in step with the recorded
+    path: saves them with the path, loads them with it, erases them with
+    it, and starts the playback over when the origin is reset.  Its inputs
+    are the outputs of path.PathControls.
+    """
+    def __init__(self, player: 'GpsPlayer') -> None:
+        self.player = player
+
+    def run(self, path_saved, path_loaded, path_erased, origin_reset):
+        if path_saved:
+            self.player.nmea.save()
+        if path_loaded:
+            self.player.stop().nmea.load()
+            self.player.start()
+        if path_erased:
+            self.player.stop().nmea.reset()
+        if origin_reset:
+            self.player.start()
+
+
 class GpsPlayer:
     """
     Part that plays back the NMEA sentences that have been recorded

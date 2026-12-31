@@ -22,7 +22,7 @@ except ImportError as e:
     globals()["GPIO"] = None
 
 from donkeycar.parts.pins import OutputPin, PwmPin, PinState, \
-    input_pwm_pin_by_id
+    input_pwm_pin_by_id, output_pin_by_id
 from donkeycar.utilities.deprecated import deprecated
 
 
@@ -757,3 +757,20 @@ class ThrottleOffSwitch(ModeSwitch):
         return stop
 
 
+class DigitalOutput:
+    """
+    Sets an output pin high while its input value is above 0, for example
+    to output an RC throttle channel as a digital signal.
+    """
+    def __init__(self, gpio):
+        """
+        :param gpio: pin id of the output pin, like "PICO.BCM.2"
+        """
+        self.pin = output_pin_by_id(gpio)
+        self.pin.start()
+
+    def run(self, value):
+        self.pin.output(value > 0.0)
+
+    def shutdown(self):
+        self.pin.stop()

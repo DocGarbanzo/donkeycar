@@ -81,12 +81,9 @@ class MakeMovie(object):
             parser.print_help()
             return
 
+        # without a car config.py this is the central config and the
+        # myconfig.py of the folder that --config points into
         conf = os.path.expanduser(args.config)
-        if not os.path.exists(conf):
-            print("No config file at location: %s. Add --config to specify\
-                 location or run from dir containing config.py." % conf)
-            return
-
         self.cfg = dk.load_config(conf)
 
         if args.type is None and args.model is not None:

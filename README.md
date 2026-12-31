@@ -39,6 +39,37 @@ Donkeycar is designed to be the 'Hello World' of automomous driving; it is simpl
 ## Get driving.
 After [building a Donkeycar](https://docs.donkeycar.com/guide/build_hardware/) and [installing](https://docs.donkeycar.com/guide/install_software/) the Donkeycar software you can choose your autopilot [template](https://docs.donkeycar.com/guide/create_application/) and [calibrate](https://docs.donkeycar.com/guide/calibrate/) your car and [get driving](https://docs.donkeycar.com/guide/get_driving/)!
 
+## Create, drive and update a car.
+A car lives in its own folder. `donkey createcar` makes one from a car
+template; each template is a car yaml file in `donkeycar/templates`, which
+lists the parts of the vehicle loop in the order they run:
+
+```zsh
+donkey createcar --path ~/mycar --template donkey5   # or complete, basic, ...
+cd ~/mycar
+donkey drive --template car.yaml [car options]       # drive the car
+donkey drive --template car.yaml --help              # list the car options
+donkey drive --template car.yaml --analyze           # print the car loop
+                                                     # and write car_loop.pdf
+```
+
+`createcar` copies the template to `car.yaml` and its other commands,
+like the calibration, to `<command>.yaml` (`donkey drive --template
+calibrate.yaml`). The defaults of all settings are in one place, the
+central config `donkeycar/templates/config.py`. The car folder only has
+`myconfig.py`, with the settings of your car that differ from it; it
+starts with the central config appended as comments. `donkey drive
+--myconfig FILE` reads another personal config.
+
+A car made with an older donkeycar has a `config.py` and a `manage.py`.
+Run `donkey update` in its folder once: it moves the settings of
+`config.py` that differ from the central config into `myconfig.py`, keeps
+both old files as `*.bak` and removes `config.py`; `donkey update
+--template <name>` also copies the car yaml files of a template into the
+folder again. `manage.py` is no longer used. See
+[docs/car_yaml.md](docs/car_yaml.md) for the car yaml format, the
+templates and the includes they share.
+
 ## Modify your car's behavior.
 Donkeycar includes a number of pre-built [templates](https://docs.donkeycar.com/guide/create_application/) that make it easy to get started by just changing configuration. The pre-built templates are all you may ever need, but if you want to go farther you can change a template or make your own. A Donkeycar template is organized as a pipeline of software [parts](https://docs.donkeycar.com/parts/about/) that run in order on each pass through the vehicle loop, reading inputs and writing outputs to the vehicle's software memory as they run.  A typical car has a parts that:
 - Get images from a camera. Donkeycar supports lots of different kinds of [cameras](https://docs.donkeycar.com/parts/cameras/), including 3D cameras and [lidar](https://docs.donkeycar.com/parts/lidar/).
@@ -48,7 +79,7 @@ Donkeycar includes a number of pre-built [templates](https://docs.donkeycar.com/
 - Save telemetry [data](https://docs.donkeycar.com/parts/stores/) such as camera images, steering and throttle inputs, lidar data, etc.
 - Drive the car on autopilot.  Donkey supports three kinds of [autopilots](https://docs.donkeycar.com/guide/train_autopilot/); a [deep-learning](https://docs.donkeycar.com/guide/deep_learning/train_autopilot/) autopilot, a [gps autopilot](https://docs.donkeycar.com/guide/path_follow/path_follow/) and a [computer vision](https://docs.donkeycar.com/guide/computer_vision/computer_vision/) autopilot.  The Deep Learning autopilot supports Tensorflow, Tensorflow Lite, and Pytorch and many model [architectures](https://docs.donkeycar.com/parts/keras/).
 
-If there isn't a Donkeycar part that does what you want then write your own [part](https://docs.donkeycar.com/parts/about/#parts) and add it to a vehicle [template](https://docs.donkeycar.com/parts/about/).
+If there isn't a Donkeycar part that does what you want then write your own [part](https://docs.donkeycar.com/parts/about/#parts) and add it to your `car.yaml` (see [docs/car_yaml.md](docs/car_yaml.md)). A vehicle can also be built in Python directly:
 
 ```python
 #Define a vehicle to take and record pictures 10 times per second.

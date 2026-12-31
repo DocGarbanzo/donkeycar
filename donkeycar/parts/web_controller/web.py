@@ -101,10 +101,16 @@ class RemoteWebServer():
 
 class LocalWebController(tornado.web.Application):
 
-    def __init__(self, port=8887, mode='user'):
+    def __init__(self, port=8887, mode='user', drive_train=None,
+                 drive_train_type=None):
         """
         Create and publish variables needed on many of
         the web handlers.
+
+        :param drive_train:      the drive train whose pulses the calibrate
+                                 page sets: a dict of the 'steering' and
+                                 'throttle' parts, or the MM1 driver
+        :param drive_train_type: cfg.DRIVE_TRAIN_TYPE of that drive train
         """
         logger.info('Starting Donkey Server...')
 
@@ -120,6 +126,8 @@ class LocalWebController(tornado.web.Application):
         self.buttons = {}  # latched button values for processing
         self.sliders = {'s1': 1.0, 's2': 1.0, 's3': 1.0}
         self.port = port
+        self.drive_train = drive_train
+        self.drive_train_type = drive_train_type
 
         self.num_records = 0
         self.wsclients = []
@@ -152,6 +160,10 @@ class LocalWebController(tornado.web.Application):
         super().__init__(handlers, **settings)
         logger.info(f"You can now go to {gethostname()}.local:{port} to "
                     f"drive your car.")
+        if drive_train is None:
+            return
+        logger.info(f"Go to http://{gethostname()}.local:{port}/calibrate "
+                    f"to calibrate.")
 
     def update(self):
         """ Start the tornado webserver. """

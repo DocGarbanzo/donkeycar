@@ -91,9 +91,13 @@ class IMU(PolledImu):
 
     '''
 
-    def __init__(self, addr=0x68, poll_delay=0.0166,
+    DEFAULT_ADDRESS = 0x68
+
+    def __init__(self, addr=DEFAULT_ADDRESS, poll_delay=0.0166,
                  sensor=SENSOR_MPU6050, dlp_setting=DLP_SETTING_DISABLED):
         super().__init__(poll_delay)
+        # None, as IMU_ADDRESS has it, is the sensor's default address
+        addr = self.DEFAULT_ADDRESS if addr is None else addr
         self.sensortype = sensor
         if self.sensortype == SENSOR_MPU6050:
             from mpu6050 import mpu6050 as MPU6050
@@ -392,8 +396,12 @@ class Bno08xIMU(PolledImu):
     Installation: pip install adafruit-circuitpython-bno08x
     """
 
-    def __init__(self, poll_delay=0.0166, addr=0x4A):
+    DEFAULT_ADDRESS = 0x4A
+
+    def __init__(self, poll_delay=0.0166, addr=DEFAULT_ADDRESS):
         super().__init__(poll_delay)
+        # None, as IMU_ADDRESS has it, is the sensor's default address
+        addr = self.DEFAULT_ADDRESS if addr is None else addr
         from adafruit_bno08x.i2c import BNO08X_I2C
         from adafruit_bno08x import (BNO_REPORT_ACCELEROMETER,
                                      BNO_REPORT_GYROSCOPE,

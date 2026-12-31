@@ -1,0 +1,12 @@
+description: >
+  With AUTO_RECORD_ON_THROTTLE, recording follows the user throttle, also
+  while the pilot drives if RECORD_DURING_AI.  Otherwise a button toggles
+  recording in driving_behaviors.yaml; never both, as both write recording.
+parts:
+  - type: controls.AutoRecordOnThrottle
+    enable: cfg.AUTO_RECORD_ON_THROTTLE
+    arguments:
+      dead_zone: cfg.JOYSTICK_DEADZONE
+      record_in_autopilot: cfg.RECORD_DURING_AI
+    inputs: [user/throttle, user/mode]
+    outputs: [recording]

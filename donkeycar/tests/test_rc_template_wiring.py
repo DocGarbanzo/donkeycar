@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-RC receivers through complete.py's own wiring, from raw input to
+RC receivers through the wiring of complete.yaml, from raw input to
 user/steering and user/throttle.
 
 The receiver tests check the conversion and the factory tests check the
 maps, and both passed while an MM1 car drove nowhere: its input reached
 the event layer and stopped, because nothing bound it.  Once bound by
 hand, forward drove it backwards at a quarter of its input.  Only a test
-that runs the template's wiring end to end sees either, so this is that
+that runs the car's wiring end to end sees either, so this is that
 test.  It uses the shipped configuration and no CONTROLLER_BEHAVIOR_MAP,
 and it looks at what the drivetrain receives: a first version looked at
 memory at the end of a pass, and passed while nothing reached the wheels.
@@ -19,17 +19,16 @@ import tempfile
 import unittest
 from unittest import mock
 
-from donkeycar.parts.controls.rc import RCReceiver
-from donkeycar.templates import complete
-from donkeycar.tests.drive_harness import driving, load_template_config
+from donkeycar.tests.drive_harness import (
+    COMPLETE_YAML, driving, load_template_config, rc_receiver_patch)
 from donkeycar.tests.fake_rc import FakePigpioDevice
 from donkeycar.tests.test_robohat_controller import FakeSerialPort
 
 
 class ReceiverTest(unittest.TestCase):
     """
-    complete.drive() with the shipped configuration and no custom map,
-    looking at what the drivetrain receives.
+    The car of complete.yaml with the shipped configuration and no custom
+    map, looking at what the drivetrain receives.
     """
 
     MYCONFIG: dict = {}
@@ -42,7 +41,8 @@ class ReceiverTest(unittest.TestCase):
         self.cfg = load_template_config(car_dir.name, **self.MYCONFIG)
 
     def run_car(self, steps, patch) -> list[tuple[float, float]]:
-        with driving(complete, self.cfg, steps, [patch]) as (drivetrain, _):
+        with driving(COMPLETE_YAML, self.cfg, steps, [patch]) as (
+                drivetrain, _):
             return drivetrain.received
 
 
@@ -59,7 +59,8 @@ class TestMM1(ReceiverTest):
         port = FakeSerialPort()
         steps = [lambda line=line: port.lines.append(line) for line in lines]
         return self.run_car(steps, mock.patch(
-            'donkeycar.parts.controls.RealSerialPort', return_value=port))
+            'donkeycar.parts.controls.robohat.RealSerialPort',
+            return_value=port))
 
     def test_the_default_config_drives(self):
         assert self.drive('1750, 1750') == [(-0.5, 0.5)]
@@ -89,9 +90,8 @@ class TestMM1(ReceiverTest):
 
 class TestPigpioRC(ReceiverTest):
     """
-    Three GPIO channels: steering, throttle and a switch.  cfg_complete.py
-    has no RC pin settings (see Phase 8 in the plan), so they are supplied
-    here as myconfig.py would.
+    Three GPIO channels: steering, throttle and a switch, with pins
+    supplied as a myconfig.py would.
     """
 
     MYCONFIG = {'CONTROLLER_TYPE': 'pigpio_rc', 'STEERING_RC_GPIO': 26,
@@ -102,16 +102,12 @@ class TestPigpioRC(ReceiverTest):
         device = FakePigpioDevice()
         device.set_position(2, -1.0)  # switch down
 
-        def receiver(**kwargs) -> RCReceiver:
-            return RCReceiver(device=device, **kwargs)
-
         def move(steering: float, throttle: float) -> None:
             device.set_position(0, steering)
             device.set_position(1, throttle)
 
         steps = [lambda p=p: move(*p) for p in positions]
-        return self.run_car(steps, mock.patch(
-            'donkeycar.parts.controls.RCReceiver', receiver))
+        return self.run_car(steps, rc_receiver_patch(device))
 
     def test_the_default_config_drives(self):
         assert self.drive((0.5, 0.5)) == [(0.5, 0.5)]

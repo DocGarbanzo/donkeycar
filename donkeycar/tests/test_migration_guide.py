@@ -182,13 +182,14 @@ class TestSettingsTheGuideSaysAreGone(unittest.TestCase):
     def test_no_template_reads_them(self):
         import pathlib
 
-        templates = pathlib.Path('donkeycar/templates')
-        if not templates.is_dir():  # running from an installed package
-            return
+        from donkeycar.config import CENTRAL_CONFIG, TEMPLATES_PATH
 
-        for path in templates.glob('*.py'):
-            if path.name.startswith('cfg_'):
-                continue  # configs may still define them; templates must not read them
+        templates = pathlib.Path(TEMPLATES_PATH)
+        # the car yaml files, their includes and the central config
+        paths = sorted(templates.rglob('*.yaml'))
+        paths.append(pathlib.Path(CENTRAL_CONFIG))
+        assert len(paths) > 1, 'no car yaml files found'
+        for path in paths:
             source = path.read_text()
             for setting in self.RETIRED:
                 # mentions count too: the guide tells people to delete these,

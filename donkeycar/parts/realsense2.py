@@ -4,8 +4,9 @@ File: realsense2.py
 Date: April 14 2019
 Notes: Parts to input data from Intel Realsense 2 cameras
 '''
-import time
 import logging
+import os
+import time
 
 import numpy as np
 import pyrealsense2 as rs
@@ -16,6 +17,21 @@ class RS_T265(object):
     and an Movidius chip to do sensor fusion and emit a world space coordinate frame that 
     is remarkably consistent.
     '''
+
+    @classmethod
+    def from_config(cls, cfg) -> 'RS_T265':
+        """
+        The T265 without image output, which the python API does not
+        deliver.  With wheel odometry (HAVE_ODOM) it reads the odometry
+        calibration file WHEEL_ODOM_CALIB, which must exist.
+        """
+        calibration = cfg.WHEEL_ODOM_CALIB if cfg.HAVE_ODOM else None
+        if calibration and not os.path.exists(calibration):
+            raise FileNotFoundError(
+                f'{calibration}: you must supply a json file when using '
+                f'odom with T265. There is a sample file in templates: cp '
+                f'donkeycar/donkeycar/templates/calibration_odometry.json .')
+        return cls(image_output=False, calib_filename=calibration)
 
     def __init__(self, image_output=False, calib_filename=None):
         # Using the image_output will grab two image streams from the fisheye cameras but return only one.

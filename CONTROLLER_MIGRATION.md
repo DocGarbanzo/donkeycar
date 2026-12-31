@@ -301,7 +301,7 @@ Two fixes you may notice:
   travels, that is not what they do, and it is not what they did.  To limit
   the throttle a driver can ask for, use `JOYSTICK_MAX_THROTTLE`.
 
-If you use `basic.py` with `USE_RC = True`, it could not have been working:
+If you used `basic.py` with `USE_RC = True`, it could not have been working:
 it called the receiver with a pin where it expected a config and with two
 arguments the class never had, so it raised `TypeError` at startup.  It
 works now.
@@ -416,7 +416,7 @@ The tools above run without the car.  When the car is running and moving a
 stick seems to do nothing, turn on the controller trace:
 
 ```bash
-DONKEY_CONTROLLER_DEBUG=1 python manage.py drive --js
+DONKEY_CONTROLLER_DEBUG=1 donkey drive --template car.yaml --js
 ```
 
 `1`, `true`, `yes` and `on` turn it on, in any case.  It is read when the

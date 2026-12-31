@@ -1,0 +1,28 @@
+description: >
+  Calibration of the RC remote of the donkey3 car: prints the steering,
+  throttle and wiper channel values of the RC receiver ten times a second,
+  to center the RC pwm signals with the tuning pots of the remote.
+loop:
+  rate_hz: 10
+  max_loop_count: cfg.MAX_LOOPS
+parts:
+  # the three channels of the RC receiver: steering (inverted), throttle
+  # and the wiper channel, each with its value and whether it is on
+  - type: actuator.RCReceiver
+    name: rc_steering
+    arguments: {gpio: cfg.STEERING_RC_GPIO, invert: true}
+    outputs: [user/angle, user/angle_on]
+  - type: actuator.RCReceiver
+    name: rc_throttle
+    arguments: {gpio: cfg.THROTTLE_RC_GPIO}
+    outputs: [user/throttle, user/throttle_on]
+  - type: actuator.RCReceiver
+    name: rc_wiper
+    arguments: {gpio: cfg.DATA_WIPER_RC_GPIO, jitter: 0.05, no_action: 0}
+    outputs: [user/wiper, user/wiper_on]
+  - type: plot.Plotter.from_names
+    name: plotter
+    arguments:
+      names: [angle, steering_on, throttle, throttle_on, wiper, wiper_on]
+    inputs: [user/angle, user/angle_on, user/throttle, user/throttle_on,
+             user/wiper, user/wiper_on]

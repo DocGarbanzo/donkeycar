@@ -20,7 +20,20 @@ class AiLaunch():
         self.enabled = True
         print('AiLauncher is enabled.')
 
-    def run(self, mode, ai_throttle):
+    def run(self, mode, ai_throttle, enable=None):
+        """
+        :param mode:        the drive mode
+        :param ai_throttle: the pilot throttle
+        :param enable:      true to enable the launch after this run, so it
+                            starts on a later run in 'local' mode
+        :return: the launch throttle while launching, else ai_throttle
+        """
+        new_throttle = self._throttle(mode, ai_throttle)
+        if enable:
+            self.enable_ai_launch()
+        return new_throttle
+
+    def _throttle(self, mode, ai_throttle):
         new_throttle = ai_throttle
 
         if mode != self.prev_mode:

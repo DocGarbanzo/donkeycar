@@ -50,7 +50,8 @@ class RealSense435i(object):
         self.width = width
         self.height = height
         self.channels = channels
-        self.resize = (width != WIDTH) or (height != height) or (channels != CHANNELS)
+        self.resize = (width != WIDTH) or (height != HEIGHT) \
+            or (channels != CHANNELS)
         if self.resize:
             print("The output images will be resized from {} to {}.  This requires opencv.".format((WIDTH, HEIGHT, CHANNELS), (self.width, self.height, self.channels)))
 
@@ -198,9 +199,14 @@ class RealSense435i(object):
         Return the lastest state read by update().  This will not block.
         All 4 states are returned, but may be None if the feature is not enabled when the camera part is constructed.
         For gyroscope, x is pitch, y is yaw and z is roll.
-        :return: (rbg_image: nparray, depth_image: nparray, acceleration: (x:float, y:float, z:float), gyroscope: (x:float, y:float, z:float))
+        :return: (rbg_image: nparray, depth_image: nparray,
+                  acceleration: (x:float, y:float, z:float),
+                  gyroscope: (x:float, y:float, z:float))
         """
-        return self.color_image, self.depth_image, self.acceleration_x, self.acceleration_y, self.acceleration_z, self.gyroscope_x, self.gyroscope_y, self.gyroscope_z
+        acceleration = (self.acceleration_x, self.acceleration_y,
+                        self.acceleration_z)
+        gyroscope = (self.gyroscope_x, self.gyroscope_y, self.gyroscope_z)
+        return self.color_image, self.depth_image, acceleration, gyroscope
 
     def run(self):
         """
@@ -267,7 +273,7 @@ if __name__ == "__main__":
             #
             # read data from camera
             #
-            color_image, depth_image, acceleration_x, acceleration_y, acceleration_z, gyroscope_x, gyroscope_y, gyroscope_z = camera.run()
+            color_image, depth_image, acceleration, gyroscope = camera.run()
 
             # maintain frame timing
             frame_count += 1
@@ -278,8 +284,8 @@ if __name__ == "__main__":
                 print("imu frame {} in {} seconds: \n\taccel = {}, \n\tgyro = {}".format(
                     str(frame_count),
                     str(frame_time - last_time),
-                    str((acceleration_x, acceleration_y, acceleration_z)),
-                    str((gyroscope_x, gyroscope_y, gyroscope_z))))
+                    str(acceleration),
+                    str(gyroscope)))
 
             # Show images
             if show_opencv_window and not profile_frames:

@@ -1,7 +1,7 @@
 '''
 multi_train.py
 
-This script can be dropped into your car dir next to manage.py.
+This script can be dropped into your car dir next to car.yaml.
 This will invoke a number of sub processes to drive some ai clients
 and have them log into and drive on the SDSandbox donkey sim server.
 Check: https://docs.donkeycar.com/guide/simulator/
@@ -39,8 +39,8 @@ for i in range(num_clients):
 		outfile.write('GYM_CONF["guid"] = "%d"\n' % i)
 		outfile.close()
 
-	command = "python manage.py drive --model=models/%s --myconfig=%s" % (model_file, conf_file)
-	com_list = command.split(" ")
+	com_list = ["donkey", "drive", "--template", "car.yaml", "--myconfig",
+				conf_file, "--model", "models/%s" % model_file]
 	print(com_list)
 	proc = subprocess.Popen(com_list)
 	procs.append(proc)

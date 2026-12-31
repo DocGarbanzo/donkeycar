@@ -43,13 +43,15 @@ class Pico:
 
     pin_configuration = {
         'input_pins': {
-            'GP13': dict(mode='INPUT', pull_up=False),
+            'GP13': dict(mode='INPUT', pull=1),
             'GP18': dict(mode='PULSE_IN', maxlen=8, auto_clear=True),
-            'GP16': dict(mode='PULSE_IN', maxlen=4),
+            'GP17': dict(mode='PULSE_IN_COUNTER', maxlen=64,
+                         frequency=20_000),
+            'GP19': dict(mode='PWM_IN', duty_center=0.09),
             'GP28': dict(mode='ANALOG_IN'),
         },
         'output_pins': {
-            'GP14': dict(mode='OUTPUT', value=0),
+            'GP14': dict(mode='OUTPUT'),
             'GP15': dict(mode='PWM', frequency=60, duty_cycle=0.06),
         },
     }
@@ -63,13 +65,17 @@ class Pico:
     configuration is a dictionary with key-values depending on the mode of
     the pin. All pins use the 'mode' key for the pin type. The 'mode' key
     is required for all pins. The different supported modes are:
-        'INPUT': for digital input
+        'INPUT': for digital input, 'pull' 1 is pull up, 2 pull down
         'PULSE_IN': for pulse input
+        'PULSE_IN_COUNTER': for pulse input counted by the PIO
+        'PWM_IN': for the duty cycle of a pwm input, like an RC receiver
+            channel; 'duty_center' is the duty cycle until a pulse is read
         'ANALOG_IN': for analog input
     The different output modes are:
         'OUTPUT': for digital output
         'PWM': for pulse width modulation output
-    See above examples for the required keys for each mode.
+    See above examples for the required keys for each mode. These keys are
+    the ones the firmware pico/circuit/code.py reads in pin_from_dict.
     """
 
     def __init__(self, port: str | None = None):
@@ -268,7 +274,8 @@ class Pico:
                 self.serial.reset_output_buffer()
                 self.serial.write(pack.encode())
                 time.sleep(0.2)
-                self.send_dict[gpio] = 0 if mode == "OUTPUT" else kwargs["duty"]
+                self.send_dict[gpio] = \
+                    0 if mode == "OUTPUT" else kwargs["duty_cycle"]
         except Exception as e:
             logger.error(
                 f"Output pin {gpio} setup failed to send setup dict "
@@ -309,16 +316,16 @@ class Pico:
         """
         Update receive_dict with new data, handling PULSE_IN pins specially.
         For PULSE_IN pins, append new pulse data to existing lists.
-        For other pins, overwrite with new values.
+        For other pins, overwrite with new values. Pins that are not set up,
+        like the removed pins of an earlier run, are ignored.
         """
         for gpio, data in received_dict.items():
-            if gpio in self.pulse_in_pins:
-                if gpio not in self.receive_dict:
-                    self.receive_dict[gpio] = []
-                if isinstance(data, list) and data:
-                    self.receive_dict[gpio].extend(data)
-            else:
+            if gpio not in self.receive_dict:
+                continue
+            if gpio not in self.pulse_in_pins:
                 self.receive_dict[gpio] = data
+            elif isinstance(data, list) and data:
+                self.receive_dict[gpio].extend(data)
 
     def _read_pin_data(self, gpio: str):
         """
@@ -343,6 +350,8 @@ def create_pico(port: str | None = None):
 
 
 def get_pico():
+    """ The Pico, opened at the first call, so that importing this module
+    opens no serial port; None if no Pico is connected. """
     global instance
     if instance is None:
         instance = create_pico()
@@ -360,9 +369,6 @@ def reset_pico(port: str | None = None):
             logger.warning(f"Failed to stop old Pico instance: {e}")
     instance = create_pico(port=port)
     return instance
-
-
-instance = create_pico()
 
 
 class OdometerPico:

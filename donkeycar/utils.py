@@ -132,7 +132,7 @@ def rgb2gray(rgb):
     grey = np.dot(rgb[..., :3], [0.299, 0.587, 0.114])
     # transform back if the input is a uint8 array
     if rgb.dtype.type is np.uint8:
-        grey = round(grey).astype(np.uint8)
+        grey = np.round(grey).astype(np.uint8)
     return grey
 
 
@@ -500,6 +500,15 @@ def kill(proc_id):
 
 def eprint(*args, **kwargs):
     print(*args, file=sys.stderr, **kwargs)
+
+
+def hide_cuda_devices() -> None:
+    """
+    Hide the CUDA devices from this process.  The simulator uses CUDA, and
+    a pilot that uses it as well usually runs out of resources.  Call it
+    before a pilot is made.
+    """
+    os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 
 
 def get_model_by_type(model_type: str, cfg: 'Config') \

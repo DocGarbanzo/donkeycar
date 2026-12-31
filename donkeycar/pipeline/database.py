@@ -146,23 +146,34 @@ class PilotDatabase:
         return [entry['Name'] for entry in self.entries]
 
 
-def update_config_from_database(cfg, model_path, model_type):
-    """ Load model database to overwrite some configs parameters with the
-        values that were used in the trained model and also imply model_type
-        from the trained model. """
-    overwrite = ['TRANSFORMATIONS', 'POST_TRANSFORMATIONS', 'ROI_CROP_BOTTOM',
-                 'ROI_CROP_LEFT', 'ROI_CROP_RIGHT', 'ROI_CROP_TOP',
-                 'SEQUENCE_LENGTH']
-    model_prefix_map = {'.tflite': 'tflite_', '.trt': 'tensorrt_',
-                        '.keras': '', '.h5': ''}
-    db = PilotDatabase(cfg)
-    model_basename, model_ext \
-        = os.path.splitext(os.path.basename(model_path))
-    pilot_entry = db.get_entry(model_basename)
-    if pilot_entry:
-        logger.info(f'Found {model_basename} in database')
-        cfg_train_dict = pilot_entry['Config']
-        cfg.from_dict(cfg_train_dict, overwrite)
-        model_type = model_prefix_map[model_ext] + pilot_entry['Type']
+#: the settings a model was trained with that a pilot of it must use
+TRAINED_SETTINGS = ['TRANSFORMATIONS', 'POST_TRANSFORMATIONS',
+                    'ROI_CROP_BOTTOM', 'ROI_CROP_LEFT', 'ROI_CROP_RIGHT',
+                    'ROI_CROP_TOP', 'SEQUENCE_LENGTH']
+#: the prefix of the model type of a model file, by file extension
+MODEL_TYPE_PREFIXES = {'.tflite': 'tflite_', '.trt': 'tensorrt_',
+                       '.keras': '', '.h5': ''}
 
-    return model_type
+
+def trained_model(cfg, model_path):
+    """
+    The model type and the training settings (TRAINED_SETTINGS) that the
+    pilot database of cfg.MODELS_PATH holds for a model file; cfg is not
+    changed.
+
+    :param cfg:        the car configuration
+    :param model_path: the model file, or None
+    :return:           the model type, with the prefix of the file
+                       extension, and the settings by name; (None, {})
+                       without a model file or a database entry
+    """
+    if not model_path:
+        return None, {}
+    model_name, extension = os.path.splitext(os.path.basename(model_path))
+    entry = PilotDatabase(cfg).get_entry(model_name)
+    if not entry:
+        return None, {}
+    logger.info(f'Found {model_name} in database')
+    trained = entry['Config']
+    settings = {k: trained[k] for k in TRAINED_SETTINGS if k in trained}
+    return MODEL_TYPE_PREFIXES.get(extension, '') + entry['Type'], settings

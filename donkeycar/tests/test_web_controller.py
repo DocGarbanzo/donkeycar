@@ -3,11 +3,13 @@ import pytest
 import json
 import os
 from donkeycar.parts.web_controller.web import LocalWebController
-import donkeycar.templates.cfg_complete as cfg
-from importlib import reload
+from donkeycar.config import CENTRAL_CONFIG
+from donkeycar.config_migration import load_file
+
 
 @pytest.fixture
 def server():
+    cfg = load_file(CENTRAL_CONFIG, os.getcwd())
     server = LocalWebController(cfg.WEB_CONTROL_PORT)
     return server
 
@@ -23,9 +25,9 @@ def test_json_output(server):
     assert int(d[0]) == 0
 
 
-def test_web_control_user_defined_port():
-    os.environ['WEB_CONTROL_PORT'] = "12345"
-    reload(cfg)
+def test_web_control_user_defined_port(monkeypatch):
+    monkeypatch.setenv('WEB_CONTROL_PORT', "12345")
+    cfg = load_file(CENTRAL_CONFIG, os.getcwd())
     server = LocalWebController(port=cfg.WEB_CONTROL_PORT)
     
     assert server.port == 12345

@@ -2,7 +2,10 @@
 from PIL import Image
 import numpy as np
 from donkeycar.utils import img_to_binary, binary_to_img, arr_to_img, \
-    img_to_arr, normalize_image
+    img_to_arr, normalize_image, rgb2gray
+
+#: the camera types of the two cameras of a StereoPair
+STEREO_CAMERA_TYPES = ('WEBCAM', 'CVCAM')
 
 
 class ImgArrToJpg():
@@ -32,6 +35,15 @@ class StereoPair:
     '''
     take two images and put together in a single image
     '''
+    @classmethod
+    def check(cls, cfg):
+        """ Refuse a CAMERA_TYPE that gives no two cameras, as the
+        cameras of common/stereo_camera.yaml are WEBCAM or CVCAM. """
+        if cfg.CAMERA_TYPE not in STEREO_CAMERA_TYPES:
+            types = ' or '.join(STEREO_CAMERA_TYPES)
+            raise ValueError(f'StereoPair needs two cameras of CAMERA_TYPE '
+                             f'{types}, not {cfg.CAMERA_TYPE}')
+
     def run(self, image_a, image_b):
         '''
         This will take the two images and combine them into a single image
@@ -39,8 +51,8 @@ class StereoPair:
         '''
         if image_a is not None and image_b is not None:
             width, height, _ = image_a.shape
-            grey_a = dk.utils.rgb2gray(image_a)
-            grey_b = dk.utils.rgb2gray(image_b)
+            grey_a = rgb2gray(image_a)
+            grey_b = rgb2gray(image_b)
             grey_c = grey_a - grey_b
             
             stereo_image = np.zeros([width, height, 3], dtype=np.dtype('B'))

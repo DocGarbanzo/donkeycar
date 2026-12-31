@@ -93,6 +93,19 @@ class UserSteering:
         self._position: float | None = None
         self._trace = ChangeTrace('steering') if trace_enabled() else None
 
+    @classmethod
+    def from_config(cls, cfg: Any) -> 'UserSteering':
+        """
+        The steering a controller drives, scaled the way CONTROLLER_TYPE
+        wants: a gamepad by JOYSTICK_STEERING_SCALE, an RC receiver not at
+        all; with the dead zone JOYSTICK_DEADZONE.
+        """
+        # imported here: controls.factory imports every controller module
+        from donkeycar.parts.controls.factory import get_control_scaling
+        scaling = get_control_scaling(cfg)
+        return cls(scale=scaling.steering_scale,
+                   dead_zone=cfg.JOYSTICK_DEADZONE)
+
     def run(self, axis_value: float | None = None) -> float | None:
         if axis_value is not None:
             self._position = axis_value
@@ -156,6 +169,20 @@ class UserThrottle:
         self.dead_zone = dead_zone
         self._position: float | None = None
         self._trace = ChangeTrace('throttle') if trace_enabled() else None
+
+    @classmethod
+    def from_config(cls, cfg: Any) -> 'UserThrottle':
+        """
+        The throttle a controller drives, scaled and turned the way
+        CONTROLLER_TYPE wants: a gamepad by JOYSTICK_MAX_THROTTLE and
+        JOYSTICK_THROTTLE_DIR, an RC receiver not at all; with the dead
+        zone JOYSTICK_DEADZONE.
+        """
+        from donkeycar.parts.controls.factory import get_control_scaling
+        scaling = get_control_scaling(cfg)
+        return cls(direction=scaling.throttle_direction,
+                   scale=scaling.throttle_scale,
+                   dead_zone=cfg.JOYSTICK_DEADZONE)
 
     def run(
         self,
@@ -792,18 +819,29 @@ class StopVehicle:
     another's event gives a two-handed gesture that is easy to do on
     purpose and hard to do by accident -- above, double-click B while
     holding X.  Called with no input at all it simply stops.
+
+    Without a vehicle it returns True when it stops, for the output
+    'user/stop', which ends the drive loop after the pass.  This is how a
+    car built from a car yaml file uses it, since parts there never get
+    the vehicle:
+
+        - type: controls.StopVehicle
+          outputs: [user/stop]
+          run_condition: /behavior/stop_vehicle/pressed
     """
 
-    def __init__(self, vehicle: Any) -> None:
+    def __init__(self, vehicle: Any = None) -> None:
         self.vehicle = vehicle
 
-    def run(self, modifier_state: int | None = None) -> None:
+    def run(self, modifier_state: int | None = None) -> bool | None:
         if modifier_state is not None and not modifier_state:
-            return  # the gesture was not completed
+            return None  # the gesture was not completed
 
         logger.info('stopping the vehicle')
-        if self.vehicle is not None:
-            self.vehicle.on = False
+        if self.vehicle is None:
+            return True
+        self.vehicle.on = False
+        return None
 
 
 #: A PID gain cannot go below this.  A negative gain inverts the
@@ -972,3 +1010,70 @@ class AxisChord:
         crossed = pressed and not self._pressed
         self._pressed = pressed
         return crossed
+
+
+class StopVehicleGesture:
+    """
+    Whether the stop vehicle gesture was made on this pass, for the run
+    condition of StopVehicle.
+
+    Bound to buttons, the gesture is the stop behavior while the modifier
+    is held, or the stop behavior alone when the modifier has no state.
+    Bound to axes, such as two triggers, it is an AxisChord over the stop
+    axis and, if the map binds one, the modifier axis: a released trigger
+    reads -1.0, which is true, so the button rule would stop the car on
+    the first pass.
+    """
+
+    def __init__(self, axes: bool = False, modifier: bool = True) -> None:
+        """
+        axes:     True if the behaviors are bound to axis states
+        modifier: True if the map binds the modifier; used for axes only
+        """
+        self.chord = AxisChord() if axes else None
+        self.modifier = modifier
+
+    @classmethod
+    def from_config(cls, cfg: Any) -> 'StopVehicleGesture':
+        """
+        The stop vehicle gesture for the controller of the configuration,
+        read from its behavior map (CONTROLLER_TYPE and its mapping
+        settings): a chord when the map binds the stop to an axis, else
+        the stop button while the modifier is held.
+        """
+        from donkeycar.parts.controls import mapping
+        from donkeycar.parts.controls.factory import (
+            get_behavior_map, is_bound_to_axis)
+        behavior_map = get_behavior_map(cfg)
+        return cls(
+            axes=is_bound_to_axis(behavior_map, mapping.STOP_VEHICLE),
+            modifier=mapping.STOP_VEHICLE_MODIFIER in behavior_map)
+
+    def run(self, stop: Any = None, modifier: Any = None) -> bool:
+        if self.chord is None:
+            return bool(stop) and (modifier is None or bool(modifier))
+        if self.modifier:
+            return self.chord.run(stop, modifier)
+        return self.chord.run(stop)
+
+
+def behavior_press(cfg: Any, behavior: str, direction: int = 1) -> Any:
+    """
+    A part that turns a behavior into a press for a run condition, by the
+    behavior map of the configuration (CONTROLLER_TYPE and its mapping
+    settings).  Bound to an axis, like a dpad reported as an axis, it is
+    an AxisButton, which fires once when the axis is pushed in `direction`
+    and not again on release.  Bound to a button, or unbound, it is a
+    pipe.Pipe that passes the behavior on.
+
+    :param cfg:       the car configuration, for the behavior map
+    :param behavior:  the behavior memory key
+    :param direction: which way along an axis counts, 1 or -1
+    :return:          an AxisButton or a Pipe
+    """
+    from donkeycar.parts.controls.factory import (
+        get_behavior_map, is_bound_to_axis)
+    from donkeycar.parts.pipe import Pipe
+    if is_bound_to_axis(get_behavior_map(cfg), behavior):
+        return AxisButton(direction=direction)
+    return Pipe()

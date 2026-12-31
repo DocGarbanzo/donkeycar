@@ -1,6 +1,7 @@
 import pickle
 import math
 import logging
+import os
 import pathlib
 import numpy
 from PIL import Image, ImageDraw
@@ -63,19 +64,12 @@ class CsvPath(AbstractPath):
             return False
 
     def load(self, filename):
-        path = pathlib.Path(filename)
-        if path.is_file():
-            with open(filename, "r") as infile:
-                self.path = []
-                for line in infile:
-                    xy = [float(i.strip()) for i in line.strip().split(sep=",")]
-                    self.path.append((xy[0], xy[1]))
-            return True
-        else:
-            logging.info(f"File '{filename}' does not exist")
+        rows = read_rows(filename)
+        if rows is None:
             return False
+        self.path = [(row[0], row[1]) for row in rows]
+        return True
 
-        self.recording = False
 
 class CsvThrottlePath(AbstractPath):
     def __init__(self, min_dist: float = 1.0) -> None:
@@ -108,18 +102,91 @@ class CsvThrottlePath(AbstractPath):
             return False
 
     def load(self, filename: str) -> bool:
-        path = pathlib.Path(filename)
-        if path.is_file():
-            with open(filename, "r") as infile:
-                self.path = []
-                for line in infile:
-                    xy = [float(i.strip()) for i in line.strip().split(sep=",")]
-                    self.path.append((xy[0], xy[1]))
-                    self.throttles.append(xy[2])
-            return True
-        else:
-            logging.warning(f"File '{filename}' does not exist")
+        rows = read_rows(filename)
+        if rows is None:
             return False
+        self.path = [(row[0], row[1]) for row in rows]
+        self.throttles = [row[2] for row in rows]
+        return True
+
+
+def read_rows(filename: str) -> list[list[float]] | None:
+    """
+    The rows of numbers of a csv path file, or None if there is no such
+    file.
+    """
+    if not pathlib.Path(filename).is_file():
+        logging.warning(f"File '{filename}' does not exist")
+        return None
+    with open(filename, "r") as infile:
+        return [[float(i.strip()) for i in line.strip().split(sep=",")]
+                for line in infile]
+
+
+class PathControls:
+    """
+    Saves, loads and erases the recorded path and resets the origin, each
+    on its behavior input.  Made with an existing path file, it loads that
+    file, so a car restarted with a saved path follows it.  Writes which of
+    these happened in this pass, so the GPS playback can follow along.
+    """
+    def __init__(self, path: AbstractPath, origin: 'OriginOffset',
+                 filename: str) -> None:
+        """
+        :param path:     the recorded path
+        :param origin:   the origin offset of the pose
+        :param filename: the file the path is saved to and loaded from
+        """
+        self.path = path
+        self.origin = origin
+        self.filename = filename
+        self.loaded_at_start = os.path.exists(filename) and self.load()
+
+    def run(self, save, load, erase, reset_origin) -> tuple:
+        """
+        :return: (path saved, path loaded, path erased, origin reset), the
+                 loading at start counted as loaded in the first pass
+        """
+        saved = bool(save) and self.save()
+        loaded = self.loaded_at_start or (bool(load) and self.load())
+        self.loaded_at_start = False
+        erased = bool(erase) and self.erase()
+        origin_reset = bool(reset_origin) and self.reset_origin()
+        return saved, loaded, erased, origin_reset
+
+    def save(self) -> bool:
+        if self.path.length() == 0:
+            print("There is no path to save; try recording the path.")
+            return False
+        if not self.path.save(self.filename):
+            print("The path could NOT be saved; check the PATH_FILENAME in "
+                  "myconfig.py to make sure it is a legal path")
+            return False
+        print("That path was saved to ", self.filename)
+        return True
+
+    def load(self) -> bool:
+        if os.path.exists(self.filename) and self.path.load(self.filename):
+            print("The path was loaded from ", self.filename)
+            return True
+        print("path _not_ loaded; make sure you have saved a path.")
+        return False
+
+    def erase(self) -> bool:
+        self.origin.reset_origin()
+        if not self.path.reset():
+            print("The origin was reset; you are ready to record a new "
+                  "path.")
+            return False
+        print("The origin and the path were reset; you are ready to record "
+              "a new path.")
+        return True
+
+    def reset_origin(self) -> bool:
+        """ Reset the effective pose to (0, 0). """
+        self.origin.reset_origin()
+        print("The origin was reset to the current position.")
+        return True
 
 
 class RosPath(AbstractPath):
@@ -154,7 +221,17 @@ class PImage(object):
 class OriginOffset(object):
     '''
     Use this to set the car back to the origin without restarting it.
+
+    Every pose of the path_follow car goes through it, so its class method
+    check refuses the retired pose setting GPS_SOURCE = 'mighty' before the
+    car makes any part.
     '''
+    @classmethod
+    def check(cls, cfg):
+        """ Refuse GPS_SOURCE = 'mighty', see
+        mighty.check_pose_settings. """
+        from donkeycar.parts.mighty import check_pose_settings
+        check_pose_settings(cfg)
 
     def __init__(self, debug=False):
         self.debug = debug
@@ -447,7 +524,8 @@ class PID_Pilot(object):
         self.min_throttle = min_throttle if min_throttle is not None else throttle
 
     def run(self, cte: float, throttles: list, closest_pt_idx: int) -> tuple:
-        steer = self.pid.run(cte)
+        # the path is the setpoint and the cross track error the feedback
+        steer = self.pid.run(0.0, cte)
         if self.use_constant_throttle or throttles is None or closest_pt_idx is None:
             throttle = self.throttle
         elif throttles[closest_pt_idx] * self.variable_speed_multiplier < self.min_throttle:

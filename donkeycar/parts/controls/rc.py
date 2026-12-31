@@ -179,6 +179,16 @@ class RCReceiver(AbstractInputController):
         self._pending: deque[ControlChange] = deque()
         self._initialized = False
 
+    @classmethod
+    def from_config(cls, cfg: Any) -> 'RCReceiver':
+        """
+        The receiver on the pins STEERING_RC_GPIO, THROTTLE_RC_GPIO and
+        DATA_WIPER_RC_GPIO, with PIGPIO_INVERT and PIGPIO_JITTER.
+        """
+        return cls(pins=[cfg.STEERING_RC_GPIO, cfg.THROTTLE_RC_GPIO,
+                         cfg.DATA_WIPER_RC_GPIO],
+                   invert=cfg.PIGPIO_INVERT, axis_epsilon=cfg.PIGPIO_JITTER)
+
     @property
     def axis_map(self) -> tuple[str, ...]:
         return self._names

@@ -117,6 +117,10 @@ class KerasPilot(ABC):
     def use_lap_pct(self) -> bool:
         return False
 
+    def use_imu(self) -> bool:
+        """ True if the model reads the IMU vector car/imu. """
+        return False
+
     def run(self, img_arr: np.ndarray, *other_arr: List[float]) \
             -> Tuple[Union[float, np.ndarray], ...]:
         """
@@ -566,6 +570,9 @@ class KerasIMU(KerasPilot):
         self.num_outputs = num_outputs
         self.num_imu_inputs = num_imu_inputs
         super().__init__(interpreter, input_shape)
+
+    def use_imu(self) -> bool:
+        return True
 
     def create_model(self):
         return default_imu(num_outputs=self.num_outputs,

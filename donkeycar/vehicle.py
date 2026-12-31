@@ -13,8 +13,8 @@ class PartProfiler:
     def __init__(self):
         self.records = {}
 
-    def profile_part(self, p):
-        self.records[p] = {'start_time': 0.0, 'dt': []}
+    def profile_part(self, p, name):
+        self.records[p] = {'start_time': 0.0, 'dt': [], 'name': name}
 
     def on_part_start(self, p):
         self.records[p]['start_time'] = time.time()
@@ -39,7 +39,7 @@ class PartProfiler:
             arr = val['dt'][1:-1]
             if len(arr) == 0:
                 continue
-            row = [p.__class__.__name__,
+            row = [val['name'],
                    "%.2f" % (max(arr) * 1000),
                    "%.2f" % (min(arr) * 1000),
                    "%.2f" % (sum(arr) / len(arr) * 1000)]
@@ -64,7 +64,7 @@ class Vehicle:
         self.run_time = 0.0
 
     def add(self, part, inputs=[], outputs=[],
-            threaded=False, run_condition=None):
+            threaded=False, run_condition=None, name=None):
         """
         Method to add a part to the vehicle drive loop.
 
@@ -80,6 +80,8 @@ class Vehicle:
                 If a part should be run in a separate thread.
             run_condition : str
                 Channel name if a part should be run or not
+            name : str
+                Name of the part in logs; defaults to its class name
         """
         assert type(inputs) is list, f"inputs is not a list: {repr(inputs)}"
         assert type(outputs) is list, f"outputs is not a list: {repr(outputs)}"
@@ -90,9 +92,10 @@ class Vehicle:
             assert type(run_condition) is str, \
                 f"run_condition is not a str: {repr(threaded)}"
 
-        logger.info(f'Adding part {part.__class__.__name__}.')
-        entry = {'part': part, 'inputs': inputs, 'outputs': outputs,
-                 'run_condition': run_condition}
+        name = name or part.__class__.__name__
+        logger.info(f'Adding part {name}.')
+        entry = {'part': part, 'name': name, 'inputs': inputs,
+                 'outputs': outputs, 'run_condition': run_condition}
         all_parts = [p['part'] for p in self.parts]
         # allow adding a part multiple times, but start its thread only once
         if threaded and part not in all_parts:
@@ -101,7 +104,7 @@ class Vehicle:
             entry['thread'] = t
 
         self.parts.append(entry)
-        self.profiler.profile_part(part)
+        self.profiler.profile_part(part, name)
 
     def remove(self, part):
         """

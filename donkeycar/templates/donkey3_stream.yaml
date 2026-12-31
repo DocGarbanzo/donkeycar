@@ -1,0 +1,15 @@
+description: >
+  Streams the camera of the donkey3 car to PC_HOSTNAME at 20 Hz.
+loop:
+  rate_hz: 20
+  max_loop_count: cfg.MAX_LOOPS
+parts:
+  - type: camera.PiCamera
+    arguments: {image_w: cfg.IMAGE_W, image_h: cfg.IMAGE_H,
+                image_d: cfg.IMAGE_DEPTH}
+    outputs: [cam/image_array]
+    threaded: true
+  - type: camera.FrameStreamer
+    arguments: {host: cfg.PC_HOSTNAME, port: cfg.FPV_PORT}
+    inputs: [cam/image_array]
+    threaded: true

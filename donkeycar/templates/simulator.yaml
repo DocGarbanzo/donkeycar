@@ -1,0 +1,163 @@
+description: >
+  A car in the donkey gym simulator: the simulator gives the camera image
+  and drives the car, steered from the web page or, with --js or
+  USE_JOYSTICK_AS_DEFAULT, from a physical controller alone.  An optional
+  pilot, reloaded when its model file changes, and a tub that records the
+  drive.  The drive command of the simulator template; train with
+  `donkey train`.
+options:
+  model: null       # --model PATH: drive with the pilot of this model file
+  type: null        # --type TYPE: the model type; default localizer with
+                    # TRAIN_LOCALIZER, behavior with TRAIN_BEHAVIORS, else
+                    # DEFAULT_MODEL_TYPE
+  js: false         # --js: use the physical controller
+  meta: ''          # --meta 'key:value,key:value': tub metadata, comma
+                    # separated
+values:
+  model_type: "= opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
+    'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)"
+  simulator: true   # common/simulator.yaml drives without DONKEY_GYM, too
+  physical_controller: = opt.js or cfg.USE_JOYSTICK_AS_DEFAULT
+memory:
+  # the user drives from the start; the web page writes its own mode, the
+  # physical controller only toggles it
+  user/mode: user
+parts:
+  - include: common/simulator.yaml
+
+  # a physical controller alone, or the web page alone
+  - include: common/physical_controller.yaml
+    enable: val.physical_controller
+  - type: controls.AutoRecordOnThrottle
+    enable: val.physical_controller and cfg.AUTO_RECORD_ON_THROTTLE
+    arguments:
+      dead_zone: cfg.JOYSTICK_DEADZONE
+      record_in_autopilot: cfg.RECORD_DURING_AI
+    inputs: [user/throttle, user/mode]
+    outputs: [recording]
+  - type: controls.ToggleRecording
+    enable: val.physical_controller and not cfg.AUTO_RECORD_ON_THROTTLE
+    inputs: [recording]
+    outputs: [recording]
+    run_condition: /behavior/toggle_recording
+  - type: controller.LocalWebController
+    name: web_controller
+    enable: not val.physical_controller
+    arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
+    inputs: [cam/image_array, tub/num_records]
+    outputs: [user/angle, user/throttle, user/mode, recording]
+    threaded: true
+
+  # allows one tap back for ESC reverse
+  - type: throttle_filter.ThrottleFilter
+    inputs: [user/throttle]
+    outputs: [user/throttle]
+  - type: drive_mode.PilotCondition
+    inputs: [user/mode]
+    outputs: [run_pilot]
+  - include: common/status_led.yaml
+  - type: drive_status.RecordTracker
+    arguments:
+      alert_count: cfg.REC_COUNT_ALERT
+      alert_cycles: cfg.REC_COUNT_ALERT_CYC
+      alert_colors: cfg.RECORD_ALERT_COLOR_ARR
+    inputs:
+      - tub/num_records
+      - {enable: val.physical_controller, items: [/behavior/show_record_count]}
+    outputs: [records/alert]
+  # the FPV preview of the camera image
+  - type: controller.WebFpv
+    enable: cfg.USE_FPV
+    inputs: [cam/image_array]
+    threaded: true
+  - type: behavior.BehaviorPart
+    enable: cfg.TRAIN_BEHAVIORS
+    arguments: {states: cfg.BEHAVIOR_LIST}
+    inputs:
+      - enable: val.physical_controller
+        items: [/behavior/increment_behavior_state]
+    outputs: [behavior/state, behavior/label, behavior/one_hot_state_array]
+
+  # the pilot and what reloads it when its model file changes
+  - include: common/pilot.yaml
+  # the pilot of the model file: its type and training settings from the
+  # pilot database, else of type model_type
+  - type: pilot_loader.Pilot
+    name: pilot
+    enable: opt.model
+    arguments:
+      cfg: = cfg
+      model_type: val.model_type
+      model_path: opt.model
+      inputs: &pilot_inputs
+        - cam/image_array
+        - enable: cfg.TRAIN_BEHAVIORS
+          items: [behavior/one_hot_state_array]
+    inputs: *pilot_inputs
+    outputs:
+      - pilot/angle
+      - pilot/throttle
+      - {enable: cfg.TRAIN_LOCALIZER, items: [pilot/loc]}
+    run_condition: run_pilot
+
+  # stop at a stop sign
+  - type: object_detector.stop_sign_detector.StopSignDetector
+    enable: cfg.STOP_SIGN_DETECTOR
+    arguments:
+      min_score: cfg.STOP_SIGN_MIN_SCORE
+      show_bounding_box: cfg.STOP_SIGN_SHOW_BOUNDING_BOX
+    inputs: [cam/image_array, pilot/throttle]
+    outputs: [pilot/throttle, cam/image_array]
+  - type: drive_mode.DriveMode
+    arguments: {ai_throttle_mult: cfg.AI_THROTTLE_MULT}
+    inputs: [user/mode, user/angle, user/throttle, pilot/angle, pilot/throttle]
+    outputs: [steering, throttle]
+  # a boost when the pilot starts a race
+  - type: launch.AiLaunch
+    arguments:
+      launch_duration: cfg.AI_LAUNCH_DURATION
+      launch_throttle: cfg.AI_LAUNCH_THROTTLE
+      keep_enabled: cfg.AI_LAUNCH_KEEP_ENABLED
+    inputs:
+      - user/mode
+      - throttle
+      - {enable: val.physical_controller, items: [/behavior/enable_ai_launch]}
+    outputs: [throttle]
+  # the pilot's drive is always recorded
+  - type: drive_mode.AiRecordingCondition
+    enable: cfg.RECORD_DURING_AI
+    inputs: [user/mode, recording]
+    outputs: [recording]
+  - type: tub_v2.TubWriter
+    name: tub_writer
+    arguments:
+      base_path:
+        type: datastore.tub_base_path
+        arguments:
+          data_path: cfg.DATA_PATH
+          new_tub: cfg.AUTO_CREATE_NEW_TUB
+      inputs: &tub_inputs
+        - cam/image_array
+        - user/angle
+        - user/throttle
+        - user/mode
+        - enable: &behaviors cfg.TRAIN_BEHAVIORS
+          items: [behavior/state, behavior/label,
+                  behavior/one_hot_state_array]
+        - enable: &during_ai cfg.RECORD_DURING_AI
+          items: [pilot/angle, pilot/throttle]
+      types:
+        - image_array
+        - float
+        - float
+        - str
+        - {enable: *behaviors, items: [int, str, vector]}
+        - {enable: *during_ai, items: [float, float]}
+      metadata: "= opt.meta.split(',') if opt.meta else []"
+    inputs: *tub_inputs
+    outputs: [tub/num_records]
+    run_condition: recording
+  - include: common/publish_camera.yaml
+  # the controller's record keeping, which needs the tub
+  - include: common/record_behaviors.yaml
+    enable: val.physical_controller

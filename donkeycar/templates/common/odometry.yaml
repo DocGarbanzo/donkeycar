@@ -1,0 +1,24 @@
+description: >
+  Wheel encoders, odometry and pose estimation, when HAVE_ODOM is set: a
+  unicycle model with HAVE_ODOM_2 (two encoders), else a bicycle model.
+  Reads throttle and steering, which the including car writes later in the
+  loop; writes the distance, speed, position and velocity.
+parts:
+  - type: pose.UnicyclePose
+    name: odometry
+    enable: cfg.HAVE_ODOM and cfg.HAVE_ODOM_2
+    arguments: &pose_arguments
+      cfg: = cfg
+      poll_delay_secs: 0.01        # pose estimation runs at 100 Hz
+    inputs: &pose_inputs [throttle, steering]
+    outputs: &pose_outputs
+      [enc/distance, enc/speed, pos/x, pos/y, pos/angle, vel/x, vel/y,
+       vel/angle, nul/timestamp]
+    threaded: true
+  - type: pose.BicyclePose
+    name: odometry
+    enable: cfg.HAVE_ODOM and not cfg.HAVE_ODOM_2
+    arguments: *pose_arguments
+    inputs: *pose_inputs
+    outputs: *pose_outputs
+    threaded: true

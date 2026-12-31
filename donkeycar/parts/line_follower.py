@@ -1,9 +1,70 @@
+import importlib
+import logging
+from typing import Any
+
 import cv2
 import numpy as np
 from simple_pid import PID
-import logging
 
 logger = logging.getLogger(__name__)
+
+
+def colour_camera_error(cfg):
+    """
+    The reason the cv_control car cannot start with this camera, or None.
+
+    LineFollower finds the line by HSV colour (COLOR_THRESHOLD_LOW/HIGH)
+    and cannot run on greyscale images, so it needs a colour camera with
+    IMAGE_DEPTH = 3.  The simulator gives colour images, so it is not
+    checked.
+    """
+    if getattr(cfg, "DONKEY_GYM", False):
+        return None
+    reason = ("its autopilot, donkeycar.parts.line_follower.LineFollower, "
+              "finds the line by colour (COLOR_THRESHOLD_LOW/HIGH)")
+    alternative = ("or set CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS to "
+                   "a controller that works on greyscale images.")
+    if getattr(cfg, "CAMERA_TYPE", None) == "MIGHTY":
+        return (f'cv_control cannot start: {reason}, but CAMERA_TYPE = '
+                f'"MIGHTY" is a monochrome camera. In myconfig.py choose a '
+                f'colour camera (e.g. PICAM, WEBCAM or CVCAM) with '
+                f'IMAGE_DEPTH = 3, {alternative}')
+    if getattr(cfg, "IMAGE_DEPTH", 3) == 1:
+        return (f'cv_control cannot start: {reason}, but IMAGE_DEPTH = 1 '
+                f'gives greyscale images. In myconfig.py set IMAGE_DEPTH = '
+                f'3, {alternative}')
+    return None
+
+
+def check_colour_camera(cfg):
+    """ Raise ValueError if the line follower cannot use the camera. """
+    error = colour_camera_error(cfg)
+    if error:
+        raise ValueError(error)
+
+
+def cv_controller(cfg: Any, pid: Any, module: str, class_name: str) -> Any:
+    """
+    A computer vision controller that the configuration names, like a
+    custom CV_CONTROLLER_MODULE and CV_CONTROLLER_CLASS of the cv_control
+    car: the class `class_name` of module `module`, made as
+    class_name(pid, cfg), the way custom controllers expect it.  The
+    controller must keep the PID controller as its attribute pid, which
+    the PID tuning parts adjust.
+
+    :param cfg:        the car configuration
+    :param pid:        the steering PID controller
+    :param module:     the dotted module name, like CV_CONTROLLER_MODULE
+    :param class_name: the class name, like CV_CONTROLLER_CLASS
+    :return:           the controller
+    """
+    controller_class = getattr(importlib.import_module(module), class_name)
+    controller = controller_class(pid, cfg)
+    if getattr(controller, 'pid', None) is not pid:
+        raise ValueError(f'{module}.{class_name} must keep its PID '
+                         f'controller as the attribute pid, which the PID '
+                         f'tuning behaviors adjust')
+    return controller
 
 
 class LineFollower:
@@ -14,7 +75,16 @@ class LineFollower:
     It does a histogram to find the pixel of maximum yellow. Then is uses that iPxel
     to guid a PID controller which seeks to maintain the max yellow at the same point
     in the image.
+
+    It needs a colour camera: its class method check refuses a monochrome one
+    before the car makes any part.
     '''
+    @classmethod
+    def check(cls, cfg):
+        """ Refuse a camera without colour images, see
+        colour_camera_error. """
+        check_colour_camera(cfg)
+
     def __init__(self, pid, cfg):
         self.overlay_image = cfg.OVERLAY_IMAGE
         self.scan_y = cfg.SCAN_Y   # num pixels from the top to start horiz scan
@@ -26,11 +96,14 @@ class LineFollower:
         self.confidence_threshold = cfg.CONFIDENCE_THRESHOLD  # percentage of yellow pixels that must be in target_pixel slice
         self.steering = 0.0 # from -1 to 1
         self.throttle = cfg.THROTTLE_INITIAL # from -1 to 1
-        self.delta_th = cfg.THROTTLE_STEP  # how much to change throttle when off
+        # how much to change throttle when off the line; CV_THROTTLE_STEP in
+        # the central config, THROTTLE_STEP in an older cv_control config
+        self.delta_th = cfg.CV_THROTTLE_STEP \
+            if hasattr(cfg, 'CV_THROTTLE_STEP') else cfg.THROTTLE_STEP
         self.throttle_max = cfg.THROTTLE_MAX
         self.throttle_min = cfg.THROTTLE_MIN
 
-        self.pid_st = pid
+        self.pid = pid
 
 
     def get_i_color(self, cam_img):
@@ -78,14 +151,14 @@ class LineFollower:
             self.target_pixel = max_yellow
             logger.info(f"Automatically chosen line position = {self.target_pixel}")
 
-        if self.pid_st.setpoint != self.target_pixel:
+        if self.pid.setpoint != self.target_pixel:
             # this is the target of our steering PID controller
-            self.pid_st.setpoint = self.target_pixel
+            self.pid.setpoint = self.target_pixel
 
         if confidence >= self.confidence_threshold:
             # invoke the controller with the current yellow line position
             # get the new steering value as it chases the ideal
-            self.steering = self.pid_st(max_yellow)
+            self.steering = self.pid(max_yellow)
 
             # slow down linearly when away from ideal, and speed up when close
             if abs(max_yellow - self.target_pixel) > self.target_threshold:

@@ -1,0 +1,28 @@
+description: >
+  With the car option model: the parts that reload the pilot, the part
+  named pilot of the including car.  A changed model file shows on the
+  status LED at once (modelfile/modified) and is reloaded only while the
+  pilot drives (run_pilot), so user driving is not disturbed.
+parts:
+  - type: file_watcher.FileWatcher
+    name: model_file_watcher
+    enable: opt.model
+    arguments: {filename: opt.model, verbose: true}
+    outputs: [modelfile/modified]
+  - type: file_watcher.FileWatcher
+    name: model_reload_watcher
+    enable: opt.model
+    arguments: {filename: opt.model}
+    outputs: [modelfile/dirty]
+    run_condition: run_pilot
+  - type: transform.DelayedTrigger
+    enable: opt.model
+    arguments: {delay: 100}
+    inputs: [modelfile/dirty]
+    outputs: [modelfile/reload]
+    run_condition: run_pilot
+  - type: pilot_loader.PilotReloader
+    enable: opt.model
+    arguments: {pilot: part.pilot.model, model_path: opt.model}
+    inputs: [modelfile/reload]
+    run_condition: run_pilot

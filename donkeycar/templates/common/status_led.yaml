@@ -1,0 +1,30 @@
+description: >
+  The status LED, when HAVE_RGB_LED is set and not DONKEY_GYM: its blink
+  rate and color from the drive mode, recording, the record count alert
+  of drive_status.RecordTracker, the behavior state, a changed model file
+  and the localizer's location.  Expects the including car to set the
+  value model_type; the behavior colors show only for 'behavior'.
+parts:
+  - type: drive_status.LedConditionLogic
+    enable: &led cfg.HAVE_RGB_LED and not cfg.DONKEY_GYM
+    arguments:
+      led_color: [cfg.LED_R, cfg.LED_G, cfg.LED_B]
+      model_reloaded_color: [cfg.MODEL_RELOADED_LED_R,
+                             cfg.MODEL_RELOADED_LED_G,
+                             cfg.MODEL_RELOADED_LED_B]
+      alert_blink_rate: cfg.REC_COUNT_ALERT_BLINK_RATE
+      behavior_colors: cfg.BEHAVIOR_LED_COLORS
+      loc_colors: cfg.LOC_COLORS
+      model_type: val.model_type
+    inputs: [user/mode, recording, records/alert, behavior/state,
+             modelfile/modified, pilot/loc]
+    outputs: [led/blink_rate, led/rgb]
+  - type: led_status.RGB_LED
+    name: led
+    enable: *led
+    arguments:
+      pin_r: cfg.LED_PIN_R
+      pin_g: cfg.LED_PIN_G
+      pin_b: cfg.LED_PIN_B
+      invert_flag: cfg.LED_INVERT
+    inputs: [led/blink_rate, led/rgb]
