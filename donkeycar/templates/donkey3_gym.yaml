@@ -33,9 +33,9 @@ parts:
       respawn_on_game_over: = opt.respawn or opt.model is not None
     inputs: [angle, throttle]
     outputs: [cam/image_array, pos/pos, car/speed, pos/cte,
-              {enable: cfg.SIM_RECORD_GYROACCEL, items: [car/gyro, car/accel]},
-              {enable: cfg.SIM_RECORD_VELOCITY, items: [car/vel]},
-              {enable: cfg.SIM_RECORD_LIDAR, items: [lidar/dist_array]},
+              !if [cfg.SIM_RECORD_GYROACCEL, car/gyro, car/accel],
+              !if [cfg.SIM_RECORD_VELOCITY, car/vel],
+              !if [cfg.SIM_RECORD_LIDAR, lidar/dist_array],
               last_lap_time, lap_count, game_over]
     threaded: true
   - type: dgym.GymOdometer
@@ -84,8 +84,8 @@ parts:
       model_type: opt.type
       inputs: &pilot_inputs
         - cam/image_array
-        - {enable: *imu, items: [car/imu]}
-        - {enable: val.lap_pct, items: [lap_pct]}
+        - !if [*imu, car/imu]
+        - !if [val.lap_pct, lap_pct]
     enable: opt.model
     inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
@@ -107,18 +107,22 @@ parts:
     name: tub_writer
     arguments:
       base_path: cfg.DATA_PATH
-      inputs: &tub_inputs
-        [cam/image_array, user/angle, user/throttle, user/mode, car/lap,
-         car/distance, pos/pos, car/speed, pos/cte, user/state,
-         {enable: cfg.SIM_RECORD_GYROACCEL, items: [car/gyro, car/accel]},
-         {enable: cfg.SIM_RECORD_VELOCITY, items: [car/vel]},
-         {enable: cfg.SIM_RECORD_LIDAR, items: [lidar/dist_array]}]
-      types: [image_array, float, float, str, int, float, vector, float,
-              float, vector,
-              {enable: cfg.SIM_RECORD_GYROACCEL, items: [vector, vector]},
-              {enable: cfg.SIM_RECORD_VELOCITY, items: [vector]},
-              {enable: cfg.SIM_RECORD_LIDAR, items: [nparray]}]
+      fields: &tub_fields
+        cam/image_array: image_array
+        user/angle: float
+        user/throttle: float
+        user/mode: str
+        car/lap: int
+        car/distance: float
+        pos/pos: vector
+        car/speed: float
+        pos/cte: float
+        user/state: vector
+        car/gyro: !if [&gyroaccel cfg.SIM_RECORD_GYROACCEL, vector]
+        car/accel: !if [*gyroaccel, vector]
+        car/vel: !if [cfg.SIM_RECORD_VELOCITY, vector]
+        lidar/dist_array: !if [cfg.SIM_RECORD_LIDAR, nparray]
       lap_timer: part.lap_timer
     enable: &record (not opt.model or cfg.RECORD_DURING_AI) and not opt.no_tub
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]

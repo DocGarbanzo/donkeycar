@@ -22,9 +22,8 @@ class TestTub(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls._path = tempfile.mkdtemp()
-        inputs = ['input']
-        types = ['int']
-        cls.tub = Tub(cls._path, inputs, types)
+        fields = {'input': 'int'}
+        cls.tub = Tub(cls._path, fields)
 
     def test_basic_tub_operations(self):
         entries = list(self.tub)
@@ -103,9 +102,8 @@ class TestTubDataTypes(unittest.TestCase):
         - Images can be loaded and have correct dimensions
         - JPEG compression preserves image structure
         """
-        inputs = ['cam/image', 'metadata']
-        types = ['image_array', 'str']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'cam/image': 'image_array', 'metadata': 'str'}
+        tub = Tub(self.test_path, fields)
         
         # Create test image
         test_image = np.random.randint(0, 255, (120, 160, 3), dtype=np.uint8)
@@ -147,9 +145,8 @@ class TestTubDataTypes(unittest.TestCase):
         - Loaded images exactly match original data (no compression artifacts)
         - Supports full 16-bit dynamic range (0-65535)
         """
-        inputs = ['depth/image']
-        types = ['gray16_array']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'depth/image': 'gray16_array'}
+        tub = Tub(self.test_path, fields)
         
         # Create test 16-bit grayscale image
         test_image = np.random.randint(0, 65535, (120, 160), dtype=np.uint16)
@@ -178,9 +175,8 @@ class TestTubDataTypes(unittest.TestCase):
         - Data integrity is maintained during serialization/deserialization
         - Arrays can be reconstructed from stored list format
         """
-        inputs = ['sensor/data']
-        types = ['nparray']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'sensor/data': 'nparray'}
+        tub = Tub(self.test_path, fields)
         
         # Create test numpy array
         test_array = np.array([[1.5, 2.7, 3.9], [4.1, 5.3, 6.8]])
@@ -207,9 +203,8 @@ class TestTubDataTypes(unittest.TestCase):
         - Both 'list' and 'vector' type declarations work identically
         - Data order and values are preserved
         """
-        inputs = ['list_data', 'vector_data']
-        types = ['list', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'list_data': 'list', 'vector_data': 'vector'}
+        tub = Tub(self.test_path, fields)
         
         # Test various list/vector data
         test_list = [1, 2, 3, 4, 5]
@@ -232,9 +227,8 @@ class TestTubDataTypes(unittest.TestCase):
         - String values are converted to bool using Python truthiness
         - Stored values maintain exact boolean type identity
         """
-        inputs = ['is_active', 'flag']
-        types = ['boolean', 'boolean']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'is_active': 'boolean', 'flag': 'boolean'}
+        tub = Tub(self.test_path, fields)
         
         # Test various boolean values
         records_data = [
@@ -269,10 +263,10 @@ class TestTubDataTypes(unittest.TestCase):
         - Complex records with images, arrays, and primitives work correctly
         - Type handling doesn't interfere between different fields
         """
-        inputs = ['image', 'steering', 'throttle', 'sensors', 'metadata', 
-                  'active']
-        types = ['image_array', 'float', 'float', 'nparray', 'str', 'boolean']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'image': 'image_array', 'steering': 'float',
+                  'throttle': 'float', 'sensors': 'nparray', 'metadata': 'str',
+                  'active': 'boolean'}
+        tub = Tub(self.test_path, fields)
         
         # Create complex record
         test_image = np.random.randint(0, 255, (60, 80, 3), dtype=np.uint8)
@@ -310,9 +304,8 @@ class TestTubWiper(unittest.TestCase):
     
     def setUp(self):
         self.test_path = tempfile.mkdtemp()
-        inputs = ['data']
-        types = ['int']
-        self.tub = Tub(self.test_path, inputs, types)
+        fields = {'data': 'int'}
+        self.tub = Tub(self.test_path, fields)
         
         # Write some test records
         for i in range(20):
@@ -427,9 +420,8 @@ class TestTubSessionManagement(unittest.TestCase):
         - Session metadata is properly saved to manifest file
         - Session tracking includes 'last_id', 'last_full_id', and 'all_full_ids'
         """
-        inputs = ['data']
-        types = ['int']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'data': 'int'}
+        tub = Tub(self.test_path, fields)
         
         # Check session ID format
         session_id_num, session_id_full = tub.manifest.session_id
@@ -460,17 +452,16 @@ class TestTubSessionManagement(unittest.TestCase):
         - No conflicts occur when reopening tubs with existing data
         - Session numbering increments properly across reopens
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create first tub and close properly
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         tub1.write_record({'data': 1})
         tub1.close()
         
         # Try to create second tub - should detect conflict if session exists
         with patch('time.strftime', return_value='25-01-01'):
-            tub2 = Tub(self.test_path, inputs, types)
+            tub2 = Tub(self.test_path, fields)
             # This should work as it creates a new session
             tub2.write_record({'data': 2})
             tub2.close()
@@ -484,15 +475,14 @@ class TestTubSessionManagement(unittest.TestCase):
         - All session IDs are accumulated in metadata history
         - Session metadata persists correctly across tub reopens
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create multiple sessions with time mocking
         session_ids = []
         
         for i in range(3):
             with patch('time.strftime', return_value=f'25-01-0{i+1}'):
-                tub = Tub(self.test_path, inputs, types)
+                tub = Tub(self.test_path, fields)
                 tub.write_record({'data': i})
                 session_ids.append(tub.manifest.session_id[1])
                 tub.close()
@@ -530,11 +520,10 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         - RuntimeError is raised with clear instructions for manual cleanup
         - The error prevents silent data corruption
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create tub and write a record
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         tub1.write_record({'data': 1})
         session_id = tub1.manifest.session_id[1]
         
@@ -545,7 +534,7 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         # Try to create another tub with the same session ID
         with patch('time.strftime', return_value=session_id.split('_')[0]):
             with self.assertRaises(RuntimeError) as context:
-                Tub(self.test_path, inputs, types)
+                Tub(self.test_path, fields)
                 
             error_msg = str(context.exception)
             self.assertIn('Session', error_msg)
@@ -564,11 +553,10 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         - Statistical aggregations won't be corrupted by mixed session data
         - Error handling protects data integrity over convenience
         """
-        inputs = ['steering', 'throttle', 'speed']
-        types = ['float', 'float', 'float']
+        fields = {'steering': 'float', 'throttle': 'float', 'speed': 'float'}
         
         # Create first session and write some records
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         for i in range(5):
             tub1.write_record({'steering': i * 0.1, 'throttle': 0.5, 'speed': 10.0})
         
@@ -581,7 +569,7 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         # This would generate the same session_id
         with patch('time.strftime', return_value=session_id.split('_')[0]):
             with self.assertRaises(RuntimeError):
-                Tub(self.test_path, inputs, types)
+                Tub(self.test_path, fields)
                 # If this didn't raise an error, we could write records
                 # with the same session_id, corrupting lap/distance stats
         
@@ -596,17 +584,16 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         - Session metadata is correctly maintained across proper reopens
         - The safeguarding doesn't interfere with normal operation
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create and properly close first session
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         tub1.write_record({'data': 1})
         session1_id = tub1.manifest.session_id[1]
         tub1.close()  # Proper closure updates manifest metadata
         
         # Create second session - should work fine
-        tub2 = Tub(self.test_path, inputs, types)
+        tub2 = Tub(self.test_path, fields)
         tub2.write_record({'data': 2})
         session2_id = tub2.manifest.session_id[1]
         tub2.close()
@@ -632,11 +619,10 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         - Data integrity is preserved during manual intervention
         - Instructions in error message lead to working solution
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create tub and write record without proper closure
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         tub1.write_record({'data': 1})
         session_id = tub1.manifest.session_id[1]
         
@@ -649,7 +635,7 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         
         # Now try to create new session - should work
         with patch('time.strftime', return_value=session_id.split('_')[0]):
-            tub2 = Tub(self.test_path, inputs, types)
+            tub2 = Tub(self.test_path, fields)
             tub2.write_record({'data': 2})
             
             # New session should have incremented ID
@@ -667,18 +653,17 @@ class TestTubImproperClosureHandling(unittest.TestCase):
         - The fix for empty tub consistency checks works correctly
         - No errors occur when no records exist yet
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create tub but don't write any records
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         session_id = tub1.manifest.session_id[1]
         
         # Don't close properly and don't write records
         
         # Try to create another tub - should work because catalog is empty
         with patch('time.strftime', return_value=session_id.split('_')[0]):
-            tub2 = Tub(self.test_path, inputs, types)
+            tub2 = Tub(self.test_path, fields)
             # Should not raise error because catalog has no records
             tub2.write_record({'data': 1})
             tub2.close()
@@ -693,9 +678,8 @@ class TestTubRecordOperations(unittest.TestCase):
     
     def setUp(self):
         self.test_path = tempfile.mkdtemp()
-        inputs = ['data', 'meta']
-        types = ['int', 'str']
-        self.tub = Tub(self.test_path, inputs, types)
+        fields = {'data': 'int', 'meta': 'str'}
+        self.tub = Tub(self.test_path, fields)
         
         # Write initial records
         for i in range(10):
@@ -800,12 +784,11 @@ class TestTubWriter(unittest.TestCase):
         - Writer can be created and closed without errors
         - Internal tub object is accessible and configured properly
         """
-        inputs = ['steering', 'throttle']
-        types = ['float', 'float']
-        writer = TubWriter(self.test_path, inputs, types)
+        fields = {'steering': 'float', 'throttle': 'float'}
+        writer = TubWriter(self.test_path, fields)
         
-        self.assertEqual(writer.tub.manifest.inputs, inputs)
-        self.assertEqual(writer.tub.manifest.types, types)
+        self.assertEqual(writer.tub.manifest.inputs, list(fields))
+        self.assertEqual(writer.tub.manifest.types, list(fields.values()))
         writer.close()
     
     def test_tub_writer_run(self):
@@ -818,9 +801,8 @@ class TestTubWriter(unittest.TestCase):
         - Multiple calls increment the index correctly
         - Written records can be retrieved and verified
         """
-        inputs = ['steering', 'throttle', 'mode']
-        types = ['float', 'float', 'str']
-        writer = TubWriter(self.test_path, inputs, types)
+        fields = {'steering': 'float', 'throttle': 'float', 'mode': 'str'}
+        writer = TubWriter(self.test_path, fields)
         
         # Test writing record via run method (returns current_index which starts at 1)
         index = writer.run(0.5, 0.3, 'user')
@@ -853,9 +835,8 @@ class TestTubWriter(unittest.TestCase):
         - Error messages help identify the mismatch
         - Tub remains in valid state after assertion errors
         """
-        inputs = ['steering', 'throttle']
-        types = ['float', 'float']
-        writer = TubWriter(self.test_path, inputs, types)
+        fields = {'steering': 'float', 'throttle': 'float'}
+        writer = TubWriter(self.test_path, fields)
         
         # Should raise assertion error with wrong number of args
         with self.assertRaises(AssertionError):
@@ -875,14 +856,13 @@ class TestTubWriter(unittest.TestCase):
         - Lap times are stored in tub metadata for the session
         - Integration works without affecting normal record writing
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Mock lap timer
         lap_timer = MagicMock()
         lap_timer.to_list.return_value = [1.5, 2.3, 1.8]
         
-        writer = TubWriter(self.test_path, inputs, types, 
+        writer = TubWriter(self.test_path, fields, 
                           lap_timer=lap_timer)
         
         # Write some data
@@ -915,9 +895,8 @@ class TestTubErrorHandling(unittest.TestCase):
         - No errors occur when image fields contain None
         - Image fields are omitted from final stored record
         """
-        inputs = ['image', 'data']
-        types = ['image_array', 'int']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'image': 'image_array', 'data': 'int'}
+        tub = Tub(self.test_path, fields)
         
         # Test with None image (should be filtered out gracefully)
         record = {'image': None, 'data': 42}
@@ -939,9 +918,8 @@ class TestTubErrorHandling(unittest.TestCase):
         - Type conversion follows Python's standard rules
         - No exceptions are raised during reasonable conversions
         """
-        inputs = ['int_val', 'float_val']
-        types = ['int', 'float']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'int_val': 'int', 'float_val': 'float'}
+        tub = Tub(self.test_path, fields)
         
         # These should work (graceful conversion)
         tub.write_record({'int_val': 3.7, 'float_val': '2.5'})
@@ -962,9 +940,8 @@ class TestTubErrorHandling(unittest.TestCase):
         - Data integrity is maintained during catalog transitions
         - File naming follows expected pattern (catalog_N.catalog)
         """
-        inputs = ['data']
-        types = ['int']
-        tub = Tub(self.test_path, inputs, types, max_catalog_len=5)
+        fields = {'data': 'int'}
+        tub = Tub(self.test_path, fields, max_catalog_len=5)
         
         # Write enough records to trigger rotation
         for i in range(12):
@@ -995,11 +972,10 @@ class TestTubErrorHandling(unittest.TestCase):
         - Memory mapping is used for performance in read-only mode
         - No accidental modifications can occur
         """
-        inputs = ['data']
-        types = ['int']
+        fields = {'data': 'int'}
         
         # Create tub with data
-        tub_write = Tub(self.test_path, inputs, types)
+        tub_write = Tub(self.test_path, fields)
         for i in range(5):
             tub_write.write_record({'data': i})
         tub_write.close()
@@ -1016,6 +992,37 @@ class TestTubErrorHandling(unittest.TestCase):
             tub_read.write_record({'data': 999})
         
         tub_read.close()
+
+
+class TestTubFieldsInManifest(unittest.TestCase):
+    """ The fields of a tub are the keys and types of its manifest. """
+
+    # Not sorted, to show that the order of the fields is kept.
+    FIELDS = {'z/speed': 'float', 'a/image': 'image_array',
+              'm/mode': 'str', 'b/flag': 'boolean'}
+
+    def test_manifest_has_keys_and_types_in_the_order_of_fields(self):
+        path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, path)
+        tub = Tub(path, self.FIELDS)
+        self.assertEqual(tub.manifest.inputs, list(self.FIELDS))
+        self.assertEqual(tub.manifest.types, list(self.FIELDS.values()))
+        tub.close()
+        with open(os.path.join(path, 'manifest.json')) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(json.loads(lines[0]), list(self.FIELDS))
+        self.assertEqual(json.loads(lines[1]), list(self.FIELDS.values()))
+
+
+def test_flat_keys_of_keys_lists_and_mappings():
+    from donkeycar.utils import flat_keys
+    fields = {'z/x': 'float', 'a/y': 'int'}
+    assert flat_keys('k') == ['k']
+    assert flat_keys(['a', ['b', 'c'], fields, ('d',)]) == [
+        'a', 'b', 'c', 'z/x', 'a/y', 'd']
+    assert flat_keys([]) == []
+    with unittest.TestCase().assertRaises(TypeError):
+        flat_keys(['a', 3])
 
 
 if __name__ == '__main__':

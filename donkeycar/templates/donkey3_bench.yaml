@@ -45,7 +45,7 @@ parts:
       model_path: opt.model
       model_type: opt.type
       inputs: &pilot_inputs
-        [cam/image_array, {enable: *lap_pct, items: [lap_pct]}]
+        [cam/image_array, !if [*lap_pct, lap_pct]]
     enable: opt.model
     inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]

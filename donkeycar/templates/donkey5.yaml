@@ -104,8 +104,8 @@ parts:
       model_path: opt.model
       model_type: opt.type
       inputs: &pilot_inputs
-        [cam/image_array, {enable: *imu, items: [car/imu]},
-         {enable: *lap_pct, items: [lap_pct]}]
+        [cam/image_array, !if [*imu, car/imu],
+         !if [*lap_pct, lap_pct]]
     enable: opt.model
     inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
@@ -188,16 +188,27 @@ parts:
     name: tub_writer
     arguments:
       base_path: cfg.DATA_PATH
-      inputs: &tub_inputs
-        [cam/image_array, user/angle, user/throttle, pilot/angle,
-         pilot/throttle, user/wiper_on, user/mode, car/speed, car/inst_speed,
-         car/distance, car/m_in_lap, car/lap, car/accel, car/gyro, car/euler,
-         car/pos, car/voltage]
-      types: [image_array, float, float, float, float, bool, int, float,
-              float, float, float, int, vector, vector, vector, vector, float]
+      fields: &tub_fields
+        cam/image_array: image_array
+        user/angle: float
+        user/throttle: float
+        pilot/angle: float
+        pilot/throttle: float
+        user/wiper_on: bool
+        user/mode: int
+        car/speed: float
+        car/inst_speed: float
+        car/distance: float
+        car/m_in_lap: float
+        car/lap: int
+        car/accel: vector
+        car/gyro: vector
+        car/euler: vector
+        car/pos: vector
+        car/voltage: float
       lap_timer: part.lap_timer
     enable: val.record
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]
   # without a pilot, a change of RC channel 3 wipes the last second
   - type: tub_v2.TubWiper

@@ -28,10 +28,9 @@ parts:
     inputs: [steering, throttle]
     outputs:
       - cam/image_array
-      - {enable: cfg.SIM_RECORD_LOCATION, items: [pos/pos, pos/speed, pos/cte]}
-      - {enable: cfg.SIM_RECORD_GYROACCEL, items: [gyro/gyro, accel/accel]}
-      - {enable: cfg.SIM_RECORD_VELOCITY, items: [vel/vel]}
-      - {enable: cfg.SIM_RECORD_LIDAR, items: [lidar/dist_array]}
-      - enable: cfg.SIM_RECORD_LAPS
-        items: [last_lap_time, lap_count, game_over]
+      - !if [cfg.SIM_RECORD_LOCATION, pos/pos, pos/speed, pos/cte]
+      - !if [cfg.SIM_RECORD_GYROACCEL, gyro/gyro, accel/accel]
+      - !if [cfg.SIM_RECORD_VELOCITY, vel/vel]
+      - !if [cfg.SIM_RECORD_LIDAR, lidar/dist_array]
+      - !if [cfg.SIM_RECORD_LAPS, last_lap_time, lap_count, game_over]
     threaded: true

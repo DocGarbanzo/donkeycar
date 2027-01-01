@@ -209,10 +209,10 @@ class TestLapPerformanceRegression(unittest.TestCase):
     def _create_lap_only_tub(self):
         """Create tub with lap data but no segmentation"""
         tub = Tub(self.tub_path,
-                  inputs=['cam/image_array', 'user/angle', 'user/throttle',
-                          'car/lap', 'car/gyro', 'car/distance'],
-                  types=['image_array', 'float', 'float', 'int', 'vector',
-                         'float'])
+                  fields={'cam/image_array': 'image_array',
+                          'user/angle': 'float', 'user/throttle': 'float',
+                          'car/lap': 'int', 'car/gyro': 'vector',
+                          'car/distance': 'float'})
         self.open_tubs.append(tub)
 
         session_id = 'test_session'

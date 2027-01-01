@@ -7,9 +7,9 @@ import glob
 import os
 import re
 
-import yaml
 
 import donkeycar as dk
+from donkeycar.assembly.builder import load_car_file
 from donkeycar.assembly.drive import drive
 from donkeycar.config import CENTRAL_CONFIG, TEMPLATES_PATH
 from donkeycar.config_migration import load_file
@@ -115,8 +115,7 @@ def test_central_config_has_every_setting_a_yaml_reads(tmp_path):
 
 def includes_of(path):
     """ The include entries of the parts of a car yaml file. """
-    with open(path) as f:
-        return [e for e in yaml.safe_load(f)['parts'] if 'include' in e]
+    return [e for e in load_car_file(path)['parts'] if 'include' in e]
 
 
 def test_donkey3_and_donkey5_files_hold_the_full_car():

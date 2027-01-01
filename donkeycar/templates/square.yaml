@@ -56,10 +56,15 @@ parts:
       base_path:
         type: datastore.tub_base_path
         arguments: {data_path: cfg.DATA_PATH, new_tub: true}
-      inputs: &recorded [cam/image_array, user/angle, user/throttle,
-                         pilot/angle, pilot/throttle, square/angle,
-                         square/throttle, user/mode]
-      types: [image_array, float, float, float, float, float, float, str]
-    inputs: *recorded
+      fields: &tub_fields
+        cam/image_array: image_array
+        user/angle: float
+        user/throttle: float
+        pilot/angle: float
+        pilot/throttle: float
+        square/angle: float
+        square/throttle: float
+        user/mode: str
+    inputs: *tub_fields
     outputs: [tub/num_records]
     run_condition: recording

@@ -129,11 +129,10 @@ class TestSegmentTrainingEndToEnd(unittest.TestCase):
         - Lap 3: [1.5s, 1.0s, 1.5s, 1.0s]  (all medium/slow)
         """
         tub = Tub(self.tub_path,
-                  inputs=['cam/image_array', 'user/angle', 'user/throttle',
-                          'car/lap', 'car/segment', 'car/gyro',
-                          'car/distance'],
-                  types=['image_array', 'float', 'float', 'int', 'int',
-                         'vector', 'float'])
+                  fields={'cam/image_array': 'image_array',
+                          'user/angle': 'float', 'user/throttle': 'float',
+                          'car/lap': 'int', 'car/segment': 'int',
+                          'car/gyro': 'vector', 'car/distance': 'float'})
         self.open_tubs.append(tub)
 
         session_id = 'test_session'

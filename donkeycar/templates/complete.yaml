@@ -116,19 +116,16 @@ parts:
       model_path: opt.model
       inputs: &pilot_inputs
         - cam/image_array
-        - enable: cfg.TRAIN_BEHAVIORS
-          items: [behavior/one_hot_state_array]
-        - enable: not cfg.TRAIN_BEHAVIORS and cfg.USE_LIDAR
-          items: [lidar/dist_array]
-        - enable: >-
-            not cfg.TRAIN_BEHAVIORS and not cfg.USE_LIDAR and cfg.HAVE_ODOM
-          items: [enc/speed]
-        - {enable: *imu_pilot, items: [car/imu]}
+        - !if [cfg.TRAIN_BEHAVIORS, behavior/one_hot_state_array]
+        - !if [not cfg.TRAIN_BEHAVIORS and cfg.USE_LIDAR, lidar/dist_array]
+        - !if [not cfg.TRAIN_BEHAVIORS and not cfg.USE_LIDAR
+               and cfg.HAVE_ODOM, enc/speed]
+        - !if [*imu_pilot, car/imu]
     inputs: *pilot_inputs
     outputs:
       - pilot/angle
       - pilot/throttle
-      - {enable: cfg.TRAIN_LOCALIZER, items: [pilot/loc]}
+      - !if [cfg.TRAIN_LOCALIZER, pilot/loc]
     run_condition: run_pilot
 
   # stop at a stop sign
@@ -164,7 +161,7 @@ parts:
   - type: perfmon.PerfMonitor
     enable: cfg.HAVE_PERFMON
     arguments: {cfg: = cfg}
-    outputs: &perf_keys [perf/cpu, perf/mem, perf/freq]
+    outputs: [perf/cpu, perf/mem, perf/freq]
     threaded: true
   - type: tub_v2.TubWriter
     name: tub_writer
@@ -174,69 +171,53 @@ parts:
         arguments:
           data_path: cfg.DATA_PATH
           new_tub: cfg.AUTO_CREATE_NEW_TUB
-      inputs: &tub_inputs
-        - cam/image_array
-        - {enable: &lidar cfg.USE_LIDAR, items: [lidar/dist_array]}
-        - user/angle
-        - user/throttle
-        - user/mode
-        - {enable: &odom cfg.HAVE_ODOM, items: [enc/speed]}
-        - enable: &behaviors cfg.TRAIN_BEHAVIORS
-          items: [behavior/state, behavior/label,
-                  behavior/one_hot_state_array]
-        - enable: &d435_depth
-            cfg.CAMERA_TYPE == 'D435' and cfg.REALSENSE_D435_DEPTH
-          items: [cam/depth_array]
-        - enable: &oakd_depth cfg.CAMERA_TYPE == 'OAKD' and cfg.OAKD_DEPTH
-          items: [cam/depth_array]
-        - enable: &imu cfg.HAVE_IMU or
-            (cfg.CAMERA_TYPE == 'D435' and cfg.REALSENSE_D435_IMU)
-          items: [imu/accel, imu/gyro]
-        - enable: &sim_location cfg.DONKEY_GYM and cfg.SIM_RECORD_LOCATION
-          items: [pos/pos, pos/speed, pos/cte]
-        - enable: &sim_gyroaccel cfg.DONKEY_GYM and cfg.SIM_RECORD_GYROACCEL
-          items: [gyro/gyro, accel/accel]
-        - enable: &sim_velocity cfg.DONKEY_GYM and cfg.SIM_RECORD_VELOCITY
-          items: [vel/vel]
-        - enable: &sim_lidar cfg.DONKEY_GYM and cfg.SIM_RECORD_LIDAR
-          items: [lidar/dist_array]
-        - enable: &during_ai cfg.RECORD_DURING_AI
-          items: [pilot/angle, pilot/throttle]
-        - enable: &perfmon cfg.HAVE_PERFMON
-          items: *perf_keys
-      types: &tub_types
-        - image_array
-        - {enable: *lidar, items: [nparray]}
-        - float
-        - float
-        - str
-        - {enable: *odom, items: [float]}
-        - {enable: *behaviors, items: [int, str, vector]}
-        - {enable: *d435_depth, items: [gray16_array]}
-        - {enable: *oakd_depth, items: [gray16_array]}
-        - {enable: *imu, items: [vector, vector]}
-        - {enable: *sim_location, items: [vector, float, float]}
-        - {enable: *sim_gyroaccel, items: [vector, vector]}
-        - {enable: *sim_velocity, items: [vector]}
-        - {enable: *sim_lidar, items: [nparray]}
-        - {enable: *during_ai, items: [float, float]}
-        - {enable: *perfmon, items: [float, float, float]}
+      # the memory key and type of each field a record holds; an entry
+      # with !if only when its condition holds
+      fields: &tub_fields
+        cam/image_array: image_array
+        lidar/dist_array: !if [cfg.USE_LIDAR or cfg.DONKEY_GYM
+                               and cfg.SIM_RECORD_LIDAR, nparray]
+        user/angle: float
+        user/throttle: float
+        user/mode: str
+        enc/speed: !if [cfg.HAVE_ODOM, float]
+        behavior/state: !if [&behaviors cfg.TRAIN_BEHAVIORS, int]
+        behavior/label: !if [*behaviors, str]
+        behavior/one_hot_state_array: !if [*behaviors, vector]
+        cam/depth_array: !if [cfg.CAMERA_TYPE == 'D435'
+                              and cfg.REALSENSE_D435_DEPTH
+                              or cfg.CAMERA_TYPE == 'OAKD' and cfg.OAKD_DEPTH,
+                              gray16_array]
+        imu/accel: !if [&imu cfg.HAVE_IMU or cfg.CAMERA_TYPE == 'D435'
+                        and cfg.REALSENSE_D435_IMU, vector]
+        imu/gyro: !if [*imu, vector]
+        pos/pos: !if [&sim_location cfg.DONKEY_GYM
+                      and cfg.SIM_RECORD_LOCATION, vector]
+        pos/speed: !if [*sim_location, float]
+        pos/cte: !if [*sim_location, float]
+        gyro/gyro: !if [&sim_gyroaccel cfg.DONKEY_GYM
+                        and cfg.SIM_RECORD_GYROACCEL, vector]
+        accel/accel: !if [*sim_gyroaccel, vector]
+        vel/vel: !if [cfg.DONKEY_GYM and cfg.SIM_RECORD_VELOCITY, vector]
+        pilot/angle: !if [&during_ai cfg.RECORD_DURING_AI, float]
+        pilot/throttle: !if [*during_ai, float]
+        perf/cpu: !if [&perfmon cfg.HAVE_PERFMON, float]
+        perf/mem: !if [*perfmon, float]
+        perf/freq: !if [*perfmon, float]
       metadata: = (opt.meta.split(',') if opt.meta else []) + cfg.METADATA
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]
     run_condition: recording
   # publishes the numbers and texts the tub records
   - type: telemetry.TubTelemetry
     enable: cfg.HAVE_MQTT_TELEMETRY
     inputs: &telemetry_inputs
-      - enable: true
-        items: = cfg.TELEMETRY_DEFAULT_INPUTS.split(',')
-      - {enable: true, items: *tub_inputs}
+      - = cfg.TELEMETRY_DEFAULT_INPUTS.split(',')
+      - *tub_fields
     arguments:
       cfg: = cfg
       input_keys: *telemetry_inputs
-      inputs: *tub_inputs
-      types: *tub_types
+      fields: *tub_fields
     outputs: [tub/queue_size]
     threaded: true
   - include: common/publish_camera.yaml

@@ -227,9 +227,10 @@ class TestTubDatasetSortingAndTransformation(unittest.TestCase):
         :param records: List of record dictionaries to write
         :return: Tub instance with data written
         """
-        inputs = ['car/lap', 'car/distance', 'car/gyro', 'user/angle', 'user/throttle']
-        types = ['int', 'float', 'vector', 'float', 'float']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector', 'user/angle': 'float',
+                  'user/throttle': 'float'}
+        tub = Tub(self.test_path, fields)
 
         for record in records:
             tub.write_record(record)
@@ -253,10 +254,11 @@ class TestTubDatasetSortingAndTransformation(unittest.TestCase):
         stats.generate_laptimes_from_records()
 
         # Close and reopen as read-only
-        inputs = ['car/lap', 'car/distance', 'car/gyro', 'user/angle', 'user/throttle']
-        types = ['int', 'float', 'vector', 'float', 'float']
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector', 'user/angle': 'float',
+                  'user/throttle': 'float'}
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
 
         # Calculate lap performance
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1,
@@ -299,10 +301,11 @@ class TestTubDatasetSortingAndTransformation(unittest.TestCase):
         stats.generate_laptimes_from_records()
 
         # Close and reopen
-        inputs = ['car/lap', 'car/distance', 'car/gyro', 'user/angle', 'user/throttle']
-        types = ['int', 'float', 'vector', 'float', 'float']
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector', 'user/angle': 'float',
+                  'user/throttle': 'float'}
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
 
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1,
                               sorting_strategy=FULL_SORTING_STRATEGY)
@@ -562,9 +565,9 @@ class TestModularTubStatistics(unittest.TestCase):
 
     def _create_simple_tub(self, num_laps=3):
         """Create a simple tub with lap data."""
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
 
         start_time_ms = int(time.time() * 1000)
 
@@ -594,10 +597,10 @@ class TestModularTubStatistics(unittest.TestCase):
         stats.generate_laptimes_from_records()
 
         # Close and reopen
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
 
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1,
                            sorting_strategy=custom_strategy)
@@ -659,9 +662,9 @@ class TestModularTubDataset(unittest.TestCase):
 
     def _create_test_tub(self):
         """Create a test tub with lap data."""
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
 
         start_time_ms = int(time.time() * 1000)
 

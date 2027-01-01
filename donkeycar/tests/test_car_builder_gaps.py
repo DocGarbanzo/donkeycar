@@ -163,9 +163,9 @@ def test_text_without_a_lookup_and_enable_need_no_sign(cfg, car_dir):
             enable: cfg.DRIVE_LOOP_HZ > 0 and cfg.DRIVE_LOOP_HZ < 1000
             arguments:
               item:
-                - {{enable: cfg.DRIVE_LOOP_HZ > 0, items: {texts}}}
+                - !if [cfg.DRIVE_LOOP_HZ > 0, {', '.join(texts)}]
             inputs:
-              - {{enable: cfg.DRIVE_LOOP_HZ > 0, items: [a]}}
+              - !if [cfg.DRIVE_LOOP_HZ > 0, a]
         """)
     builder = CarBuilder(cfg, car)
     plan = builder.plan()
@@ -359,19 +359,120 @@ def test_a_car_file_has_no_resources_block(cfg, car_dir):
     assert "unknown keys ['resources']" in message
 
 
-@pytest.mark.parametrize('item', ['{enable: true}', '{items: [a]}',
-                                  '{enable: true, items: [a], extra: 1}'])
-def test_conditional_items_need_both_keys_and_no_others(cfg, car_dir, item):
+@pytest.mark.parametrize('item', ['!if [true]', '!if cfg.HAVE_ODOM'])
+def test_if_needs_a_condition_and_items(cfg, car_dir, item):
     message = error_of(cfg, car_dir, f"""
         parts:
           - type: {THIS}.Adder
             inputs: [{item}]
         """)
-    assert 'needs exactly the keys enable and items' in message
+    assert 'needs a list of a condition and at least one item' in message
 
 
-def test_a_dictionary_without_conditional_keys_is_no_conditional(cfg,
-                                                                 car_dir):
+def test_the_old_conditional_item_tells_how_to_write_it_now(cfg, car_dir):
+    # a car folder with a car.yaml copied before !if gets told what to do
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            inputs: [{{enable: true, items: [a]}}]
+        """)
+    assert 'is now written !if [condition, item, ...]' in message
+    assert 'donkey update --template' in message
+    # in the arguments too, where its condition is a lookup
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item: [{{enable: cfg.HAVE_ODOM and cfg.X, items: [a]}}]
+        """)
+    assert 'is now written !if [condition, item, ...]' in message
+
+
+def test_a_mapping_entry_with_if_has_one_value(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments: {{item: {{a: !if [true, int, float]}}}}
+            inputs: [{{a: !if [true, int, float]}}]
+        """)
+    assert "entry 'a' of a mapping needs one value" in message
+
+
+def test_a_key_twice_in_a_mapping_is_an_error(cfg, car_dir):
+    # yaml keeps only the last of two equal keys, so a tub field written
+    # twice with two conditions would lose the first
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item:
+                lidar/dist_array: !if [cfg.USE_LIDAR, nparray]
+                lidar/dist_array: !if [cfg.DONKEY_GYM, nparray]
+        """)
+    assert "the key 'lidar/dist_array' twice" in message
+
+
+def test_if_in_the_values_memory_and_loop_blocks(cfg, car_dir):
+    cfg.DRIVE_LOOP_HZ = 20
+    car = write(car_dir / 'car.yaml', f"""
+        values:
+          fast: !if [false, 1]
+          slow: !if [true, 2]
+        memory:
+          recording: !if [true, false]
+          user/mode: !if [false, user]
+        loop:
+          rate_hz: !if [false, 100]
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item: = hasattr(val, 'fast')
+        """)
+    builder = CarBuilder(cfg, car)
+    assert builder.val.slow == 2
+    assert builder.plan().initial_memory == {'recording': False}
+    assert builder.loop_settings()['rate_hz'] == 20
+    assert builder.build().vehicle.parts[0]['part'].item is False
+
+
+def test_if_is_no_option_default(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        options:
+          js: !if [true, false]
+        parts: []
+        """)
+    assert 'an option default cannot be a !if' in message
+
+
+def test_a_mapping_key_is_never_resolved(cfg, car_dir):
+    # a lookup as key would stay text, so it is refused; the plan finds it
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item: {{val.key: float}}
+        """)
+    assert "the key 'val.key' of a mapping is not resolved" in message
+
+
+def test_the_old_conditional_as_a_part_entry_tells_how_to_write_it_now(
+        cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - {{enable: true, items: [a]}}
+        """)
+    assert 'is now written !if [condition, item, ...]' in message
+
+
+def test_a_part_entry_cannot_be_an_if(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - !if [true, {{type: {THIS}.Adder}}]
+        """)
+    assert 'use its enable key' in message
+
+
+def test_a_dictionary_argument_adds_no_inputs(cfg, car_dir):
     plan = plan_of(cfg, car_dir, f"""
         parts:
           - type: {THIS}.Holder

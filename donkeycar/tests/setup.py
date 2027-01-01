@@ -37,10 +37,10 @@ def tubs(tmpdir, tubs=5):
 
 
 def create_sample_tub(path, records=128):
-    inputs = ['cam/image_array', 'user/angle', 'user/throttle',
-              'location/one_hot_state_array']
-    types = ['image_array', 'float', 'float', 'vector']
-    t = Tub(path, inputs=inputs, types=types)
+    fields = {'cam/image_array': 'image_array', 'user/angle': 'float',
+              'user/throttle': 'float',
+              'location/one_hot_state_array': 'vector'}
+    t = Tub(path, fields=fields)
     cam = SquareBoxCamera()
     tel = MovingSquareTelemetry()
     num_loc = 10

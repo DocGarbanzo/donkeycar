@@ -63,7 +63,7 @@ parts:
       alert_colors: cfg.RECORD_ALERT_COLOR_ARR
     inputs:
       - tub/num_records
-      - {enable: val.physical_controller, items: [/behavior/show_record_count]}
+      - !if [val.physical_controller, /behavior/show_record_count]
     outputs: [records/alert]
   # the FPV preview of the camera image
   - type: controller.WebFpv
@@ -74,8 +74,7 @@ parts:
     enable: cfg.TRAIN_BEHAVIORS
     arguments: {states: cfg.BEHAVIOR_LIST}
     inputs:
-      - enable: val.physical_controller
-        items: [/behavior/increment_behavior_state]
+      - !if [val.physical_controller, /behavior/increment_behavior_state]
     outputs: [behavior/state, behavior/label, behavior/one_hot_state_array]
 
   # the pilot and what reloads it when its model file changes
@@ -91,13 +90,12 @@ parts:
       model_path: opt.model
       inputs: &pilot_inputs
         - cam/image_array
-        - enable: cfg.TRAIN_BEHAVIORS
-          items: [behavior/one_hot_state_array]
+        - !if [cfg.TRAIN_BEHAVIORS, behavior/one_hot_state_array]
     inputs: *pilot_inputs
     outputs:
       - pilot/angle
       - pilot/throttle
-      - {enable: cfg.TRAIN_LOCALIZER, items: [pilot/loc]}
+      - !if [cfg.TRAIN_LOCALIZER, pilot/loc]
     run_condition: run_pilot
 
   # stop at a stop sign
@@ -121,7 +119,7 @@ parts:
     inputs:
       - user/mode
       - throttle
-      - {enable: val.physical_controller, items: [/behavior/enable_ai_launch]}
+      - !if [val.physical_controller, /behavior/enable_ai_launch]
     outputs: [throttle]
   # the pilot's drive is always recorded
   - type: drive_mode.AiRecordingCondition
@@ -136,25 +134,18 @@ parts:
         arguments:
           data_path: cfg.DATA_PATH
           new_tub: cfg.AUTO_CREATE_NEW_TUB
-      inputs: &tub_inputs
-        - cam/image_array
-        - user/angle
-        - user/throttle
-        - user/mode
-        - enable: &behaviors cfg.TRAIN_BEHAVIORS
-          items: [behavior/state, behavior/label,
-                  behavior/one_hot_state_array]
-        - enable: &during_ai cfg.RECORD_DURING_AI
-          items: [pilot/angle, pilot/throttle]
-      types:
-        - image_array
-        - float
-        - float
-        - str
-        - {enable: *behaviors, items: [int, str, vector]}
-        - {enable: *during_ai, items: [float, float]}
+      fields: &tub_fields
+        cam/image_array: image_array
+        user/angle: float
+        user/throttle: float
+        user/mode: str
+        behavior/state: !if [&behaviors cfg.TRAIN_BEHAVIORS, int]
+        behavior/label: !if [*behaviors, str]
+        behavior/one_hot_state_array: !if [*behaviors, vector]
+        pilot/angle: !if [&during_ai cfg.RECORD_DURING_AI, float]
+        pilot/throttle: !if [*during_ai, float]
       metadata: = opt.meta.split(',') if opt.meta else []
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]
     run_condition: recording
   - include: common/publish_camera.yaml

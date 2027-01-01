@@ -91,10 +91,11 @@ def car_dir(tmpdir_factory, base_config, imu_fields) -> Iterator[str]:
     tub_dir = os.path.join(car_dir, 'tub')
     tub = Tub(base_path=tub_dir)
     full_dir = os.path.join(car_dir, 'tub_full')
-    tub_full = Tub(base_path=full_dir,
-                   inputs=tub.manifest.inputs + imu_fields
-                   + ['behavior/one_hot_state_array', 'localizer/location'],
-                   types=tub.manifest.types + ['float'] * 6 + ['list', 'int'])
+    fields = dict(tub.input_types)
+    fields.update(dict.fromkeys(imu_fields, 'float'))
+    fields.update({'behavior/one_hot_state_array': 'list',
+                   'localizer/location': 'int'})
+    tub_full = Tub(base_path=full_dir, fields=fields)
     rng = np.random.default_rng(0)
     count = 0
     for record in tub:

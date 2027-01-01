@@ -70,10 +70,10 @@ class TestSegmentPerformanceCalculation(unittest.TestCase):
     def _create_test_tub_with_segments(self):
         """Create test tub with realistic multi-lap segment data"""
         tub = Tub(self.tub_path,
-                  inputs=['cam/image_array', 'user/angle', 'user/throttle',
-                          'car/lap', 'car/segment', 'car/gyro', 'car/distance'],
-                  types=['image_array', 'float', 'float', 'int', 'int',
-                         'vector3', 'float'])
+                  fields={'cam/image_array': 'image_array',
+                          'user/angle': 'float', 'user/throttle': 'float',
+                          'car/lap': 'int', 'car/segment': 'int',
+                          'car/gyro': 'vector3', 'car/distance': 'float'})
 
         session_id = 'test_session_001'
 

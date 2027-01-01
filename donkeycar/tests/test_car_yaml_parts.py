@@ -253,10 +253,10 @@ def test_tub_telemetry_publishes_numbers_and_texts_of_the_record():
         'donkey/%s', TELEMETRY_MQTT_JSON_ENABLE=False,
         TELEMETRY_MQTT_BROKER_PORT=1883, TELEMETRY_LOGGING_ENABLE=False)
     with mock.patch('donkeycar.parts.telemetry.MQTTClient'):
-        telemetry = TubTelemetry(
-            cfg, ['pilot/angle', 'cam/image_array', 'user/angle', 'user/mode'],
-            ['cam/image_array', 'user/angle', 'user/mode'],
-            ['image_array', 'float', 'str'])
+        fields = {'cam/image_array': 'image_array', 'user/angle': 'float',
+                  'user/mode': 'str'}
+        # the inputs as the car yaml file gives them: keys and the fields
+        telemetry = TubTelemetry(cfg, [['pilot/angle'], fields], fields)
     reported = []
     telemetry.report = reported.append
     telemetry.run_threaded(0.1, 'image', 0.2, 'user')
@@ -303,7 +303,7 @@ def test_tub_telemetry_refuses_to_publish_a_key_it_does_not_read():
                          TELEMETRY_LOGGING_ENABLE=False)
     with mock.patch('donkeycar.parts.telemetry.MQTTClient'), \
             pytest.raises(ValueError, match='pilot/angle'):
-        TubTelemetry(cfg, ['user/angle'], ['user/angle'], ['float'])
+        TubTelemetry(cfg, ['user/angle'], {'user/angle': 'float'})
 
 
 # Hardware modules the IMU parts import, replaced by mocks.

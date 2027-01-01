@@ -103,7 +103,7 @@ while cam.run() is None:
     time.sleep(1)
 
 #add tub part to record images
-tub = TubWriter(path='./dat', inputs=['image'], types=['image_array'])
+tub = TubWriter('./dat', fields={'image': 'image_array'})
 V.add(tub, inputs=['image'], outputs=['num_records'])
 
 #start the drive loop at 10 Hz

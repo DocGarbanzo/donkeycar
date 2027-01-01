@@ -161,22 +161,9 @@ def test_imupath_stats_use_tub_session_ranks():
 
     tub = Tub(
         tub_path,
-        inputs=[
-            'car/pos',
-            'car/euler',
-            'car/speed',
-            'car/lap',
-            'car/segment',
-            'car/distance',
-        ],
-        types=[
-            'vector',
-            'vector',
-            'float',
-            'int',
-            'int',
-            'float',
-        ],
+        fields={'car/pos': 'vector', 'car/euler': 'vector',
+                'car/speed': 'float', 'car/lap': 'int', 'car/segment': 'int',
+                'car/distance': 'float'},
     )
 
     try:
@@ -227,24 +214,9 @@ def test_imupath_stats_bin_by_lap_count():
 
     tub = Tub(
         tub_path,
-        inputs=[
-            'car/pos',
-            'car/euler',
-            'car/speed',
-            'car/lap',
-            'car/segment',
-            'car/distance',
-            'car/gyro',
-        ],
-        types=[
-            'vector',
-            'vector',
-            'float',
-            'int',
-            'int',
-            'float',
-            'vector',
-        ],
+        fields={'car/pos': 'vector', 'car/euler': 'vector',
+                'car/speed': 'float', 'car/lap': 'int', 'car/segment': 'int',
+                'car/distance': 'float', 'car/gyro': 'vector'},
     )
 
     try:
@@ -301,24 +273,9 @@ def test_imupath_stats_use_segment_cycle_laps_when_constant():
 
     tub = Tub(
         tub_path,
-        inputs=[
-            'car/pos',
-            'car/euler',
-            'car/speed',
-            'car/lap',
-            'car/segment',
-            'car/distance',
-            'car/gyro',
-        ],
-        types=[
-            'vector',
-            'vector',
-            'float',
-            'int',
-            'int',
-            'float',
-            'vector',
-        ],
+        fields={'car/pos': 'vector', 'car/euler': 'vector',
+                'car/speed': 'float', 'car/lap': 'int', 'car/segment': 'int',
+                'car/distance': 'float', 'car/gyro': 'vector'},
     )
 
     try:

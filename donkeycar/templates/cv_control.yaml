@@ -72,10 +72,12 @@ parts:
         arguments:
           data_path: cfg.DATA_PATH
           new_tub: cfg.AUTO_CREATE_NEW_TUB
-      inputs: &tub_inputs [cam/image_array, steering, throttle]
-      types: [image_array, float, float]
+      fields: &tub_fields
+        cam/image_array: image_array
+        steering: float
+        throttle: float
       metadata: cfg.METADATA
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]
     run_condition: recording
   # the controller's record keeping, which needs the tub

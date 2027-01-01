@@ -14,7 +14,7 @@ class TestTub(unittest.TestCase):
         # run tubwriter multiple times on the same tub directory
         write_counts = []
         for _ in range(5):
-            tub_writer = TubWriter(self._path, inputs=['input'], types=['int'])
+            tub_writer = TubWriter(self._path, fields={'input': 'int'})
             write_count = randint(1, 10)
             for i in range(write_count):
                 tub_writer.run(i)

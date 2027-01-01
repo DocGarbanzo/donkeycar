@@ -15,6 +15,8 @@ import numpy as np
 from logging import StreamHandler
 from paho.mqtt.client import Client as MQTTClient
 
+from donkeycar.utils import flat_keys
+
 logger = logging.getLogger()
 
 LOG_MQTT_KEY = 'log/default'
@@ -189,21 +191,22 @@ class TubTelemetry(MqttTelemetry):
     MqttTelemetry that publishes the fields a tub records, as far as they
     are numbers or text, besides TELEMETRY_DEFAULT_INPUTS.
 
-    It is given the keys of its part inputs, so a car yaml file passes the
-    same anchored list as arguments and as inputs, and it picks the values
-    it publishes from them.
+    It is given its part inputs, so a car yaml file passes the same anchored
+    list as argument and as inputs, and it picks the values it publishes
+    from them.
     """
 
-    def __init__(self, cfg, input_keys, inputs, types):
+    def __init__(self, cfg, input_keys, fields):
         """
         :param cfg:        the car configuration
-        :param input_keys: the memory keys of the part's inputs, in order
-        :param inputs:     the memory keys the tub records
-        :param types:      the tub types of these keys
+        :param input_keys: the part's inputs, as the car yaml file gives
+                           them: keys, lists of keys or the tub fields
+        :param fields:     the memory key and type of each field the tub
+                           records
         """
         super().__init__(cfg)
-        self.input_keys = list(input_keys)
-        self.add_step_inputs(inputs, types)
+        self.input_keys = flat_keys(input_keys)
+        self.add_step_inputs(list(fields), list(fields.values()))
         missing = set(self._step_inputs) - set(self.input_keys)
         if missing:
             raise ValueError(f'TubTelemetry publishes {sorted(missing)}, '

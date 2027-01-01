@@ -49,6 +49,21 @@ IMAGES
 '''
 
 
+def flat_keys(value):
+    """
+    The memory keys of a part's inputs or outputs, in order: a key, or a
+    list whose items are keys, lists of keys or mappings, of which the
+    keys are taken, like the fields of a tub.
+    """
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return flat_keys(list(value))
+    if not isinstance(value, (list, tuple)):
+        raise TypeError(f'memory keys are text, not {value!r}')
+    return [key for item in value for key in flat_keys(item)]
+
+
 def scale(im, size=128):
     """
     accepts: PIL image, size of square sides

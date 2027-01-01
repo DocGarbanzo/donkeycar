@@ -106,9 +106,8 @@ parts:
     arguments: {debug: cfg.FUSION_DEBUG}
     inputs: [gps/pos, imu/accel, imu/gyro, val.quaternion]
     outputs:
-      - {enable: not cfg.HAVE_MIGHTY, items: [pos/x, pos/y, pos/yaw]}
-      - enable: cfg.HAVE_MIGHTY
-        items: [gps/fused/x, gps/fused/y, gps/fused/yaw]
+      - !if [not cfg.HAVE_MIGHTY, pos/x, pos/y, pos/yaw]
+      - !if [cfg.HAVE_MIGHTY, gps/fused/x, gps/fused/y, gps/fused/yaw]
   - type: pipe.Pipe
     name: gps_pose
     enable: cfg.HAVE_GPS and not val.fusion and not cfg.HAVE_MIGHTY
@@ -233,7 +232,7 @@ parts:
       - pos/y
       - user/mode
       - cte/closest_pt
-      - {enable: cfg.HAVE_MIGHTY, items: [mighty/valid, pos/angle]}
+      - !if [cfg.HAVE_MIGHTY, mighty/valid, pos/angle]
     outputs: [pilot/steering, pilot/throttle, cte/closest_pt, pilot/stopped]
 
   - include: common/auto_record.yaml

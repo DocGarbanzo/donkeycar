@@ -107,8 +107,8 @@ parts:
       model_path: opt.model
       model_type: opt.type
       inputs: &pilot_inputs
-        [cam/image_array, {enable: *imu, items: [car/imu]},
-         {enable: *lap_pct, items: [lap_pct]}]
+        [cam/image_array, !if [*imu, car/imu],
+         !if [*lap_pct, lap_pct]]
     enable: opt.model
     inputs: *pilot_inputs
     outputs: [pilot/angle, pilot/throttle]
@@ -196,25 +196,32 @@ parts:
     enable: val.record
     arguments:
       static_condition: = cfg.RECORD_DURING_AI if opt.model else None
-    inputs: [{enable: not opt.model,
-              items: [user/throttle_on, user/throttle]},
-             {enable: opt.model, items: [dummy, pilot_or_user/speed]}]
+    inputs:
+      - !if [not opt.model, user/throttle_on, user/throttle]
+      - !if [opt.model, dummy, pilot_or_user/speed]
     outputs: [recording]
   - type: tub_v2.TubWriter
     name: tub_writer
     arguments:
       base_path: cfg.DATA_PATH
-      inputs: &tub_inputs
-        [cam/image_array, user/angle, user/throttle, pilot/angle,
-         pilot/throttle, {enable: not opt.old, items: [user/wiper_on]},
-         user/mode, car/speed, car/inst_speed, car/distance, car/m_in_lap,
-         car/lap, car/accel, car/gyro]
-      types: [image_array, float, float, float, float,
-              {enable: not opt.old, items: [bool]}, int, float, float, float,
-              float, int, vector, vector]
+      fields: &tub_fields
+        cam/image_array: image_array
+        user/angle: float
+        user/throttle: float
+        pilot/angle: float
+        pilot/throttle: float
+        user/wiper_on: !if [not opt.old, bool]
+        user/mode: int
+        car/speed: float
+        car/inst_speed: float
+        car/distance: float
+        car/m_in_lap: float
+        car/lap: int
+        car/accel: vector
+        car/gyro: vector
       lap_timer: part.lap_timer
     enable: val.record
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]
     run_condition: recording
   # without a pilot, RC channel 3 wipes the last second

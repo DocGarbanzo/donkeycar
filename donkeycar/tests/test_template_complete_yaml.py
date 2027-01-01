@@ -207,6 +207,34 @@ def test_the_tub_records_the_configured_fields(car_dir):
                           'pilot/angle', 'pilot/throttle']
 
 
+@pytest.mark.parametrize('settings, key, expected', [
+    # the lidar of the car, of the simulator, of both
+    ({'USE_LIDAR': True, 'LIDAR_TYPE': 'RP'}, 'lidar/dist_array', 'nparray'),
+    ({'DONKEY_GYM': True, 'SIM_RECORD_LIDAR': True}, 'lidar/dist_array',
+     'nparray'),
+    ({'USE_LIDAR': True, 'LIDAR_TYPE': 'RP', 'DONKEY_GYM': True,
+      'SIM_RECORD_LIDAR': True}, 'lidar/dist_array', 'nparray'),
+    ({}, 'lidar/dist_array', None),
+    # the depth of a D435 or an OAK-D
+    ({'CAMERA_TYPE': 'D435', 'REALSENSE_D435_DEPTH': True},
+     'cam/depth_array', 'gray16_array'),
+    ({'CAMERA_TYPE': 'OAKD', 'OAKD_DEPTH': True}, 'cam/depth_array',
+     'gray16_array'),
+    ({'CAMERA_TYPE': 'D435', 'REALSENSE_D435_DEPTH': False},
+     'cam/depth_array', None),
+])
+def test_the_tub_field_of_lidar_and_depth(car_dir, settings, key, expected):
+    # one field for either of two conditions; as two lists, both added
+    # the key
+    builder = CarBuilder(central_config(car_dir, **settings), COMPLETE_YAML,
+                         {})
+    tub = next(p for p in builder.plan().parts if p.name == 'tub_writer')
+    fields = builder.resolve(tub.entry['arguments']['fields'])
+    assert fields.get(key) == expected
+    # the loop inputs are the keys of the fields, in order
+    assert list(fields) == tub.inputs
+
+
 class FakePilot:
     """ A pilot that always steers 0.3 and drives 0.4. """
     def load(self, model_path):

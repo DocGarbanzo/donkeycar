@@ -15,9 +15,8 @@ def benchmark():
     if os.path.exists(path.absolute().as_posix()):
         shutil.rmtree(path)
 
-    inputs = ['input']
-    types = ['int']
-    tub = Tub(path.absolute().as_posix(), inputs, types)
+    fields = {'input': 'int'}
+    tub = Tub(path.absolute().as_posix(), fields)
     write_count = 1000
     for i in range(write_count):
         record = {'input': i}

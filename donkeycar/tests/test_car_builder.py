@@ -264,7 +264,7 @@ def test_conditional_list_items(car_dir, cfg):
             arguments:
               item: &keys
                 - a
-                - {{enable: opt.odom, items: [b, {{enable: true, items: [c]}}]}}
+                - !if [opt.odom, b, !if [true, c]]
             inputs: *keys
         """)
     assert CarBuilder(cfg, car).plan().parts[0].inputs == ['a']
@@ -272,15 +272,44 @@ def test_conditional_list_items(car_dir, cfg):
     assert plan.parts[0].inputs == ['a', 'b', 'c']
 
 
-def test_conditional_items_from_an_expression(car_dir, cfg):
+def test_inputs_from_an_expression_that_gives_a_list(car_dir, cfg):
+    # a list inside inputs adds its keys, like a comma separated setting
     cfg.KEYS = 'k1,k2'
     car = write(car_dir / 'car.yaml', f"""
         parts:
           - type: {THIS}.Holder
             arguments: {{item: 1}}
-            inputs: [{{enable: true, items: "= cfg.KEYS.split(',')"}}, a]
+            inputs:
+              - = cfg.KEYS.split(',')
+              - a
         """)
     assert CarBuilder(cfg, car).plan().parts[0].inputs == ['k1', 'k2', 'a']
+
+
+def test_conditional_entries_of_a_mapping(car_dir, cfg):
+    # the fields of a tub: an entry with !if is there only if it holds,
+    # and the mapping as inputs gives its keys, in order
+    car = write(car_dir / 'car.yaml', f"""
+        options:
+          odom: false
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item: &fields
+                cam/image_array: image_array
+                enc/speed: !if [&odom opt.odom, float]
+                user/angle: float
+                enc/dist: !if [*odom, float]
+            inputs: *fields
+        """)
+    plan = CarBuilder(cfg, car).plan()
+    assert plan.parts[0].inputs == ['cam/image_array', 'user/angle']
+    builder = CarBuilder(cfg, car, {'odom': True})
+    assert builder.plan().parts[0].inputs == [
+        'cam/image_array', 'enc/speed', 'user/angle', 'enc/dist']
+    assert builder.build().vehicle.parts[0]['part'].item == {
+        'cam/image_array': 'image_array', 'enc/speed': 'float',
+        'user/angle': 'float', 'enc/dist': 'float'}
 
 
 def test_values_are_derived_once_and_seen_everywhere(car_dir, cfg):
@@ -303,14 +332,14 @@ def test_values_are_derived_once_and_seen_everywhere(car_dir, cfg):
     assert vehicle.parts[0]['part'].item == 'plainplain'
 
 
-def test_conditional_items_expression_must_give_a_list(car_dir, cfg):
+def test_inputs_must_be_memory_keys(car_dir, cfg):
     car = write(car_dir / 'car.yaml', f"""
         parts:
           - type: {THIS}.Holder
             arguments: {{item: 1}}
-            inputs: [{{enable: true, items: "= 'k1'"}}]
+            inputs: [= 3]
         """)
-    with pytest.raises(ValueError, match='must give a list'):
+    with pytest.raises(ValueError, match='memory keys are text, not 3'):
         CarBuilder(cfg, car).plan()
 
 

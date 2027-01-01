@@ -53,11 +53,11 @@ class TestSegmentCommand(unittest.TestCase):
         """
         tub = Tub(
             self.tub_path,
-            inputs=['cam/image_array', 'user/angle', 'user/throttle',
-                    'car/lap', 'car/pos', 'car/euler', 'car/speed',
-                    'car/gyro', 'car/distance'],
-            types=['image_array', 'float', 'float', 'int', 'vector',
-                   'vector', 'float', 'vector', 'float']
+            fields={'cam/image_array': 'image_array', 'user/angle': 'float',
+                    'user/throttle': 'float', 'car/lap': 'int',
+                    'car/pos': 'vector', 'car/euler': 'vector',
+                    'car/speed': 'float', 'car/gyro': 'vector',
+                    'car/distance': 'float'}
         )
 
         test_image = np.zeros((120, 160, 3), dtype=np.uint8)

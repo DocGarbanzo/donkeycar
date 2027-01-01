@@ -797,12 +797,10 @@ class TestTubDataIntegration(unittest.TestCase):
 
         tub = Tub(
             self.tub_path,
-            inputs=['car/pos', 'car/euler', 'car/speed',
-                    'car/gyro', 'car/distance',
-                    'user/angle', 'user/throttle'],
-            types=['vector', 'vector', 'float',
-                   'vector', 'float',
-                   'float', 'float'],
+            fields={'car/pos': 'vector', 'car/euler': 'vector',
+                    'car/speed': 'float', 'car/gyro': 'vector',
+                    'car/distance': 'float', 'user/angle': 'float',
+                    'user/throttle': 'float'},
         )
         self.open_tubs.append(tub)
 

@@ -17,20 +17,30 @@ class Tub(object):
     Accepts str, int, float, image_array, image, and array data types.
     """
 
-    def __init__(self, base_path, inputs=[], types=[], metadata=[],
+    def __init__(self, base_path, fields=None, metadata=[],
                  max_catalog_len=1000, read_only=False):
+        """
+        :param base_path:       the folder of the tub
+        :param fields:          the memory key and type of each field a
+                                record holds, in order, like
+                                {'cam/image_array': 'image_array',
+                                'user/angle': 'float'}; None for a tub that
+                                exists, which knows its fields
+        :param metadata:        'key:value' texts for the manifest
+        :param max_catalog_len: records per catalog file
+        :param read_only:       True to open the tub for reading only
+        """
+        fields = dict(fields or {})
         self.base_path = base_path
         self.images_base_path = os.path.join(self.base_path, Tub.images())
         self.metadata = metadata
-        self.manifest = Manifest(base_path, inputs=inputs, types=types,
+        self.manifest = Manifest(base_path, inputs=list(fields),
+                                 types=list(fields.values()),
                                  metadata=metadata, max_len=max_catalog_len,
                                  read_only=read_only)
-        # Use manifest inputs/types if parameters were not provided
-        if not inputs and not types:
-            self.input_types = dict(zip(self.manifest.inputs,
-                                       self.manifest.types))
-        else:
-            self.input_types = dict(zip(inputs, types))
+        # the fields of the manifest if none were given
+        self.input_types = fields or dict(zip(self.manifest.inputs,
+                                              self.manifest.types))
         # Create images folder if necessary
         if not os.path.exists(self.images_base_path):
             os.makedirs(self.images_base_path, exist_ok=True)
@@ -134,9 +144,17 @@ class TubWriter(object):
     """
     A Donkey part, which can write records to the datastore.
     """
-    def __init__(self, base_path, inputs=[], types=[], metadata=[],
+    def __init__(self, base_path, fields=None, metadata=[],
                  max_catalog_len=1000, lap_timer=None):
-        self.tub = Tub(base_path, inputs, types, metadata, max_catalog_len)
+        """
+        :param base_path: the folder of the tub
+        :param fields:    the memory key and type of each field, in the
+                          order of the part's inputs, see Tub
+        :param metadata:  'key:value' texts for the manifest
+        :param max_catalog_len: records per catalog file
+        :param lap_timer: a lap timer whose lap times go into the metadata
+        """
+        self.tub = Tub(base_path, fields, metadata, max_catalog_len)
         self.lap_timer = lap_timer
         logger.info(f'Created TubWriter for {self.tub.base_path}')
 

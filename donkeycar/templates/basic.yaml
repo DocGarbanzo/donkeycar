@@ -59,13 +59,11 @@ parts:
     arguments: {port: cfg.WEB_CONTROL_PORT, mode: cfg.WEB_INIT_MODE}
     inputs:
       - cam/image_array
-      - enable: val.physical_controller
-        items: [tub/num_records, user/mode, recording]
+      - !if [val.physical_controller, tub/num_records, user/mode, recording]
     outputs:
-      - enable: val.rc or val.physical_controller
-        items: [webcontroller/angle, webcontroller/throttle]
-      - enable: not (val.rc or val.physical_controller)
-        items: [user/angle, user/throttle]
+      - !if [val.rc or val.physical_controller, webcontroller/angle,
+             webcontroller/throttle]
+      - !if [not (val.rc or val.physical_controller), user/angle, user/throttle]
       - user/mode
       - recording
     threaded: true
@@ -100,11 +98,13 @@ parts:
         arguments:
           data_path: cfg.DATA_PATH
           new_tub: cfg.AUTO_CREATE_NEW_TUB
-      inputs: &tub_inputs [cam/image_array, user/angle, user/throttle,
-                           user/mode]
-      types: [image_array, float, float, str]
+      fields: &tub_fields
+        cam/image_array: image_array
+        user/angle: float
+        user/throttle: float
+        user/mode: str
     enable: &record not opt.model or cfg.RECORD_DURING_AI
-    inputs: *tub_inputs
+    inputs: *tub_fields
     outputs: [tub/num_records]
     run_condition: recording
   # the receiver's switch throws away the last second of records; the

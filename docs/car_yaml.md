@@ -99,9 +99,12 @@ parts:                    # the loop, in the order it runs
     threaded: true
   - type: tub_v2.TubWriter
     name: tub_writer
-    arguments: {base_path: cfg.DATA_PATH, inputs: [cam/image_array],
-                types: [image_array]}
-    inputs: [cam/image_array]
+    arguments:
+      base_path: cfg.DATA_PATH
+      fields: &tub_fields             # memory key: type of each field
+        cam/image_array: image_array
+        enc/speed: !if [cfg.HAVE_ODOM, float]
+    inputs: *tub_fields               # the keys of the fields
   - type: tub_v2.TubWiper   # gets a member of the part tub_writer
     arguments: {tub: part.tub_writer.tub}
     inputs: [user/wipe]
@@ -179,22 +182,35 @@ parts:                    # the loop, in the order it runs
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
   `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: cfg.PIN}}`.
-- A list item `{enable: <expression>, items: [...]}` adds its items only if
-  the expression is true:
-  `inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]`.
-  The items may also be an expression that gives a list, like the keys of a
-  comma separated setting:
+- The yaml tag `!if [condition, item, ...]` makes a value conditional.
+  The condition is an expression like `enable`, with or without `=`.
+  - As a list item it adds its items only if the condition is true:
+    `inputs: [cam/image_array, !if [cfg.HAVE_ODOM, enc/speed]]`.
+  - As the value of a mapping entry, with exactly one item, the entry is
+    there only if the condition is true, like a field of a tub:
+    `enc/speed: !if [cfg.HAVE_ODOM, float]`.
+  - A yaml anchor on the condition gives it to several entries:
+    `behavior/state: !if [&behaviors cfg.TRAIN_BEHAVIORS, int]`, then
+    `behavior/label: !if [*behaviors, str]`.
+  - `!if` also works in the `values`, `memory` and `loop` blocks, but not
+    as an option default.
+  - A part is made conditional by its `enable` key, not by `!if`.
+  - The list item `{enable: ..., items: [...]}` of older car yaml files is
+    refused with a message; `donkey update --template <name>` copies the
+    new files into a car folder.
+- A key written twice in one mapping is an error, as yaml would keep only
+  the last (keys a merge key `<<` brings in do not count). Mapping keys are
+  never resolved, so a lookup or an expression as a key is an error.
+- `inputs` and `outputs` are lists of memory keys. A list in them adds its
+  keys, and a mapping its keys, in order. So a part gets the same mapping
+  as argument and as inputs by a yaml anchor, like the fields of a tub
+  writer (`inputs: *tub_fields`), and an expression can give several keys:
 
   ```yaml
   inputs:
-    - enable: true
-      items: = cfg.KEYS.split(',')
-    - cam/image_array
+    - = cfg.TELEMETRY_DEFAULT_INPUTS.split(',')
+    - *tub_fields
   ```
-
-  Use a yaml anchor to give the same list to a part's arguments and inputs,
-  like the keys a tub writer records. Because of this, a dictionary in a
-  list must not have a key `enable` or `items` for any other purpose.
 - **include** inserts the parts of another yaml file. It is
   looked up next to the including file, then in `donkeycar/templates`.
 - An unknown key in any entry is an error, which catches typos.

@@ -139,9 +139,9 @@ class TestTubStatistics(unittest.TestCase):
         :param records: List of record dictionaries to write
         :return: Tub instance with data written
         """
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
         
         for record in records:
             tub.write_record(record)
@@ -205,9 +205,9 @@ class TestTubStatistics(unittest.TestCase):
         _session_id to simulate data from different sessions.
         """
         # Create a tub and write records with explicit indexes and session IDs
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
         
         # Write session 1 with 2 laps (records 0-20)
         start_time_ms = int(time.time() * 1000)
@@ -336,9 +336,9 @@ class TestTubStatistics(unittest.TestCase):
         - Faster/shorter/smoother laps get lower ranking values
         """
         # Create data with varying lap times
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
         
         start_time_ms = int(time.time() * 1000)
         session_id = tub.manifest.session_id[1]
@@ -366,7 +366,7 @@ class TestTubStatistics(unittest.TestCase):
         
         # Close and reopen to ensure session info is updated
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
 
         # Use explicit sorting strategy that includes gyro_z_agg
         stats = TubStatistics(
@@ -414,10 +414,10 @@ class TestTubStatistics(unittest.TestCase):
         session_id = tub.manifest.session_id[1]
         
         # Close and reopen to ensure session info is updated
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
         
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1)
         stats.generate_laptimes_from_records()
@@ -453,10 +453,10 @@ class TestTubStatistics(unittest.TestCase):
         session_id = tub.manifest.session_id[1]
         
         # Close and reopen to ensure session info is updated
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
         
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1)
         stats.generate_laptimes_from_records()
@@ -483,9 +483,9 @@ class TestTubStatistics(unittest.TestCase):
         - All laps across sessions are ranked together
         """
         # Create a tub with multiple sessions using explicit indexes
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
         
         start_time_ms = int(time.time() * 1000)
         
@@ -523,7 +523,7 @@ class TestTubStatistics(unittest.TestCase):
         
         # Close and reopen to ensure session info is updated
         tub.close()
-        tub = Tub(self.test_path, inputs, types, read_only=True)
+        tub = Tub(self.test_path, fields, read_only=True)
         
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1)
         stats.generate_laptimes_from_records()
@@ -582,13 +582,13 @@ class TestTubStatistics(unittest.TestCase):
         - index=2 uses the third element (real car)
         """
         # Create records with distinct gyro values at different indices
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
 
         start_time_ms = int(time.time() * 1000)
 
         # Test with index=1 (middle element)
-        tub1 = Tub(self.test_path, inputs, types)
+        tub1 = Tub(self.test_path, fields)
         for lap in range(2):
             for i in range(10):
                 tub1.write_record({
@@ -622,7 +622,7 @@ class TestTubStatistics(unittest.TestCase):
         self.test_path = tempfile.mkdtemp()
 
         # Test with index=2 (last element)
-        tub2 = Tub(self.test_path, inputs, types)
+        tub2 = Tub(self.test_path, fields)
         for lap in range(2):
             for i in range(10):
                 tub2.write_record({
@@ -659,9 +659,9 @@ class TestTubStatistics(unittest.TestCase):
         - Empty tubs don't cause errors
         - No lap times are generated for empty tubs
         """
-        inputs = ['car/lap', 'car/distance', 'car/gyro']
-        types = ['int', 'float', 'vector']
-        tub = Tub(self.test_path, inputs, types)
+        fields = {'car/lap': 'int', 'car/distance': 'float',
+                  'car/gyro': 'vector'}
+        tub = Tub(self.test_path, fields)
         
         stats = TubStatistics(tub, field_aggregations=GYRO_Z_INDEX_1)
         

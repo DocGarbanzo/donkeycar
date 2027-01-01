@@ -74,9 +74,9 @@ class TestSegmentationTrainingIntegration(unittest.TestCase):
     def _create_test_tub(self):
         """Create test tub with 3 laps, 4 segments, varying performance"""
         tub = Tub(self.tub_path,
-                  inputs=['cam/image_array', 'car/lap', 'car/segment',
-                          'car/gyro', 'car/distance'],
-                  types=['image_array', 'int', 'int', 'vector', 'float'])
+                  fields={'cam/image_array': 'image_array', 'car/lap': 'int',
+                          'car/segment': 'int', 'car/gyro': 'vector',
+                          'car/distance': 'float'})
         self.open_tubs.append(tub)
 
         session_id = 'test_session_001'
@@ -263,9 +263,9 @@ class TestSegmentationTrainingIntegration(unittest.TestCase):
         # Create tub without car/segment field (but with car/lap)
         tub_path_no_seg = os.path.join(self.temp_dir, 'tub_no_segments')
         tub = Tub(tub_path_no_seg,
-                  inputs=['cam/image_array', 'user/angle', 'user/throttle',
-                          'car/lap'],
-                  types=['image_array', 'float', 'float', 'int'])
+                  fields={'cam/image_array': 'image_array',
+                          'user/angle': 'float', 'user/throttle': 'float',
+                          'car/lap': 'int'})
         self.open_tubs.append(tub)
 
         test_image = np.zeros((120, 160, 3), dtype=np.uint8)

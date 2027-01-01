@@ -33,9 +33,12 @@ name; they run in the order of the yaml.
         threaded: true
       - type: tub_v2.TubWriter
         name: tub_writer
-        arguments: {base_path: cfg.DATA_PATH, inputs: [cam/image_array],
-                    types: [image_array]}
-        inputs: [cam/image_array]
+        arguments:
+          base_path: cfg.DATA_PATH
+          fields: &fields
+            cam/image_array: image_array
+            enc/speed: !if [cfg.HAVE_ODOM, float]
+        inputs: *fields
       - type: tub_v2.TubWiper
         arguments: {tub: part.tub_writer.tub}
         inputs: [user/wipe]
@@ -61,14 +64,20 @@ configuration, for example a monochrome camera for a colour line follower.
 A dictionary value with a `type` key is made by the part factory and passed
 as an object, for example a pin inside an actuator.
 
-A list item {enable: <expression>, items: [...]} adds its items to the list
-only if the expression is true, for example the keys a tub records:
+The yaml tag `!if [condition, item, ...]` (see car_yaml.py) adds its items
+to a list, or its one item as the value of a mapping entry, only if the
+condition, an expression like `enable`, is true:
 
-    inputs: [cam/image_array, {enable: cfg.HAVE_ODOM, items: [enc/speed]}]
+    inputs: [cam/image_array, !if [cfg.HAVE_ODOM, enc/speed]]
 
-The items may also be an expression that gives a list:
+`!if` also works in the `values`, `memory` and `loop` blocks, not as an
+option default.  A key written twice in one mapping is an error (keys a
+merge key `<<` brings in do not count).  Mapping keys are never resolved,
+so a lookup or an expression as a key is an error.
 
-    inputs: [{enable: true, items: "= cfg.KEYS.split(',')"}, cam/image_array]
+`inputs` and `outputs` are lists of memory keys; a list in them adds its
+keys and a mapping its keys, so a part's `inputs` can be the same mapping
+as its fields, or `= cfg.KEYS.split(',')`.
 """
 import ast
 import inspect
@@ -79,14 +88,18 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Callable
 
-import yaml
 
 from donkeycar.assembly import factory
 from donkeycar.config import TEMPLATES_PATH
+from donkeycar.assembly.car_yaml import IF_TAG, Conditional, load_yaml
 from donkeycar.memory import Memory
+from donkeycar.utils import flat_keys
 from donkeycar.vehicle import Vehicle
 
 logger = logging.getLogger(__name__)
+
+# the value of a mapping entry whose !if does not hold
+NO_ENTRY = object()
 
 EXPRESSION_PREFIX = '='
 TOP_KEYS = {'description', 'options', 'values', 'memory', 'loop', 'parts'}
@@ -96,7 +109,8 @@ PART_KEYS = {'name', 'type', 'arguments', 'inputs', 'outputs', 'threaded',
 INCLUDE_KEYS = {'include', 'enable'}
 NESTED_KEYS = {'type', 'arguments'}
 LOOP_KEYS = {'rate_hz', 'max_loop_count'}
-CONDITIONAL_KEYS = {'enable', 'items'}
+# the keys of the conditional list item that !if replaced
+OLD_CONDITIONAL_KEYS = {'enable', 'items'}
 # the names a lookup or an expression of a car yaml file starts with
 LOOKUP_NAMES = ('cfg', 'opt', 'val', 'part', 'memory')
 LOOKUP_NAME_PATTERN = '|'.join(LOOKUP_NAMES)
@@ -199,6 +213,9 @@ class CarBuilder:
     def _evaluate_values(self) -> None:
         """ Evaluate the `values` block in order, into `val`. """
         for name, value in (self.spec.get('values') or {}).items():
+            value = self._entry_value(name, value)
+            if value is NO_ENTRY:
+                continue
             setattr(self.val, name, self.resolve(value))
 
     def evaluate(self, expression: str) -> Any:
@@ -220,38 +237,56 @@ class CarBuilder:
             return self._resolve_string(value)
         if isinstance(value, list):
             return self._resolve_list(value)
+        if isinstance(value, Conditional):
+            raise ValueError(f'{self.car_file}: {IF_TAG} {value} belongs in '
+                             f'a list or is the value of a mapping entry')
         if not isinstance(value, dict):
             return value
+        check_no_old_conditional(value, self.car_file)
         if 'type' in value:
             return self._make_nested(value)
-        return {k: self.resolve(v) for k, v in value.items()}
+        return self._resolve_mapping(value)
 
-    def _resolve_list(self, values: list[Any]) -> list[Any]:
-        """ Resolve list items, leaving out disabled conditional items. """
+    def _resolve_list(self, values: list[Any] | tuple) -> list[Any]:
+        """ Resolve list items; a !if item gives its items if its
+        condition holds, and none otherwise. """
         return [item for value in values
                 for item in self._resolve_item(value)]
 
     def _resolve_item(self, value: Any) -> list[Any]:
-        """ A list item as a list: a conditional item gives its items if
-        its `enable` is true, and none otherwise. """
-        if not is_conditional(value, self.car_file):
+        if not isinstance(value, Conditional):
             return [self.resolve(value)]
-        if not self.is_enabled(value):
+        if not self.holds(value.condition):
             return []
-        items = value['items']
-        if isinstance(items, str):
-            return self._evaluate_items(items)
-        return self._resolve_list(items)
+        return self._resolve_list(value.items)
 
-    def _evaluate_items(self, expression: str) -> list[Any]:
-        """ The items of a conditional list item given as an expression,
-        like the keys of a comma separated config setting. """
-        items = self.resolve(expression)
-        if not isinstance(items, (list, tuple)):
-            raise ValueError(f'{self.car_file}: the items expression '
-                             f"'{expression}' must give a list, not "
-                             f'{items!r}')
-        return list(items)
+    def _resolve_mapping(self, mapping: dict[Any, Any]) -> dict[Any, Any]:
+        """ Resolve the values of a mapping; an entry whose value is a !if
+        is there only if its condition holds. """
+        for key in mapping:
+            check_key(key, self.car_file)
+        entries = [(key, self._entry_value(key, value))
+                   for key, value in mapping.items()]
+        return {key: self.resolve(value) for key, value in entries
+                if value is not NO_ENTRY}
+
+    def _entry_value(self, key: Any, value: Any) -> Any:
+        """ The value of a mapping entry, NO_ENTRY for a !if that does not
+        hold. """
+        if not isinstance(value, Conditional):
+            return value
+        if len(value.items) != 1:
+            raise ValueError(f'{self.car_file}: the {IF_TAG} of the entry '
+                             f'{key!r} of a mapping needs one value, not '
+                             f'{list(value.items)}')
+        return value.items[0] if self.holds(value.condition) else NO_ENTRY
+
+    def keys(self, value: Any) -> list[str]:
+        """ The memory keys of `inputs` or `outputs`, resolved. """
+        try:
+            return flat_keys(self.resolve(value))
+        except TypeError as e:
+            raise ValueError(f'{self.car_file}: {e}') from e
 
     def _resolve_string(self, value: str) -> Any:
         check_marked(value, self.car_file)
@@ -266,10 +301,14 @@ class CarBuilder:
 
     def is_enabled(self, entry: dict[str, Any]) -> bool:
         """ True if an entry has no `enable` or it evaluates to true. """
-        enable = entry.get('enable', True)
-        if isinstance(enable, bool):
-            return enable
-        return bool(self.evaluate(expression_text(str(enable))))
+        return self.holds(entry.get('enable', True))
+
+    def holds(self, condition: Any) -> bool:
+        """ True if a condition, like `enable` or that of a !if, is true;
+        an expression needs no '='. """
+        if isinstance(condition, bool):
+            return condition
+        return bool(self.evaluate(expression_text(str(condition))))
 
     def plan(self) -> CarPlan:
         """ The enabled parts, without making any object. """
@@ -280,8 +319,7 @@ class CarBuilder:
         check_uses(parts, self.car_file)
         for part in parts:
             self._check_class(part)
-        memory = {key: self.resolve(value) for key, value
-                  in (self.spec.get('memory') or {}).items()}
+        memory = self._resolve_mapping(self.spec.get('memory') or {})
         plan = CarPlan(self.car_file, parts, memory)
         plan.build_order()
         return plan
@@ -292,17 +330,28 @@ class CarBuilder:
         if 'type' not in entry:
             raise ValueError(f"{self.car_file}: a part needs a 'type': "
                              f"{entry}")
-        # the arguments are resolved, and so checked again, when the part
-        # is made; they are checked now, so --analyze finds a missing '='
-        for text in argument_texts(entry.get('arguments')):
-            check_marked(text, self.car_file)
+        self._check_arguments(entry.get('arguments'))
         return PartPlan(
             name=unique_name(planned, part_name(entry)), entry=entry,
-            inputs=self.resolve(entry.get('inputs') or []),
-            outputs=self.resolve(entry.get('outputs') or []),
+            inputs=self.keys(entry.get('inputs') or []),
+            outputs=self.keys(entry.get('outputs') or []),
             threaded=bool(self.resolve(entry.get('threaded', False))),
             run_condition=self.resolve(entry.get('run_condition')),
             uses=parts_used(entry))
+
+    def _check_arguments(self, arguments: Any) -> None:
+        """ Check a part's arguments when it is planned, so --analyze finds
+        what would go wrong when the part is made, where they are resolved
+        and checked again: the conditional item of old car yaml files, a
+        missing '=', a lookup as mapping key. """
+        mappings = [value for value in argument_values(arguments)
+                    if isinstance(value, dict)]
+        for mapping in mappings:
+            check_no_old_conditional(mapping, self.car_file)
+        for text in argument_texts(arguments):
+            check_marked(text, self.car_file)
+        for key in [key for mapping in mappings for key in mapping]:
+            check_key(key, self.car_file)
 
     def _check_class(self, part: PartPlan) -> None:
         """ Call the class method check(cfg) of a part's class, if it has
@@ -343,7 +392,7 @@ class CarBuilder:
         check_keys(loop, LOOP_KEYS, self.car_file)
         settings = {'rate_hz': self.cfg.DRIVE_LOOP_HZ,
                     'max_loop_count': self.cfg.MAX_LOOPS}
-        settings.update({k: self.resolve(v) for k, v in loop.items()})
+        settings.update(self._resolve_mapping(loop))
         return settings
 
 
@@ -375,18 +424,21 @@ def check_marked(text: str, car_file: str) -> None:
                      f'expression, or "= {text!r}" for this text')
 
 
-def argument_texts(value: Any) -> list[str]:
-    """ The strings of a part's arguments, nested ones too, but not the
-    `enable` of a conditional item, which is always an expression. """
-    if isinstance(value, str):
+def argument_values(value: Any) -> list[Any]:
+    """ A part's arguments and every value nested in them; a !if gives its
+    items, not its condition, which is always an expression. """
+    if isinstance(value, Conditional):
+        value = list(value.items)
+    items = value.values() if isinstance(value, dict) else value
+    if not isinstance(value, (dict, list)):
         return [value]
-    if isinstance(value, dict) and set(value) == CONDITIONAL_KEYS:
-        value = [value['items']]
-    if isinstance(value, dict):
-        value = list(value.values())
-    if not isinstance(value, list):
-        return []
-    return [text for item in value for text in argument_texts(item)]
+    return [value] + [nested for item in items
+                      for nested in argument_values(item)]
+
+
+def argument_texts(value: Any) -> list[str]:
+    """ The strings of a part's arguments, nested ones too. """
+    return [text for text in argument_values(value) if isinstance(text, str)]
 
 
 def expression_text(value: str) -> str:
@@ -396,17 +448,35 @@ def expression_text(value: str) -> str:
     return value.strip()
 
 
-def is_conditional(value: Any, car_file: str) -> bool:
-    """
-    True for a conditional list item: {enable: ..., items: [...]}.  A
-    dictionary with only one of the two keys, or with others, is an error.
-    """
-    if not isinstance(value, dict) or not set(value) & CONDITIONAL_KEYS:
-        return False
-    if set(value) != CONDITIONAL_KEYS:
-        raise ValueError(f'{car_file}: a conditional list item needs '
-                         f'exactly the keys enable and items: {value}')
-    return True
+def check_key(key: Any, car_file: str) -> None:
+    """ Refuse a mapping key that is a lookup or an expression: keys are
+    never resolved, so it would stay text. """
+    if not isinstance(key, str) or not (is_marked(key)
+                                        or is_unmarked_expression(key)):
+        return
+    raise ValueError(f'{car_file}: the key {key!r} of a mapping is not '
+                     f'resolved; write the key itself')
+
+
+def check_part_entry(entry: Any, car_file: str) -> None:
+    """ Refuse a part entry that is no mapping, or the conditional item of
+    car yaml files made before !if. """
+    if isinstance(entry, dict):
+        check_no_old_conditional(entry, car_file)
+        return
+    raise ValueError(f'{car_file}: a part entry is a mapping, not {entry}; '
+                     f'to make a part conditional, use its enable key')
+
+
+def check_no_old_conditional(value: dict[Any, Any], car_file: str) -> None:
+    """ Refuse the conditional list item {enable: ..., items: [...]} of car
+    yaml files made before !if, with what to do. """
+    if set(value) != OLD_CONDITIONAL_KEYS:
+        return
+    raise ValueError(f'{car_file}: the conditional item {value} is now '
+                     f'written {IF_TAG} [condition, item, ...]; in a car '
+                     f'folder run donkey update --template <name> to copy '
+                     f'the new car yaml files')
 
 
 def check_uses(parts: list[PartPlan], car_file: str) -> None:
@@ -457,12 +527,15 @@ def parts_used(entry: dict[str, Any]) -> list[str]:
 
 def load_car_file(car_file: str) -> dict[str, Any]:
     """ Read a car yaml file and check its top level keys. """
-    with open(car_file) as f:
-        spec = yaml.safe_load(f) or {}
+    spec = load_yaml(car_file) or {}
     if not isinstance(spec, dict):
         raise ValueError(f'{car_file}: expected a mapping at the top level')
     check_keys(spec, TOP_KEYS, car_file)
-    bad = [k for k in spec.get('options') or {} if not isinstance(k, str)]
+    options = spec.get('options') or {}
+    if any(isinstance(v, Conditional) for v in options.values()):
+        raise ValueError(f'{car_file}: an option default cannot be a '
+                         f'{IF_TAG}; derive such a value in the values block')
+    bad = [k for k in options if not isinstance(k, str)]
     if bad:
         raise ValueError(f'{car_file}: option names must be text, not '
                          f'{bad}; yaml reads on, off, yes and no as true or '
@@ -515,6 +588,7 @@ def expand_includes(spec: dict[str, Any], car_file: str,
     """
     parts: list[dict[str, Any]] = []
     for entry in spec.get('parts') or []:
+        check_part_entry(entry, car_file)
         if not is_enabled(entry):
             continue
         if 'include' not in entry:

@@ -38,10 +38,9 @@ def convert_to_tub_v2(paths, output_path, time_stamp_key=None):
 
     for legacy_tub in legacy_tubs:
         # add input and type for empty records recording
-        inputs = legacy_tub.inputs + ['__empty__']
-        types = legacy_tub.types + ['boolean']
-        output_tub = Tub(output_path, inputs, types,
-                         list(legacy_tub.meta.items()))
+        fields = dict(zip(legacy_tub.inputs, legacy_tub.types))
+        fields['__empty__'] = 'boolean'
+        output_tub = Tub(output_path, fields, list(legacy_tub.meta.items()))
         record_paths = legacy_tub.gather_records()
         bar = IncrementalBar('Converting', max=len(record_paths))
         previous_index = None
