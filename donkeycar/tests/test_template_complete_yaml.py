@@ -249,6 +249,10 @@ PERFMON_FIELDS = {'perf/cpu': 'float', 'perf/mem': 'float',
 BASE_FIELDS = {'cam/image_array': 'image_array', 'user/angle': 'float',
                'user/throttle': 'float', 'user/mode': 'str'}
 GYM = {'DONKEY_GYM': True}
+#: the simulator records no location, gyro/accel or velocity, so a case
+#: sets only what it tests
+NO_SIM = {'SIM_RECORD_LOCATION': False, 'SIM_RECORD_GYROACCEL': False,
+          'SIM_RECORD_VELOCITY': False}
 #: a D435 without its depth image, so only the IMU differs
 NO_DEPTH = {'CAMERA_TYPE': 'D435', 'REALSENSE_D435_DEPTH': False}
 
@@ -259,11 +263,10 @@ NO_DEPTH = {'CAMERA_TYPE': 'D435', 'REALSENSE_D435_DEPTH': False}
     ({**NO_DEPTH, 'REALSENSE_D435_IMU': True}, IMU_FIELDS),
     ({**NO_DEPTH, 'REALSENSE_D435_IMU': False}, {}),
     ({'HAVE_IMU': False, 'REALSENSE_D435_IMU': True}, {}),
-    ({**GYM, 'SIM_RECORD_LOCATION': True}, LOCATION_FIELDS),
-    ({**GYM, 'SIM_RECORD_GYROACCEL': True}, GYROACCEL_FIELDS),
-    ({**GYM, 'SIM_RECORD_VELOCITY': True}, VELOCITY_FIELDS),
-    ({**GYM, 'SIM_RECORD_LOCATION': False, 'SIM_RECORD_GYROACCEL': False,
-      'SIM_RECORD_VELOCITY': False}, {}),
+    ({**GYM, **NO_SIM, 'SIM_RECORD_LOCATION': True}, LOCATION_FIELDS),
+    ({**GYM, **NO_SIM, 'SIM_RECORD_GYROACCEL': True}, GYROACCEL_FIELDS),
+    ({**GYM, **NO_SIM, 'SIM_RECORD_VELOCITY': True}, VELOCITY_FIELDS),
+    ({**GYM, **NO_SIM}, {}),
     ({'SIM_RECORD_LOCATION': True, 'SIM_RECORD_GYROACCEL': True,
       'SIM_RECORD_VELOCITY': True}, {}),
     ({'TRAIN_BEHAVIORS': True, 'BEHAVIOR_LIST': ['a', 'b']},

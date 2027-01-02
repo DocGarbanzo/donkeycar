@@ -575,7 +575,7 @@ TRAIN_TEST_SPLIT = 0.9
 MAX_EPOCHS = 200
 
 # Show a plot of loss after training.
-SHOW_PLOT = True
+SHOW_PLOT = False
 
 # Show text progress bar during training.
 VERBOSE_TRAIN = True
@@ -589,7 +589,7 @@ EARLY_STOP_PATIENCE = 10
 def filter_record(record):
     return record.underlying['car/speed'] > 0.5
 
-MIN_DELTA = .0005
+MIN_DELTA = 1e-06
 
 # Print model summary to console.
 PRINT_MODEL_SUMMARY = True
@@ -622,7 +622,7 @@ NUM_LAST_LAYERS_TO_TRAIN = None
 # AUGMENTATIONS (Applied randomly ONLY during training)
 # ------------------------------------------------------------------------------
 # List of augmentations to apply. e.g. ['MULTIPLY', 'BLUR']
-AUGMENTATIONS = []
+AUGMENTATIONS = ['BRIGHTNESS', 'BLUR']
 
 # Brightness range for augmentation [-0.2, 0.2].
 AUG_BRIGHTNESS_RANGE = 0.2
@@ -744,7 +744,7 @@ POST_TRANSFORMATIONS = []
 # xxxxxxxxxxxxxxxxxxxxx # bottom
 # xxxxxxxxxxxxxxxxxxxxx #
 # # # # # # # # # # # # #
-ROI_CROP_TOP = 45
+ROI_CROP_TOP = 50
 ROI_CROP_BOTTOM = 0
 ROI_CROP_RIGHT = 0
 ROI_CROP_LEFT = 0
@@ -908,11 +908,11 @@ GYM_CONF["country"] = "Place"
 GYM_CONF["bio"] = "I race robots."
 SIM_HOST = "127.0.0.1"
 SIM_ARTIFICIAL_LATENCY = 0
-SIM_RECORD_LOCATION = False
+SIM_RECORD_LOCATION = True
 SIM_RECORD_GYROACCEL = False
-SIM_RECORD_VELOCITY = False
+SIM_RECORD_VELOCITY = True
 SIM_RECORD_LIDAR = False
-SIM_RECORD_LAPS = False         # output last_lap_time, lap_count, game_over
+SIM_RECORD_LAPS = True          # output last_lap_time, lap_count, game_over
 PUB_CAMERA_IMAGES = False       # Publish camera over network
 USE_FPV = False                 # send camera data to FPV webserver
 
@@ -943,12 +943,13 @@ SEGMENT_PCT_MODE = False  # True = segment-based, False = lap-based
 #This enables custom behavioral parameters for training (e.g., smoothness, speed, accel)
 
 # Default field aggregations (can be customized)
-# DEPRECATED: GYRO_Z_INDEX is superseded by FIELD_AGGREGATIONS
-# To maintain backward compatibility, this config uses GYRO_Z_INDEX if FIELD_AGGREGATIONS is not specified
 FIELD_AGGREGATIONS = [
+    # lap/segment time, then distance: boundary fields, no 'field' key
+    {'output_key': 'time'},
+    {'output_key': 'distance'},
     {
         'field': 'car/gyro',
-        'index': 2,                    # Z-axis (default GYRO_Z_INDEX)
+        'index': 2,                    # Z-axis
         'output_key': 'gyro_z_agg',
         'transform': abs,              # Built-in abs function
         'aggregation': 'avg'           # Options: avg, sum, min, max, median
@@ -1019,7 +1020,7 @@ WHEEL_RADIUS = 0.0315  # radius of wheel in meters
 
 MIN_SPEED = 0.1        # minimum speed in meters per second; speed below which car stalls
 
-MAX_SPEED = 3.0        # maximum speed in meters per second; speed at maximum throttle (1.0)
+MAX_SPEED = 4.4        # maximum speed in meters per second; speed at maximum throttle (1.0)
 
 MIN_THROTTLE = 0.1     # throttle (0 to 1.0) that corresponds to MIN_SPEED, throttle below which car stalls
 
@@ -1030,17 +1031,17 @@ MAX_STEERING_ANGLE = 3.141592653589793 / 4  # for car-like robot; maximum steeri
 #
 STEERING_CHANNEL = 1            #(deprecated) channel on the 9685 pwm board 0-15
 
-STEERING_LEFT_PWM = 460         #pwm value for full left steering
+STEERING_LEFT_PWM = 220         #pwm value for full left steering
 
-STEERING_RIGHT_PWM = 290        #pwm value for full right steering
+STEERING_RIGHT_PWM = 500        #pwm value for full right steering
 
 THROTTLE_CHANNEL = 0            #(deprecated) channel on the 9685 pwm board 0-15
 
-THROTTLE_FORWARD_PWM = 500      #pwm value for max forward throttle
+THROTTLE_FORWARD_PWM = 460      #pwm value for max forward throttle
 
 THROTTLE_STOPPED_PWM = 370      #pwm value for no movement
 
-THROTTLE_REVERSE_PWM = 220      #pwm value for max reverse throttle
+THROTTLE_REVERSE_PWM = 280      #pwm value for max reverse throttle
 
 #
 # PIGPIO_PWM (deprecated in favor of PWM_STEERING_THROTTLE)
@@ -1302,7 +1303,7 @@ ODOMETER_GPIO = "PICO.BCM.2"
 
 TICK_PER_M = 75
 
-ODOMETER_USE_PIO = True        # Use PIO counter for long pulses
+ODOMETER_USE_PIO = False       # Use PIO counter for long pulses
 
 ODOMETER_FREQUENCY = 20_000    # PIO frequency in Hz (20kHz)
 

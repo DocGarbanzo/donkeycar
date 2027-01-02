@@ -43,7 +43,10 @@ class FakeGym(FakePart):
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    return car_config(tmp_path, DRIVE_LOOP_HZ=HZ)
+    # the outputs the fake simulator returns: location and the game over
+    return car_config(tmp_path, DRIVE_LOOP_HZ=HZ, SIM_RECORD_LOCATION=True,
+                      SIM_RECORD_GYROACCEL=False, SIM_RECORD_VELOCITY=False,
+                      SIM_RECORD_LIDAR=False, SIM_RECORD_LAPS=False)
 
 
 @pytest.fixture

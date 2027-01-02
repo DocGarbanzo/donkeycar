@@ -145,22 +145,32 @@ def test_simulator_does_nothing_without_gym(gym_modules, tmp_path):
     assert build_parts(car_file, sim_cfg(DONKEY_GYM=False)) == []
 
 
-def test_simulator_of_the_default_config_records_no_laps(gym_modules,
-                                                         tmp_path):
+# The shipped SIM_RECORD_* defaults of the central config.
+DEFAULT_SIM_FLAGS = {'SIM_RECORD_LOCATION': True,
+                     'SIM_RECORD_GYROACCEL': False,
+                     'SIM_RECORD_VELOCITY': True,
+                     'SIM_RECORD_LIDAR': False, 'SIM_RECORD_LAPS': True}
+
+
+def test_simulator_of_the_default_config_records_location_vel_laps(
+        gym_modules, tmp_path):
     # the shipped SIM_RECORD_* defaults, which a car without these
     # settings in its myconfig.py gets
     car_file = include_car(tmp_path, 'common/simulator.yaml')
     cfg = central_config(DONKEY_GYM=True, DONKEY_SIM_PATH='remote',
                          GYM_CONF={})
     entry = build_parts(car_file, cfg)[0]
-    assert entry['outputs'] == ['cam/image_array']
-    assert entry['part'].record_laps is False
+    flags = [f for f, on in DEFAULT_SIM_FLAGS.items() if on]
+    assert entry['outputs'] == list(expected_outputs(flags))
+    assert entry['part'].record_laps is True
     entry['part']._step()
-    assert entry['part'].run_threaded(0.1, 0.2) is entry['part'].frame
+    values = values_of(entry['part'].run_threaded(0.1, 0.2))
+    assert dict(zip(entry['outputs'], values)) == expected_outputs(flags)
 
 
-def test_default_config_does_not_record_laps():
-    assert central_config().SIM_RECORD_LAPS is False
+def test_default_config_records_location_velocity_and_laps():
+    cfg = central_config()
+    assert {f: getattr(cfg, f) for f in FLAGS} == DEFAULT_SIM_FLAGS
 
 
 class FakeWebController:

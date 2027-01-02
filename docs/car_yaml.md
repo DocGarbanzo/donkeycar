@@ -32,7 +32,11 @@ The settings of all shipped car templates have their defaults in one file,
 the central config `donkeycar/templates/config.py`. A car folder has no
 `config.py`. Its `myconfig.py` holds the settings of that car that differ
 from the central config. `donkey createcar` writes `myconfig.py` with the
-central config appended as comments, so all settings are at hand.
+central config appended as comments, so all settings are at hand. The
+central config of this branch holds the values of the donkey5 car: its
+steering and throttle pulses, image size, loop rate and training settings.
+Other cars that read these settings, like donkey3 or a PCA9685 car, set
+their own pulses in `myconfig.py`.
 
 A car made before the central config still has a `config.py`. Run
 `donkey update` in its folder once: it appends the settings of `config.py`

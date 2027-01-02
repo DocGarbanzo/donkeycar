@@ -69,8 +69,9 @@ def part_names(cfg, options=None):
     ({}, {'DONKEY_GYM': True}, NO_PILOT),
     # a pilot drive is not recorded, so the web page's record count is not
     # written, as in basic.py
-    ({'model': 'pilot.h5'}, {}, [('web_controller', 'tub/num_records')]),
-    ({'model': 'pilot.h5'}, {'TRANSFORMATIONS': ['CROP']},
+    ({'model': 'pilot.h5'}, {'USE_RC': False},
+     [('web_controller', 'tub/num_records')]),
+    ({'model': 'pilot.h5'}, {'TRANSFORMATIONS': ['CROP'], 'USE_RC': False},
      [('web_controller', 'tub/num_records')]),
     ({'model': 'pilot.h5'}, {'RECORD_DURING_AI': True, 'USE_RC': True}, []),
 ])
@@ -148,7 +149,7 @@ class TestTheGamepad:
 
     @pytest.fixture
     def cfg(self, car_dir):
-        return config(car_dir, CONTROLLER_TYPE='xbox')
+        return config(car_dir, CONTROLLER_TYPE='xbox', USE_RC=False)
 
     @pytest.fixture
     def pad(self):
@@ -264,7 +265,7 @@ class TestTheRCReceiver:
 
 
 def test_the_web_page_alone_drives(car_dir):
-    cfg = config(car_dir, USE_JOYSTICK_AS_DEFAULT=False)
+    cfg = config(car_dir, USE_JOYSTICK_AS_DEFAULT=False, USE_RC=False)
 
     def steer(parts):
         web = next(p for p in parts if isinstance(p, LocalWebController))
@@ -284,7 +285,8 @@ class FakePilot:
 
 
 def test_the_pilot_drives_in_local_mode(car_dir):
-    cfg = config(car_dir, USE_JOYSTICK_AS_DEFAULT=False, AI_THROTTLE_MULT=2)
+    cfg = config(car_dir, USE_JOYSTICK_AS_DEFAULT=False, USE_RC=False,
+                 AI_THROTTLE_MULT=2)
     model = car_dir / 'pilot.h5'
     model.write_text('')
 

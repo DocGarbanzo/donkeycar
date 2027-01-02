@@ -692,6 +692,18 @@ def test_createcar_makes_a_car_without_config(templates, tmp_path):
     assert not any(line.startswith('# """') for line in lines)
 
 
+def test_central_config_has_the_donkey5_calibration():
+    # the calibrated pulses of the donkey5 car, so a new donkey5 car drives
+    # without pulses in its myconfig.py
+    central = dk.config.Config()
+    central.from_pyfile(CENTRAL_CONFIG, preset={'CAR_PATH': '/car'})
+    assert (central.STEERING_LEFT_PWM, central.STEERING_RIGHT_PWM) == \
+        (220, 500)
+    assert (central.THROTTLE_FORWARD_PWM, central.THROTTLE_STOPPED_PWM,
+            central.THROTTLE_REVERSE_PWM) == (460, 370, 280)
+    assert central.MAX_SPEED == 4.4
+
+
 def test_the_myconfig_template_sets_no_setting():
     # the defaults of all cars are in the central config; the template of
     # myconfig.py is only its header
