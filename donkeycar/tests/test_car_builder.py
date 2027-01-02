@@ -458,10 +458,10 @@ def test_migration_moves_differing_settings(car_dir):
         import os
         CAR_PATH = os.path.dirname(os.path.realpath(__file__))
         DATA_PATH = os.path.join(CAR_PATH, 'data')
-        DRIVE_LOOP_HZ = 40
+        DRIVE_LOOP_HZ = 30
         # a camera comment
-        IMAGE_W = 192
-        IMAGE_H = 120
+        IMAGE_W = 224
+        IMAGE_H = 144
         CAMERA_FRAMERATE = DRIVE_LOOP_HZ
         def triple(x):
             return 3 * x
@@ -474,13 +474,15 @@ def test_migration_moves_differing_settings(car_dir):
     migrated = dk.load_config(car_path=str(car_dir))
     # myconfig.py wins over config.py, as it did before
     assert migrated.DRIVE_LOOP_HZ == legacy.DRIVE_LOOP_HZ == 50
-    assert migrated.IMAGE_W == 192 and migrated.IMAGE_H == 120
-    assert migrated.CAMERA_FRAMERATE == 40
+    assert migrated.IMAGE_W == 224 and migrated.IMAGE_H == 144
+    # moved as the value it had in config.py, not following myconfig.py
+    assert migrated.CAMERA_FRAMERATE == 30
     assert migrated.FIELD_AGGREGATIONS[0]['transform'](2) == 6
     assert migrated.DATA_PATH == os.path.join(str(car_dir), 'data')
     with open(car_dir / 'myconfig.py') as f:
         text = f.read()
-    assert '# a camera comment\nIMAGE_W = 192' in text
+    assert '# a camera comment\nIMAGE_W = 224' in text
+    assert 'CAMERA_FRAMERATE = 30' in text
     assert 'IMAGE_H' not in text  # same value as the central config
 
 
@@ -579,10 +581,10 @@ def test_migration_keeps_a_setting_set_in_an_if_block(car_dir):
     migrated, text = migrated_config(car_dir, """
         import os
         if os.path.sep:
-            IMAGE_W = 192
+            IMAGE_W = 224
         """)
-    assert migrated.IMAGE_W == 192
-    assert 'IMAGE_W = 192' in text
+    assert migrated.IMAGE_W == 224
+    assert 'IMAGE_W = 224' in text
 
 
 def test_migration_refuses_a_setting_it_cannot_move(car_dir):
@@ -686,8 +688,16 @@ def test_createcar_makes_a_car_without_config(templates, tmp_path):
         lines = f.read().splitlines()
     # the template first, then the central config commented out
     assert lines[0] == '# my settings'
-    assert '# DRIVE_LOOP_HZ = 20' in lines
+    assert '# DRIVE_LOOP_HZ = 40' in lines
     assert not any(line.startswith('# """') for line in lines)
+
+
+def test_the_myconfig_template_sets_no_setting():
+    # the defaults of all cars are in the central config; the template of
+    # myconfig.py is only its header
+    from donkeycar.config_migration import load_file, settings
+    template = os.path.join(dk.config.TEMPLATES_PATH, 'myconfig.py')
+    assert settings(load_file(template)) == {}
 
 
 def test_createcar_checks_the_template_first(templates, tmp_path):
@@ -698,12 +708,12 @@ def test_createcar_checks_the_template_first(templates, tmp_path):
 
 def test_update_moves_the_config_and_copies_the_template(templates,
                                                          car_dir):
-    write(car_dir / 'config.py', 'DRIVE_LOOP_HZ = 20\nIMAGE_W = 192\n')
+    write(car_dir / 'config.py', 'DRIVE_LOOP_HZ = 20\nIMAGE_W = 224\n')
     base.UpdateCar().run(['--template', 'mini'])
     assert not os.path.exists(car_dir / 'config.py')
     assert os.path.exists(car_dir / 'car.yaml')
     cfg = dk.load_config(car_path=str(car_dir))
-    assert cfg.IMAGE_W == 192 and cfg.DRIVE_LOOP_HZ == 50
+    assert cfg.IMAGE_W == 224 and cfg.DRIVE_LOOP_HZ == 50
 
 
 def test_drive_command_lists_the_car_options(car_dir, capsys):

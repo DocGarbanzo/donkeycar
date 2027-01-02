@@ -95,7 +95,8 @@ class TemplateLoopSettingsTests(unittest.TestCase):
     def test_camera_framerate_defaults_to_the_loop_rate(self):
         with open(CENTRAL_CONFIG) as source:
             lines = [line.split('#')[0].strip() for line in source]
-        loop = lines.index('DRIVE_LOOP_HZ = 20')
+        loop = next(i for i, line in enumerate(lines)
+                    if line.startswith('DRIVE_LOOP_HZ ='))
         camera = next(i for i, line in enumerate(lines)
                       if line.startswith('CAMERA_FRAMERATE ='))
         self.assertEqual(lines[camera], 'CAMERA_FRAMERATE = DRIVE_LOOP_HZ')
@@ -169,15 +170,15 @@ class CompleteTemplateTests(MightyTemplateCase):
         self.assertIn('thread', row)
 
     def test_central_defaults_give_every_fix_in_one_error(self):
-        # the central defaults: 160x120, IMAGE_DEPTH 3, CAMERA_FRAMERATE 20.
+        # the central defaults: 192x144, IMAGE_DEPTH 3, CAMERA_FRAMERATE 40.
         cfg = self.car_config(CAMERA_TYPE='MIGHTY')
         self.assertEqual((cfg.IMAGE_W, cfg.IMAGE_H, cfg.IMAGE_DEPTH,
-                          cfg.CAMERA_FRAMERATE), (160, 120, 3, 20))
+                          cfg.CAMERA_FRAMERATE), (192, 144, 3, 40))
         with self.assertRaises(CameraError) as caught:
             self.get_camera(cfg)
         message = str(caught.exception)
         self.assertIn('3 settings in myconfig.py need changing', message)
-        for fix in ['IMAGE_W = 192 and IMAGE_H = 120', 'set IMAGE_DEPTH = 1',
+        for fix in ['IMAGE_W = 224 and IMAGE_H = 140', 'set IMAGE_DEPTH = 1',
                     'CAMERA_FRAMERATE = 18,']:
             self.assertIn(fix, message)
 

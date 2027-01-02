@@ -190,14 +190,14 @@ error, so a single restart fixes them all.
 | `IMAGE_DEPTH` | 1. Output is a 2-D (H, W) `uint8` array. | "set IMAGE_DEPTH = 1" |
 | `CAMERA_FRAMERATE` (a minimum) | At most 5% above the rate measured at startup (from the camera's capture timestamps). | The error names the largest whole rate that passes. Leave a few fps of margin, because the rate drops once VIO runs. |
 
-Every template's defaults fail all three: for example 160×120, depth 3 and
-20 fps. The error then reads (rates vary from run to run):
+The central defaults fail all three: 192×144, depth 3 and 40 fps. The error
+then reads (rates vary from run to run):
 
 ```text
 MightyCamera cannot start: 3 settings in myconfig.py need changing.
-  1. MightyCamera cannot return IMAGE_W=160, IMAGE_H=120 without stretching: the camera sends 640x400 (16:10). In myconfig.py set IMAGE_W = 192 and IMAGE_H = 120 (keeps your height), or IMAGE_W = 640 and IMAGE_H = 400 (the full frame). Any 16:10 size up to 640x400 works.
+  1. MightyCamera cannot return IMAGE_W=192, IMAGE_H=144 without stretching: the camera sends 640x400 (16:10). In myconfig.py set IMAGE_W = 224 and IMAGE_H = 140 (the largest that fits your height), or IMAGE_W = 640 and IMAGE_H = 400 (the full frame). Any 16:10 size up to 640x400 works.
   2. MightyCamera cannot return IMAGE_DEPTH = 3: the camera is monochrome, so there is no colour to return. In myconfig.py set IMAGE_DEPTH = 1.
-  3. MightyCamera cannot deliver CAMERA_FRAMERATE = 20: the camera is sending 14.3 fps. The camera sets its own rate, and it drops to about 15 fps while VIO runs. In myconfig.py set CAMERA_FRAMERATE = 15, or anything lower.
+  3. MightyCamera cannot deliver CAMERA_FRAMERATE = 40: the camera is sending 14.3 fps. The camera sets its own rate, and it drops to about 15 fps while VIO runs. In myconfig.py set CAMERA_FRAMERATE = 15, or anything lower.
 ```
 
 `CAMERA_FRAMERATE` is the **minimum** rate the car needs, not a cap. Once

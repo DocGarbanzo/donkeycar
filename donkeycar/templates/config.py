@@ -31,7 +31,7 @@ MODELS_PATH = os.path.join(CAR_PATH, 'models')
 # VEHICLE LOOP
 # Defined first because other settings default to it (e.g. CAMERA_FRAMERATE).
 # The main loop frequency (Hz). Hardware is updated this many times per second.
-DRIVE_LOOP_HZ = 20
+DRIVE_LOOP_HZ = 40
 
 # Max loops to run before quitting (useful for testing, None = infinite).
 MAX_LOOPS = None
@@ -52,8 +52,8 @@ MAX_LOOPS = None
 CAMERA_TYPE = "PICAM"
 
 # The resolution of the input image. Higher resolution needs more processing power.
-IMAGE_W = 160
-IMAGE_H = 120
+IMAGE_W = 192
+IMAGE_H = 144
 
 # The depth of the image. 3 for RGB, 1 for Greyscale.
 IMAGE_DEPTH = 3
@@ -566,13 +566,13 @@ DEFAULT_AI_FRAMEWORK = 'tensorflow'
 DEFAULT_MODEL_TYPE = 'linear'
 
 # Number of training samples per pass.
-BATCH_SIZE = 128
+BATCH_SIZE = 1024
 
 # Percentage of data used for training vs validation (0.8 = 80% train).
-TRAIN_TEST_SPLIT = 0.8
+TRAIN_TEST_SPLIT = 0.9
 
 # Max training iterations.
-MAX_EPOCHS = 100
+MAX_EPOCHS = 200
 
 # Show a plot of loss after training.
 SHOW_PLOT = True
@@ -581,7 +581,14 @@ SHOW_PLOT = True
 VERBOSE_TRAIN = True
 
 # Stop training early if loss stops improving.
-EARLY_STOP_PATIENCE = 5
+EARLY_STOP_PATIENCE = 10
+
+# A filter that leaves out records when standing or just starting. To use
+# it, copy the function into myconfig.py, as myconfig.py cannot see the
+# functions of this file, and set TRAIN_FILTER = filter_record after it.
+def filter_record(record):
+    return record.underlying['car/speed'] > 0.5
+
 MIN_DELTA = .0005
 
 # Print model summary to console.
@@ -604,11 +611,11 @@ SAVE_MODEL_AS_H5 = False
 MODEL_CATEGORICAL_MAX_THROTTLE_RANGE = 0.8
 
 # Number of images in a sequence for RNN/3D models.
-SEQUENCE_LENGTH = 3
+SEQUENCE_LENGTH = 5
 
 # Transfer Learning options.
 FREEZE_LAYERS = False
-NUM_LAST_LAYERS_TO_TRAIN = 7
+NUM_LAST_LAYERS_TO_TRAIN = None
 
 
 # ------------------------------------------------------------------------------
@@ -891,8 +898,11 @@ TELEMETRY_DEFAULT_TYPES = 'float,float'
 # Settings for connecting to the Donkey Gym Unity simulator.
 DONKEY_GYM = False
 DONKEY_SIM_PATH = "path to sim"
-DONKEY_GYM_ENV_NAME = "donkey-generated-track-v0"
-GYM_CONF = { "body_style" : "donkey", "body_rgb" : (128, 128, 128), "car_name" : "car", "font_size" : 100}
+DONKEY_GYM_ENV_NAME = "donkey-circuit-launch-track-v0"
+GYM_CONF = {"body_style": "car01", "body_rgb": (96, 96, 96),
+            "car_name": "DocGarbanzo", "font_size": 40,
+            "cam_resolution": (IMAGE_H, IMAGE_W, 3),
+            "cam_config": {'img_h': IMAGE_H, 'img_w': IMAGE_W}}
 GYM_CONF["racer_name"] = "Your Name"
 GYM_CONF["country"] = "Place"
 GYM_CONF["bio"] = "I race robots."
@@ -1384,7 +1394,8 @@ USE_LAP_0 = False
 MEM_START_SPEED = 0.5
 
 # Default to fastest quarter or laps
-LAP_PCT = [0.5, 0.5, 0.5]
+# aggressive time, distance and gyro_z quantiles
+LAP_PCT = [0.1, 0.25, 0.0]
 
 LAP_PCT_L = [0.5, 0.5, 0.5]
 

@@ -1,7 +1,8 @@
 description: >
   The donkey3 car in the donkey gym simulator, driven from the web
   controller or by a pilot (--model).  It starts a simulator unless one
-  answers at SIM_HOST already.  The simulator needs DRIVE_LOOP_HZ = 20.
+  answers at SIM_HOST already.  The simulator needs DRIVE_LOOP_HZ = 20
+  in myconfig.py (the central config has 40).
 options:
   model: null           # the model file of the pilot
   type: tflite_linear   # the model type if the pilot database has none

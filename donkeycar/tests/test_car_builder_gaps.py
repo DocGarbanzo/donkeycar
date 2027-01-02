@@ -26,7 +26,7 @@ from donkeycar.tests.test_car_builder import (  # noqa: F401 (fixtures)
 from donkeycar.vehicle import Vehicle
 
 # the central config values the loop settings default to
-CENTRAL_LOOP_HZ = 20
+CENTRAL_LOOP_HZ = 40
 CENTRAL_MAX_LOOPS = None
 # profiler: the first and last timing of a part are dropped, so the report
 # needs at least this many loops to show a part
