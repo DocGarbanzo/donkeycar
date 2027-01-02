@@ -210,7 +210,7 @@ parts:
         user/throttle: float
         pilot/angle: float
         pilot/throttle: float
-        user/wiper_on: !if [not opt.old, bool]
+        !if [not opt.old, user/wiper_on]: bool
         user/mode: int
         car/speed: float
         car/inst_speed: float

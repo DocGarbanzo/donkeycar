@@ -297,9 +297,9 @@ def test_conditional_entries_of_a_mapping(car_dir, cfg):
             arguments:
               item: &fields
                 cam/image_array: image_array
-                enc/speed: !if [&odom opt.odom, float]
+                !if [&odom opt.odom, enc/speed]: float
                 user/angle: float
-                enc/dist: !if [*odom, float]
+                !if [*odom, enc/dist]: float
             inputs: *fields
         """)
     plan = CarBuilder(cfg, car).plan()

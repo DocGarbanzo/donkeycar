@@ -388,14 +388,29 @@ def test_the_old_conditional_item_tells_how_to_write_it_now(cfg, car_dir):
     assert 'is now written !if [condition, item, ...]' in message
 
 
-def test_a_mapping_entry_with_if_has_one_value(cfg, car_dir):
+def test_a_mapping_key_with_if_has_one_key(cfg, car_dir):
     message = error_of(cfg, car_dir, f"""
         parts:
           - type: {THIS}.Holder
-            arguments: {{item: {{a: !if [true, int, float]}}}}
-            inputs: [{{a: !if [true, int, float]}}]
+            arguments:
+              item:
+                !if [true, a, b]: int
         """)
-    assert "entry 'a' of a mapping needs one value" in message
+    assert 'the !if of a mapping key needs one key' in message
+
+
+def test_if_on_a_mapping_value_tells_to_put_it_on_the_key(cfg, car_dir):
+    # a !if on the value would read as a value that is there or not; it
+    # decides about the whole entry, so it goes on the key
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item:
+                enc/speed: !if [cfg.HAVE_ODOM, float]
+        """)
+    assert 'write the !if on the key' in message
+    assert message.endswith('!if [cfg.HAVE_ODOM, enc/speed]')
 
 
 def test_a_key_twice_in_a_mapping_is_an_error(cfg, car_dir):
@@ -406,8 +421,8 @@ def test_a_key_twice_in_a_mapping_is_an_error(cfg, car_dir):
           - type: {THIS}.Holder
             arguments:
               item:
-                lidar/dist_array: !if [cfg.USE_LIDAR, nparray]
-                lidar/dist_array: !if [cfg.DONKEY_GYM, nparray]
+                !if [cfg.USE_LIDAR, lidar/dist_array]: nparray
+                !if [cfg.DONKEY_GYM, lidar/dist_array]: nparray
         """)
     assert "the key 'lidar/dist_array' twice" in message
 
@@ -416,13 +431,13 @@ def test_if_in_the_values_memory_and_loop_blocks(cfg, car_dir):
     cfg.DRIVE_LOOP_HZ = 20
     car = write(car_dir / 'car.yaml', f"""
         values:
-          fast: !if [false, 1]
-          slow: !if [true, 2]
+          !if [false, fast]: 1
+          !if [true, slow]: 2
         memory:
-          recording: !if [true, false]
-          user/mode: !if [false, user]
+          !if [true, recording]: false
+          !if [false, user/mode]: user
         loop:
-          rate_hz: !if [false, 100]
+          !if [false, rate_hz]: 100
         parts:
           - type: {THIS}.Holder
             arguments:
@@ -435,13 +450,55 @@ def test_if_in_the_values_memory_and_loop_blocks(cfg, car_dir):
     assert builder.build().vehicle.parts[0]['part'].item is False
 
 
-def test_if_is_no_option_default(cfg, car_dir):
+@pytest.mark.parametrize('keys', [
+    ['!if [true, threaded]: true'],
+    ['!if [true, threaded]: true', '!if [true, name]: x'],
+    ['!if [true, threaded]: true', 'typo: 1']])
+def test_a_part_entry_has_no_if_keys(cfg, car_dir, keys):
+    # a part is conditional by its enable key; two !if keys or a !if key
+    # and a typo must give the message too, not an error of sorting
+    lines = '\n'.join(f'            {key}' for key in keys)
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+{lines}
+        """)
+    assert "a !if cannot be on the key 'threaded' here" in message
+
+
+@pytest.mark.parametrize('type_key, arguments_key', [
+    ('type', '!if [true, arguments]'), ('!if [true, type]', 'arguments')])
+def test_a_nested_object_has_no_if_keys(cfg, car_dir, type_key,
+                                        arguments_key):
+    car = write(car_dir / 'car.yaml', f"""
+        parts:
+          - type: {THIS}.Holder
+            arguments:
+              item:
+                {type_key}: {THIS}.Holder
+                {arguments_key}: {{item: 1}}
+        """)
+    # the plan finds it, so --analyze does too
+    with pytest.raises(ValueError, match="a !if cannot be on the key"):
+        CarBuilder(cfg, car).plan()
+
+
+def test_a_part_entry_value_cannot_be_an_if(cfg, car_dir):
+    message = error_of(cfg, car_dir, f"""
+        parts:
+          - type: {THIS}.Adder
+            threaded: !if [true, true]
+        """)
+    assert 'in a list or on the key of a mapping entry' in message
+
+
+def test_an_option_cannot_be_conditional(cfg, car_dir):
     message = error_of(cfg, car_dir, f"""
         options:
-          js: !if [true, false]
+          !if [true, js]: false
         parts: []
         """)
-    assert 'an option default cannot be a !if' in message
+    assert 'an option cannot be conditional' in message
 
 
 def test_a_mapping_key_is_never_resolved(cfg, car_dir):

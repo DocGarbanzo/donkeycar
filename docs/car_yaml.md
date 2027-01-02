@@ -103,7 +103,7 @@ parts:                    # the loop, in the order it runs
       base_path: cfg.DATA_PATH
       fields: &tub_fields             # memory key: type of each field
         cam/image_array: image_array
-        enc/speed: !if [cfg.HAVE_ODOM, float]
+        !if [cfg.HAVE_ODOM, enc/speed]: float
     inputs: *tub_fields               # the keys of the fields
   - type: tub_v2.TubWiper   # gets a member of the part tub_writer
     arguments: {tub: part.tub_writer.tub}
@@ -182,18 +182,27 @@ parts:                    # the loop, in the order it runs
 - A dictionary with a `type` key inside the arguments is made as an object
   and passed in, for example a pin inside an actuator:
   `pwm_pin: {type: pins.pwm_pin_by_id, arguments: {pin_id: cfg.PIN}}`.
-- The yaml tag `!if [condition, item, ...]` makes a value conditional.
+- The yaml tag `!if [condition, item, ...]` makes list items or mapping
+  entries conditional.
   The condition is an expression like `enable`, with or without `=`.
   - As a list item it adds its items only if the condition is true:
     `inputs: [cam/image_array, !if [cfg.HAVE_ODOM, enc/speed]]`.
-  - As the value of a mapping entry, with exactly one item, the entry is
-    there only if the condition is true, like a field of a tub:
-    `enc/speed: !if [cfg.HAVE_ODOM, float]`.
+  - On the key of a mapping entry, with exactly the key as item, the whole
+    entry is there only if the condition is true, like a field of a tub:
+    `!if [cfg.HAVE_ODOM, enc/speed]: float`. A `!if` on the value of an
+    entry is an error, as it would read as a value that is there or not.
   - A yaml anchor on the condition gives it to several entries:
-    `behavior/state: !if [&behaviors cfg.TRAIN_BEHAVIORS, int]`, then
-    `behavior/label: !if [*behaviors, str]`.
-  - `!if` also works in the `values`, `memory` and `loop` blocks, but not
-    as an option default.
+    `!if [&behaviors cfg.TRAIN_BEHAVIORS, behavior/state]: int`, then
+    `!if [*behaviors, behavior/label]: str`.
+  - A yaml key is one line, so a long condition gets a name in the `values`
+    block, like `record_depth` in complete.yaml:
+    `!if [val.record_depth, cam/depth_array]: gray16_array`.
+  - `!if` keys also work in the `values`, `memory` and `loop` blocks. An
+    option, the top level keys and the keys of a part entry (`type`,
+    `threaded`, ...) cannot be conditional.
+  - A key can have only one `!if` in a mapping, also when two conditions
+    could never be true together; write such a choice as a value:
+    `x: = 1 if cfg.A else 2`.
   - A part is made conditional by its `enable` key, not by `!if`.
   - The list item `{enable: ..., items: [...]}` of older car yaml files is
     refused with a message; `donkey update --template <name>` copies the

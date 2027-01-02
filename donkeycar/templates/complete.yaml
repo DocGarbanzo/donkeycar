@@ -15,6 +15,15 @@ options:
 values:
   model_type: = opt.type or ('localizer' if cfg.TRAIN_LOCALIZER else
     'behavior' if cfg.TRAIN_BEHAVIORS else cfg.DEFAULT_MODEL_TYPE)
+  # what the tub records besides the image and the user's drive
+  record_lidar: = cfg.USE_LIDAR or cfg.DONKEY_GYM and cfg.SIM_RECORD_LIDAR
+  record_depth: = cfg.CAMERA_TYPE == 'D435' and cfg.REALSENSE_D435_DEPTH
+    or cfg.CAMERA_TYPE == 'OAKD' and cfg.OAKD_DEPTH
+  record_imu: = cfg.HAVE_IMU
+    or cfg.CAMERA_TYPE == 'D435' and cfg.REALSENSE_D435_IMU
+  record_sim_location: = cfg.DONKEY_GYM and cfg.SIM_RECORD_LOCATION
+  record_sim_gyroaccel: = cfg.DONKEY_GYM and cfg.SIM_RECORD_GYROACCEL
+  record_sim_velocity: = cfg.DONKEY_GYM and cfg.SIM_RECORD_VELOCITY
 parts:
   # the Sombrero hat enables its pwm outputs when it is made
   - type: sombrero.Sombrero
@@ -171,39 +180,32 @@ parts:
         arguments:
           data_path: cfg.DATA_PATH
           new_tub: cfg.AUTO_CREATE_NEW_TUB
-      # the memory key and type of each field a record holds; an entry
-      # with !if only when its condition holds
+      # the memory key and type of each field a record holds; a key with
+      # !if is there only when its condition holds
       fields: &tub_fields
         cam/image_array: image_array
-        lidar/dist_array: !if [cfg.USE_LIDAR or cfg.DONKEY_GYM
-                               and cfg.SIM_RECORD_LIDAR, nparray]
+        !if [val.record_lidar, lidar/dist_array]: nparray
         user/angle: float
         user/throttle: float
         user/mode: str
-        enc/speed: !if [cfg.HAVE_ODOM, float]
-        behavior/state: !if [&behaviors cfg.TRAIN_BEHAVIORS, int]
-        behavior/label: !if [*behaviors, str]
-        behavior/one_hot_state_array: !if [*behaviors, vector]
-        cam/depth_array: !if [cfg.CAMERA_TYPE == 'D435'
-                              and cfg.REALSENSE_D435_DEPTH
-                              or cfg.CAMERA_TYPE == 'OAKD' and cfg.OAKD_DEPTH,
-                              gray16_array]
-        imu/accel: !if [&imu cfg.HAVE_IMU or cfg.CAMERA_TYPE == 'D435'
-                        and cfg.REALSENSE_D435_IMU, vector]
-        imu/gyro: !if [*imu, vector]
-        pos/pos: !if [&sim_location cfg.DONKEY_GYM
-                      and cfg.SIM_RECORD_LOCATION, vector]
-        pos/speed: !if [*sim_location, float]
-        pos/cte: !if [*sim_location, float]
-        gyro/gyro: !if [&sim_gyroaccel cfg.DONKEY_GYM
-                        and cfg.SIM_RECORD_GYROACCEL, vector]
-        accel/accel: !if [*sim_gyroaccel, vector]
-        vel/vel: !if [cfg.DONKEY_GYM and cfg.SIM_RECORD_VELOCITY, vector]
-        pilot/angle: !if [&during_ai cfg.RECORD_DURING_AI, float]
-        pilot/throttle: !if [*during_ai, float]
-        perf/cpu: !if [&perfmon cfg.HAVE_PERFMON, float]
-        perf/mem: !if [*perfmon, float]
-        perf/freq: !if [*perfmon, float]
+        !if [cfg.HAVE_ODOM, enc/speed]: float
+        !if [&behaviors cfg.TRAIN_BEHAVIORS, behavior/state]: int
+        !if [*behaviors, behavior/label]: str
+        !if [*behaviors, behavior/one_hot_state_array]: vector
+        !if [val.record_depth, cam/depth_array]: gray16_array
+        !if [val.record_imu, imu/accel]: vector
+        !if [val.record_imu, imu/gyro]: vector
+        !if [val.record_sim_location, pos/pos]: vector
+        !if [val.record_sim_location, pos/speed]: float
+        !if [val.record_sim_location, pos/cte]: float
+        !if [val.record_sim_gyroaccel, gyro/gyro]: vector
+        !if [val.record_sim_gyroaccel, accel/accel]: vector
+        !if [val.record_sim_velocity, vel/vel]: vector
+        !if [&during_ai cfg.RECORD_DURING_AI, pilot/angle]: float
+        !if [*during_ai, pilot/throttle]: float
+        !if [&perfmon cfg.HAVE_PERFMON, perf/cpu]: float
+        !if [*perfmon, perf/mem]: float
+        !if [*perfmon, perf/freq]: float
       metadata: = (opt.meta.split(',') if opt.meta else []) + cfg.METADATA
     inputs: *tub_fields
     outputs: [tub/num_records]

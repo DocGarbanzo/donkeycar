@@ -235,6 +235,53 @@ def test_the_tub_field_of_lidar_and_depth(car_dir, settings, key, expected):
     assert list(fields) == tub.inputs
 
 
+#: the tub fields (key, type) each group of settings adds, in tub order
+IMU_FIELDS = {'imu/accel': 'vector', 'imu/gyro': 'vector'}
+LOCATION_FIELDS = {'pos/pos': 'vector', 'pos/speed': 'float',
+                   'pos/cte': 'float'}
+GYROACCEL_FIELDS = {'gyro/gyro': 'vector', 'accel/accel': 'vector'}
+VELOCITY_FIELDS = {'vel/vel': 'vector'}
+BEHAVIOR_FIELDS = {'behavior/state': 'int', 'behavior/label': 'str',
+                   'behavior/one_hot_state_array': 'vector'}
+PERFMON_FIELDS = {'perf/cpu': 'float', 'perf/mem': 'float',
+                  'perf/freq': 'float'}
+#: the fields every tub has
+BASE_FIELDS = {'cam/image_array': 'image_array', 'user/angle': 'float',
+               'user/throttle': 'float', 'user/mode': 'str'}
+GYM = {'DONKEY_GYM': True}
+#: a D435 without its depth image, so only the IMU differs
+NO_DEPTH = {'CAMERA_TYPE': 'D435', 'REALSENSE_D435_DEPTH': False}
+
+
+@pytest.mark.parametrize('settings, extra', [
+    ({}, {}),
+    ({'HAVE_IMU': True}, IMU_FIELDS),
+    ({**NO_DEPTH, 'REALSENSE_D435_IMU': True}, IMU_FIELDS),
+    ({**NO_DEPTH, 'REALSENSE_D435_IMU': False}, {}),
+    ({'HAVE_IMU': False, 'REALSENSE_D435_IMU': True}, {}),
+    ({**GYM, 'SIM_RECORD_LOCATION': True}, LOCATION_FIELDS),
+    ({**GYM, 'SIM_RECORD_GYROACCEL': True}, GYROACCEL_FIELDS),
+    ({**GYM, 'SIM_RECORD_VELOCITY': True}, VELOCITY_FIELDS),
+    ({**GYM, 'SIM_RECORD_LOCATION': False, 'SIM_RECORD_GYROACCEL': False,
+      'SIM_RECORD_VELOCITY': False}, {}),
+    ({'SIM_RECORD_LOCATION': True, 'SIM_RECORD_GYROACCEL': True,
+      'SIM_RECORD_VELOCITY': True}, {}),
+    ({'TRAIN_BEHAVIORS': True, 'BEHAVIOR_LIST': ['a', 'b']},
+     BEHAVIOR_FIELDS),
+    ({'HAVE_PERFMON': True}, PERFMON_FIELDS),
+])
+def test_the_tub_fields_of_imu_simulator_and_other_settings(
+        car_dir, settings, extra):
+    # the simulator records only when it is the car; the fields of one
+    # setting come together and in the order of the template
+    builder = CarBuilder(central_config(car_dir, **settings), COMPLETE_YAML,
+                         {})
+    tub = next(p for p in builder.plan().parts if p.name == 'tub_writer')
+    fields = builder.resolve(tub.entry['arguments']['fields'])
+    assert fields == {**BASE_FIELDS, **extra}
+    assert list(fields) == tub.inputs
+
+
 class FakePilot:
     """ A pilot that always steers 0.3 and drives 0.4. """
     def load(self, model_path):

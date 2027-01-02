@@ -139,11 +139,11 @@ parts:
         user/angle: float
         user/throttle: float
         user/mode: str
-        behavior/state: !if [&behaviors cfg.TRAIN_BEHAVIORS, int]
-        behavior/label: !if [*behaviors, str]
-        behavior/one_hot_state_array: !if [*behaviors, vector]
-        pilot/angle: !if [&during_ai cfg.RECORD_DURING_AI, float]
-        pilot/throttle: !if [*during_ai, float]
+        !if [&behaviors cfg.TRAIN_BEHAVIORS, behavior/state]: int
+        !if [*behaviors, behavior/label]: str
+        !if [*behaviors, behavior/one_hot_state_array]: vector
+        !if [&during_ai cfg.RECORD_DURING_AI, pilot/angle]: float
+        !if [*during_ai, pilot/throttle]: float
       metadata: = opt.meta.split(',') if opt.meta else []
     inputs: *tub_fields
     outputs: [tub/num_records]

@@ -118,10 +118,10 @@ parts:
         car/speed: float
         pos/cte: float
         user/state: vector
-        car/gyro: !if [&gyroaccel cfg.SIM_RECORD_GYROACCEL, vector]
-        car/accel: !if [*gyroaccel, vector]
-        car/vel: !if [cfg.SIM_RECORD_VELOCITY, vector]
-        lidar/dist_array: !if [cfg.SIM_RECORD_LIDAR, nparray]
+        !if [&gyroaccel cfg.SIM_RECORD_GYROACCEL, car/gyro]: vector
+        !if [*gyroaccel, car/accel]: vector
+        !if [cfg.SIM_RECORD_VELOCITY, car/vel]: vector
+        !if [cfg.SIM_RECORD_LIDAR, lidar/dist_array]: nparray
       lap_timer: part.lap_timer
     enable: &record (not opt.model or cfg.RECORD_DURING_AI) and not opt.no_tub
     inputs: *tub_fields

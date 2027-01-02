@@ -6,12 +6,12 @@ when a condition holds:
       - cam/image_array
       - !if [&odom cfg.HAVE_ODOM, enc/speed]      # a list item, or several
     fields:
-      enc/speed: !if [*odom, float]               # an entry of a mapping
+      !if [*odom, enc/speed]: float               # an entry of a mapping
 
 The first value of `!if` is the condition, a Python expression like
-`enable`; the others are the items, of which an entry of a mapping has
-exactly one.  The builder adds the items, or the entry, only when the
-condition is true.
+`enable`; the others are the items.  On a mapping key it has exactly one
+item, the key, as the condition decides about the whole entry.  The
+builder adds the items, or the entry, only when the condition is true.
 """
 from dataclasses import dataclass
 from typing import Any
@@ -29,6 +29,14 @@ class Conditional:
     items: tuple
 
 
+def entry_key(key: Any) -> Any:
+    """ The key of a mapping entry: the one item of a !if key, else the key
+    itself (also a !if with more items, which the builder refuses). """
+    if isinstance(key, Conditional) and len(key.items) == 1:
+        return key.items[0]
+    return key
+
+
 class CarYamlLoader(yaml.SafeLoader):
     """ The safe yaml loader with the `!if` tag, which refuses a key twice
     in a mapping: yaml would keep only the last of them. """
@@ -37,7 +45,7 @@ class CarYamlLoader(yaml.SafeLoader):
                           deep: bool = False) -> dict:
         # the keys written in this mapping, not those a merge key (<<)
         # brings in, which these may replace
-        keys = [self.construct_object(key, deep=True)
+        keys = [entry_key(self.construct_object(key, deep=True))
                 for key, _ in node.value if key.tag != MERGE_TAG]
         twice = sorted({str(key) for key in keys if keys.count(key) > 1})
         if twice:
@@ -68,5 +76,6 @@ def load_yaml(path: str) -> Any:
     with open(path) as f:
         try:
             return yaml.load(f, Loader=CarYamlLoader)
-        except yaml.YAMLError as e:
+        except (yaml.YAMLError, TypeError) as e:
+            # TypeError: a !if key with a list item cannot be a dict key
             raise ValueError(f'{path}: {e}') from e
